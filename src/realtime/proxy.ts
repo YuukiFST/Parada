@@ -45,6 +45,11 @@ export interface ProxyOptions {
   clock?: 'local' | 'upstream-date';
   /** Called with background work the host should keep alive (Workers `waitUntil`). */
   waitUntil?: (p: Promise<unknown>) => void;
+  /**
+   * Called with each upstream refresh this handler fetched (the line memory of /api/memoria
+   * learns from it, memoria.ts). Must not throw.
+   */
+  onUpstream?: (body: SlimBody) => void;
 }
 
 export const CORS_HEADERS: Record<string, string> = {
@@ -113,6 +118,11 @@ export function createVehiclesHandler(opts: ProxyOptions = {}): VehiclesHandler 
       }
       const body = slimUpstream(raw);
       if (!body) return null;
+      try {
+        opts.onUpstream?.(body);
+      } catch {
+        /* the vehicles response never depends on the line memory */
+      }
       return { body: JSON.stringify(body), fetchedAt: now(), updatedAt: body.updatedAt };
     } catch {
       return null;

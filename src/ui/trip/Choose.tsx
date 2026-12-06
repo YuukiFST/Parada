@@ -5,7 +5,15 @@
 import { useEffect, useState } from 'preact/hooks';
 import { searchIndex } from '../../state/app';
 import { sheetSnap } from '../../state/layout';
-import { goBack, navigate, returnTo, route, searchQuery, type Route } from '../../state/router';
+import {
+  goBack,
+  navigate,
+  queryOf,
+  returnTo,
+  route,
+  setQuery,
+  type Route,
+} from '../../state/router';
 import { search } from '../../state/search';
 import {
   ensurePlaces,
@@ -62,7 +70,8 @@ const formatToken = (e: Endpoint): string =>
 type ChooseRoute = Extract<Route, { view: 'choose' }>;
 
 export function ChooseView({ r }: { r: ChooseRoute }) {
-  const q = searchQuery.value;
+  const field = `choose:${r.end}` as const;
+  const q = queryOf(field);
   const idx = searchIndex.value;
   const mod = placesModule.value;
   const [places, setPlaces] = useState<Place[] | null>(null);
@@ -107,7 +116,7 @@ export function ChooseView({ r }: { r: ChooseRoute }) {
           value={q}
           onFocus={ensurePlaces}
           onInput={(e) => {
-            searchQuery.value = e.currentTarget.value;
+            setQuery(field, e.currentTarget.value);
           }}
         />
       </div>

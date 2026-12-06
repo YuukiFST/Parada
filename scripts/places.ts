@@ -89,7 +89,7 @@ const AMENITY: Record<string, Rule> = {
   clinic: ['saude', 50],
   doctors: ['saude', 30],
   dentist: ['saude', 22],
-  pharmacy: ['saude', 32],
+  pharmacy: ['farmacia', 32],
   university: ['educacao', 85],
   college: ['educacao', 70],
   school: ['educacao', 50],
@@ -244,8 +244,24 @@ const SHOP: Record<string, Rule> = {
   bakery: ['comercio', 22],
 };
 
+/**
+ * Pharmacy chains and the words Brazilian pharmacies put in their names: a shop tagged only
+ * `shop=chemist` or `shop=yes` named "Drogaria ..." is a pharmacy to a rider.
+ */
+const PHARMACY_NAME = /\b(drogarias?|farmacias?|drogasil|pague menos|droga raia)\b|^farma/;
+
 /** Classify one OSM element, or null when it is not a destination worth indexing. */
 export function classify(tags: Record<string, string>): Rule | null {
+  const rule = classifyTags(tags);
+  // Pharmacies by name, from shops and minor health places (never a hospital or a UPA).
+  if (rule && (rule[0] === 'comercio' || (rule[0] === 'saude' && rule[1] <= 50))) {
+    if (tags.healthcare === 'pharmacy' || PHARMACY_NAME.test(normalizeText(tags.name ?? '')))
+      return ['farmacia', 32];
+  }
+  return rule;
+}
+
+function classifyTags(tags: Record<string, string>): Rule | null {
   const name = tags.name?.trim() ?? '';
   if (name.length < 3) return null;
   const { amenity, shop, leisure, tourism, place, highway, office, healthcare } = tags;

@@ -8,6 +8,8 @@
 //   - `node scripts/eval/replay.ts --json`: the newest committed recording in fixtures/live, scored
 //     against itself. The ratchet takes the held-out column (last third of the recording), the one
 //     the engine is not tuned on; a missing or null field is an error too.
+//   - `node scripts/eval/linha.ts --only=night --json`: line attribution of buses the feed reports
+//     without a line, on the night recording, against the committed operator labels.
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { INVARIANT_RECORDINGS, INVARIANTS } from '../metrics.mjs';
@@ -76,6 +78,13 @@ ${rp.out.slice(-1500)}`);
       invariants[`inv_${r.label}.${i.key}`] = i.pct ? v * 100 : v;
     }
   }
+  // Line attribution at night (no bus labelled by the feed), against operator labels.
+  const ln = exec(['scripts/eval/linha.ts', '--only=night', '--json']);
+  if (ln.status !== 0)
+    throw new Error(`linha.ts exited ${ln.status}:
+${ln.out.slice(-1500)}`);
+  const night = fieldOf(JSON.parse(ln.stdout), ' (linha.ts)');
+  const pct = (path) => Math.round(night(path) * 10000) / 100;
   const pos = (q) => field(`position_render.trajeto_engine.held_out.${q}`);
   const eta = (label) => field(`eta.${label}.engine.held_out.p90`);
   return {
@@ -90,6 +99,9 @@ ${rp.out.slice(-1500)}`);
     sim_eta_10min_p90_s: Number(simEta('10 min')[2]),
     views_450_ms: Number(views[1]),
     vitest_failed: failed,
+    infer_night_same_line_pct: pct('night.same'),
+    infer_night_wrong_line_pct: pct('night.wrong'),
+    infer_night_zero_line_pct: pct('night.lineSnapsZero'),
     ...invariants,
   };
 }

@@ -189,3 +189,140 @@ Other limits:
 - `passesTerminal`: say that the bus passes the terminal and may stop there for a while.
 - When `noRoute` is set, say why in words (no stop near the origin, near the destination, no connection, no bus at this hour) and offer to raise the walking limit or allow another transfer.
 - The arrival range (`arriveAt`) is a range: show both ends when it rests on the timetable.
+
+## 2026-12-06: trips past the timetable, next-day trips, pharmacies (track 1I)
+
+Observed on 2026-12-05 at 23:20: the competitor listed four options from UFMT to Pantanal Shopping ("44 min" on 103 + 031); Parada listed only tomorrow's first bus as "362–500 min", and elsewhere "457–463 min", because the range counted the night's wait.
+Three changes answer it: a ride may rest on a bus still on the road after the timetable, a next-day result keeps the wait out of the trip, and the timetable is read with two data errors fixed.
+
+### Behaviour
+
+- **Past the timetable.** When no planned departure is left that the rider reaches within the 3 h horizon, `waitAt` asks the buses on the road (`PlanQuery.live.buses`): the first bus on that trajeto that reaches the boarding stop after the rider, from its position along the trajeto and the router's pace, gives the wait (`waitBasis: 'onibus-na-rua'`).
+  A bus with a reported line wins over an earlier one with an inferred line.
+  The ride then carries `afterTimetable: 'linha-informada'` or `'linha-provavel'`, and the itinerary `provavel: true` when any ride rests on an inferred line.
+- **Honesty at enrichment.** `enrichWithLive` still gives `ao-vivo` departures only from buses not excluded (the app excludes inferred-line buses).
+  Past the timetable, an inferred-line bus on the leg's trajeto gives the new `provavel` departures: approximate minutes, the `baixa` error band, never `Eta`.
+  The itinerary's basis is its least certain ride's: `ao-vivo` < `programado` < `provavel` < `estimado`.
+- **Next day.** With `PlanQuery.nextDay: true`, when nothing runs tonight on any connection and no bus is on the road, `planTrips` plans the next service itself: from 04:00 (then 07:00, 10:00, 13:00 when nothing runs yet, as on Sundays), then again from just before the earliest option leaves, so no option's duration carries a wait.
+  The result says so in `nextService` (`departAtMs`, `firstDepartureMs`, `tomorrow`).
+- **The wait is not the trip.** `enrichWithLive` called with the real now returns `startsLater` (`departureMs`, `leaveAtMs`, `tomorrow`) when the first ride's next bus is a later service, and `tripS`, the duration range from leaving the origin: walk times 0.9 to 1.3 plus the ride range from that departure.
+  Without `startsLater`, `tripS` is the arrival range minus now.
+- **No overnight transfer.** When the first bus still runs tonight but a connection runs only on a later service (711 tonight, 007 tomorrow), the whole trip moves to that service and `startsLater` says when; before, the range was 412–420 min.
+- **Tonight's last bus.** Near the end of service the search can count the evening's last bus as caught while the bus the rider surely reaches is tomorrow's; with `nextDay`, such a timetable option is dropped from tonight's list and the next service is planned.
+- **Walking.** In a next-day result the walk-only option (leaving now) stays when it arrives before tomorrow's fastest bus trip would and is at most 5 km (`NIGHT_WALK_MAX_M`, about 70 min); within 2 km it is always listed, as before.
+
+### Timetable reading fixed (`router-time.ts`)
+
+- A trajeto that has a timetable but no trip on the day type (024B on Saturdays, 525 on Sundays) was treated as "interval unknown" and offered at any hour; it now does not run that day.
+  A trajeto with no timetable at all keeps the 15 min unknown wait.
+- 133 of 15 446 planned trips carry 24 h too much: night line 031 has "24:30" lasting 1470 min (a 30 min trip after midnight), Saturday 503 has "41:55" lasting 1500 min (17:55, 60 min).
+  Durations over 1440 min lose 1440; departures from 28:00 on lose 24 h.
+  Before the fix, 503 showed a "next departure at 18:29" at night, and the night line 031 was unusable.
+- `tomorrowFirst` looks up to a week ahead for the next day that has a trip, instead of only the next calendar day.
+- A boarding after midnight reads the next day's timetable.
+
+The 44 daytime pairs (Monday 08:00) are unchanged: 26 direct, 15 one transfer, 2 walk-only, 1 none; best walking 130 / 421 / 906 m; door-to-door 35 / 47 / 78 min.
+
+### Result-type changes (`src/plan/types.ts`)
+
+| Type | Change |
+| --- | --- |
+| `PlanQuery` | `live?: { buses: LiveBus[] }` (on-route buses: `vehicleId`, `trajetoId`, `distM`, `lineReported`); `nextDay?: boolean` |
+| `PlanResult` | `nextService: { departAtMs, firstDepartureMs, tomorrow } \| null` |
+| `WaitBasis` | adds `'onibus-na-rua'` |
+| `RideLeg` | `afterTimetable: 'linha-informada' \| 'linha-provavel' \| null` |
+| `Itinerary` | `provavel: boolean` |
+| `Departures` | adds `{ kind: 'provavel'; items: { vehicleId, prefixo, approxS, catchable }[] }` |
+| `LiveItinerary` | `basis` adds `'provavel'`; `startsLater?: { departureMs, leaveAtMs, tomorrow } \| null`; `tripS?: { lo, hi }` (seconds) |
+
+`startsLater` and `tripS` are always set by `enrichWithLive`; they are optional only so the walk-only value the UI builds by hand still type-checks.
+
+### What the UI must change (`src/ui/trip/`, UI engineer)
+
+1. `planner.ts` → `planOnce`: pass `live: { buses }` and `nextDay: true` to `planTrips`, and drop the 05:00 replan.
+   `buses` comes from `getEngine().views(now)`: `displayState === 'on-route'` with a `match`; `trajetoId: v.inferredTrajetoId ?? v.fix.trajetoId`; `distM: v.match.distM`; `lineReported: !isInferred(v)`.
+   Set `tomorrow = result.nextService !== null` and keep `at` as now.
+2. `optionsAt`, `liveOf`, `TripDetail`: always enrich with the real now (no `planned.at` for tomorrow), and use `live.tripS` for every duration (`loS`, `hiS`, the header's `durationText`) instead of `arriveAt - now`.
+   The walk-only value built by hand sets `startsLater: null` and `tripS` from its 0.9 to 1.3 band.
+3. `shared.tsx` → `arrivalOf`: with `live.startsLater`, show "Primeira saída amanhã às 05:12 · 44–84 min de viagem" (spoken: "a primeira saída é amanhã às 05:12; a viagem leva de 44 a 84 minutos"); drop "amanhã" when `tomorrow` is false.
+   With `basis === 'provavel'`: the range with "~" and "linha provável".
+4. `rowDeparture`, `firstCatchable`, `DepartureMark`: a `provavel` departure shows "~12 min · linha provável" (the compact `Planned`-like face, never `Eta`).
+5. A ride with `afterTimetable` says "depois do último horário"; with `linha-provavel`, the option's row carries "linha provável".
+6. With `result.nextService` and no option for tonight, the list's lead line: "Sem ônibus hoje para esse trajeto. A primeira opção amanhã sai às 05:12." (`firstDepartureMs`).
+
+E2E scenarios for the UI engineer (they need `src/ui` wiring, so none are written here):
+
+- `e2e/specs/trip-night.spec.ts`, "uma viagem depois do último horário mostra a saída de amanhã e a duração da viagem": clock fixed at Saturday 23:20, fake fleet empty, UFMT → Pantanal Shopping; the first option reads "Primeira saída amanhã às 05:50" and its duration has both ends under 180 min; no text matches `/\d{3}–\d{3} min/`.
+- "um ônibus na rua depois da tabela com linha informada vira opção ao vivo": clock 23:20, fake fleet with one bus with a reported line on 720 upstream of Pedra 90; Pedra 90 → Centro lists a 720 option with an `Eta` and no "programado".
+  The same bus without a reported line gives "linha provável" and no `Eta`.
+
+### Evaluation at 23:20 (`node scripts/eval/plan.ts`, section `night`)
+
+The recording `fixtures/live/2026-12-05-noite/upstream.ndjson` is replayed through the real engine up to 23:20 by the server clock (`updatedAt`); the competitor's feed, which carries the operator's line for every bus, is the truth for "this bus runs this line now".
+45 pairs: the observed UFMT → Pantanal Shopping and the 44 daytime pairs.
+
+- On the road at 23:20: the competitor places 54 buses on a line with a fix under 180 s old; our engine drew 24 of them on a trajeto (`on-route`), none with a reported line (the upstream reported no line all night, `docs/precisao-linha-nao-informada.md`); for 18 the competitor names the same line, for 2 another, for 4 none.
+  The live count moved between 19 and 24 across runs on 2026-12-06 while the engine engineer was changing `src/engine`.
+- Before (the app's path: no live buses, a replan at 05:00, the duration counted from now; same timetable reading): 37 of 45 pairs had nothing tonight; 30 of them showed tomorrow's first trip as a range between 365 and 509 min, 7 found nothing at 05:00.
+- After: 35 pairs get a next-day answer, with 56 bus options; the longest trip range ends at 163 min (Pedra 90 → Terminal André Maggi, 720 + 055, a 19.5 km trip whose daytime estimate is 125 min).
+  One pair gets a same-night option: Pedra 90 → Centro, 720 + 711, "linha provável", on bus 3043, which the competitor places on 720 at 67 % of its trip.
+- UFMT → Pantanal Shopping: no same-night option, and none truly exists in the recording: at 23:20 the competitor's feed had no fresh bus on 103, 525, 503, 330 or 031 (its four options), nor on any line serving the pair directly.
+  The competitor's "44 min · ônibus em ~10 min" did not rest on a bus on the road.
+  Parada now says: 330 + 313, first departure tomorrow at 05:50, 66–77 min of travel; before: "420–428 min".
+- Checked scenarios (all true): every same-night ride rests on a bus the competitor places on that line; with no bus on the road no same-night option appears (45 of 45 pairs); no inferred-line bus gives an `ao-vivo` departure; same-night options on inferred buses are marked `provavel`; every next-day option's `tripS.hi` is under 3 h.
+
+| Par | Antes (23:20) | Depois |
+| --- | --- | --- |
+| ufmt → shopPantanal | amanhã, 420–428 min | 330 + 313: 66–77 min, primeira saída amanhã às 05:50 |
+| centro → ufmt | amanhã, 380–389 min | 103: 19–31 min, amanhã às 05:29; C01: 29–57 min, amanhã às 05:56 |
+| porto → vgFeb | sem serviço | 103 + 024: 40–44 min, amanhã às 05:18; a pé agora: 33–47 min |
+| pedra90 → centro | 721 + 711 programado | 721 + 711: 69–105 min programado; 720 + 711: 68–105 min, hoje, linha provável |
+| distrito → rodoviaria | amanhã, 487–495 min | 706 + 206: 89–100 min, amanhã às 05:20; 711 + 007: 102–111 min, amanhã às 05:49 |
+| centro → despraiado | amanhã, 399–416 min | 308: 10–19 min, amanhã às 06:10; a pé agora: 49–71 min |
+| termCpa3 → centro | 1 opção | 031 (linha noturna): 98–121 min, programado, hoje |
+
+Query time is unchanged by day (p50 0.7 to 1.0 ms, p95 1.5 to 2.0 ms, machine shared); a night query with `nextDay` runs up to four more plans (04:00 to 13:00) plus one to re-anchor.
+
+### Limits
+
+- Same-night options exist only for buses the engine draws `on-route`: 24 of the 54 the competitor shows running at 23:20.
+  Raising that is the engine's inference coverage (track #10), not the router.
+- The wait on a bus past the timetable uses the router's pace from the bus's position; the engine's ETA at enrichment is the word the rider sees.
+- A night trip whose second leg is also past the timetable relies on the guessed boarding hour of that leg, as by day.
+- The 04:00 to 13:00 search for the next service misses a line whose first trip is later than 16:00.
+
+### Places: pharmacies (`farmacia`)
+
+`scripts/places.ts` now classifies `amenity=pharmacy`, `healthcare=pharmacy`, and any shop or minor health place (importance at most 50, never a hospital or UPA) named "Drogaria", "Farmácia", "Drogasil", "Pague Menos", "Droga Raia" or starting with "Farma" as `farmacia`.
+`PLACES_FORMAT_VERSION` is 2 (kind index 18 appended); both files carry the new version, so a rider downloads each once again.
+Rebuilt from the cached Overpass response of the same OSM base (2026-12-05T22:26:06Z), © OpenStreetMap contributors, ODbL 1.0: only the classification changed.
+
+| Kind | Before | After |
+| --- | --: | --: |
+| `saude` | 301 | 183 |
+| `farmacia` | – | 119 |
+| `comercio` | 1 724 | 1 723 |
+| others | unchanged | unchanged |
+
+Bytes (gzip -9, node zlib): `places.json` 70 656 → 70 693 B (+37 B, +0.05 %); `places-ruas.json` 103 163 → 103 162 B.
+
+Competitor categories ("Explorar a cidade") against our kinds, for the chips of §3.d in `docs/design/r4/LACUNAS-PONTOOS.md`:
+
+| Chip | Kind code(s) | Places |
+| --- | --- | --: |
+| Saúde | `saude` | 183 |
+| Farmácias | `farmacia` | 119 |
+| Turismo / Cultura e lazer | `turismo` | 129 |
+| Shoppings | `shopping` | 45 |
+| Mercados | `mercado` | 158 |
+| Terminais | `terminal` | 24 |
+| Educação | `educacao` | 343 |
+| Órgãos públicos | `governo` | 222 |
+| Parques e praças | `parque`, `praca` | 45 + 199 |
+| Bancos | `banco` | 75 |
+| Hospedagem | `hotel` | 63 |
+| Igrejas | `igreja` | 153 |
+| Esporte | `esporte` | 125 |
+
+"Pronto atendimento" needs no new kind: `saude` places at importance 72 are UPA and policlínicas.
+For search, `src/plan/places-search.ts` (places engineer) should add `farmacia: ['farmacia', 'drogaria']` to `KIND_WORDS`, so typing "farmácia" lists them all.

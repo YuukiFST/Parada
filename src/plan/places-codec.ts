@@ -7,7 +7,7 @@
  *     c: [lng, lat, ...] quantised to 1e-5°, delta-encoded, x: [[placeIndex, "alt|alt"], ...] }
  */
 
-export const PLACES_FORMAT_VERSION = 1;
+export const PLACES_FORMAT_VERSION = 2;
 const QUANT = 1e5;
 
 /** Order is part of the wire format: bump PLACES_FORMAT_VERSION when it changes. */
@@ -30,6 +30,8 @@ export const PLACE_KINDS = [
   'bairro',
   'cidade',
   'rua',
+  // Format 2 (2026-12-06): pharmacies split out of `saude` for the "Farmácias" chip.
+  'farmacia',
 ] as const;
 export type PlaceKind = (typeof PLACE_KINDS)[number];
 
@@ -53,6 +55,7 @@ export const PLACE_KIND_LABEL: Record<PlaceKind, string> = {
   bairro: 'Bairro',
   cidade: 'Cidade',
   rua: 'Rua',
+  farmacia: 'Farmácia',
 };
 
 /**

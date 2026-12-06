@@ -11,6 +11,7 @@ import {
   openApp,
   panel,
   PROD_URL,
+  openTab,
   searchBox,
   test,
 } from '../support/app.ts';
@@ -43,6 +44,7 @@ test('searching a place lists the options, and an option opens its steps', async
   await withLocation(page);
   await openApp(page);
   await networkReady(page);
+  await openTab(page, 'Pontos');
   await searchBox(page).fill('shopping barao');
   const place = panel(page).getByRole('link', { name: /^Shopping Barão, lugar, Shopping/ });
   await expect(place).toBeVisible();
@@ -131,7 +133,7 @@ test('keyboard only: search a place, open the list and an option, and come back'
   page,
 }) => {
   await withLocation(page);
-  await openApp(page);
+  await openApp(page, 'aba=pontos');
   await networkReady(page);
   await searchBox(page).focus();
   await page.keyboard.type('shopping barao');

@@ -10,9 +10,15 @@ function feedUrl(): string {
   return `${import.meta.env.BASE_URL}api/vehicles`;
 }
 
+/** /api/memoria next to the vehicles endpoint; null for a feed URL of another shape. */
+function memoryUrl(feed: string): string | null {
+  return /\/api\/vehicles$/.test(feed) ? feed.replace(/vehicles$/, 'memoria') : null;
+}
+
 function browserDeps(): FeedDeps {
   return {
     url: feedUrl(),
+    memoryUrl: memoryUrl(feedUrl()),
     fetch: (url, init) => fetch(url, init),
     now: () => Date.now(),
     setTimeout: (fn, ms) => setTimeout(fn, ms),

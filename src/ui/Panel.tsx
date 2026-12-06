@@ -3,7 +3,10 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import {
   isWide,
+  measuredHalf,
+  measuredPeek,
   navSpacePx,
+  nominalHalfPx,
   reducedMotion,
   sheetHeightPx,
   sheetSnap,
@@ -11,7 +14,7 @@ import {
   viewportH,
   type Snap,
 } from '../state/layout';
-import { route, type Route } from '../state/router';
+import { openingRoute, route, type Route } from '../state/router';
 import {
   clampRubber,
   nearest,
@@ -34,19 +37,19 @@ const OVERSCAN = 160;
 /** Movement before a press on the handle becomes a drag. */
 const DRAG_SLOP = 6;
 
-/** Opening a detail view lifts a collapsed sheet so its content is visible. */
+/**
+ * Opening a view sets the sheet: long lists to browse (Linhas, Ajustes, the endpoint chooser) at
+ * full, other views lift a collapsed sheet to half. The opening tab stays at peek, so the map shows
+ * the rider's lines.
+ */
 export function startSheetBehavior(): void {
-  let last: Route['view'] = 'home'; // a view restored at startup also lifts the sheet
+  let last: Route['view'] = openingRoute().view; // a view restored at startup also lifts the sheet
   effect(() => {
     const v = route.value.view;
     if (v === last) return;
     last = v;
-    if (v === 'search' || v === 'favs' || v === 'choose') sheetSnap.value = 'full';
-    else if (
-      (v === 'line' || v === 'stop' || v === 'vehicle' || v === 'near' || v === 'trip') &&
-      sheetSnap.peek() === 'peek'
-    )
-      sheetSnap.value = 'half';
+    if (v === 'lines' || v === 'settings' || v === 'choose') sheetSnap.value = 'full';
+    else if (sheetSnap.peek() === 'peek') sheetSnap.value = 'half';
   });
 }
 
@@ -65,6 +68,117 @@ export function bindMapControls(el: HTMLElement | null): void {
   if (controls.el && controls.el !== el) controls.el.style.transform = '';
   controls.el = el;
   paintControls();
+}
+
+// ------------------------------------------------------------------ snaps on content boundaries
+
+/** A text line or a control: what a snap may never cut (docs/DESIGN.md → Layout). */
+const CONTROL = 'a[href], button, input, select, textarea, label, [role="button"], [tabindex="0"]';
+const hasOwnText = (el: Element): boolean => {
+  for (const n of el.childNodes) if (n.nodeType === 3 && n.textContent!.trim()) return true;
+  return false;
+};
+
+/**
+ * The content-space top (px from the start of the scroll content) of the first text line or control
+ * that a fold at `fold` would cut, or null when the fold cuts nothing. Walks only the subtrees that
+ * cross the fold, so a long list costs a handful of rects.
+ */
+function firstCut(root: Element, fold: number, origin: number): number | null {
+  let best: number | null = null;
+  for (const el of root.children) {
+    const r = el.getBoundingClientRect();
+    if (r.height === 0 || r.width === 0) continue;
+    const top = r.top - origin;
+    const bottom = r.bottom - origin;
+    if (bottom <= fold + 0.5 || top >= fold - 0.5) continue;
+    const atomic = el.matches(CONTROL) || hasOwnText(el);
+    const t = atomic ? top : firstCut(el, fold, origin);
+    if (t !== null && (best === null || t < best)) best = t;
+  }
+  return best;
+}
+
+/**
+ * Peek and half for the open view, in px of sheet content above the bar. Peek: the handle plus the
+ * view's header block, the last `[data-peek-end]` (a view marks it), else its `ViewHeader`, else its
+ * first block; half: the nominal 50 % moved up to the first line or control it would cut. Both are
+ * then checked against the content so no line is cut, whatever the view marked.
+ */
+function measureSnaps(
+  sheet: HTMLElement,
+  body: HTMLElement,
+): { peek: number; half: number | null } {
+  // A snap h is measured from the sheet's top edge; the body starts below the handle and the top
+  // border, and ends above the bottom border: it shows content up to h - offset.
+  const bodyTop = body.getBoundingClientRect().top;
+  const offset =
+    bodyTop -
+    sheet.getBoundingClientRect().top +
+    (parseFloat(getComputedStyle(sheet).borderBottomWidth) || 0);
+  const origin = bodyTop - body.scrollTop;
+  const marks = body.querySelectorAll<HTMLElement>('[data-peek-end]');
+  const end =
+    marks[marks.length - 1] ??
+    body.querySelector<HTMLElement>('.view-head') ??
+    (body.firstElementChild as HTMLElement | null);
+  let fold = 0;
+  if (end) {
+    const r = end.getBoundingClientRect();
+    fold = r.bottom - origin + (parseFloat(getComputedStyle(end).marginBottom) || 0);
+  }
+  fold = firstCut(body, fold, origin) ?? fold;
+  let halfFold = nominalHalfPx() - offset;
+  halfFold = firstCut(body, halfFold, origin) ?? halfFold;
+  return { peek: Math.ceil(offset + fold), half: Math.floor(offset + halfFold) };
+}
+
+/** Keeps `measuredPeek` and `measuredHalf` on the open view's content (phone sheet only). */
+function useMeasuredSnaps(ref: { current: HTMLElement | null }): void {
+  useEffect(() => {
+    const sheet = ref.current;
+    const body = sheet?.querySelector<HTMLElement>('.panel-body');
+    if (!sheet || !body) return;
+    let raf = 0;
+    // Blocks of the view reflow without a DOM change (fonts, "Tamanho do texto"): watch each once.
+    const watched = new WeakSet<Element>();
+    const watch = () => {
+      for (const el of body.children)
+        if (!watched.has(el)) {
+          watched.add(el);
+          ro?.observe(el);
+        }
+    };
+    const measure = () => {
+      raf = 0;
+      watch();
+      const m = measureSnaps(sheet, body);
+      // Sub-pixel jitter never moves the sheet.
+      if (Math.abs((measuredPeek.peek() ?? 0) - m.peek) >= 1) measuredPeek.value = m.peek;
+      if (m.half !== null && Math.abs((measuredHalf.peek() ?? 0) - m.half) >= 1)
+        measuredHalf.value = m.half;
+    };
+    const schedule = () => {
+      if (!raf) raf = requestAnimationFrame(measure);
+    };
+    // Content changes (a view opening, data arriving, a notice), reflow (fonts, text size, width).
+    const mo = new MutationObserver(schedule);
+    mo.observe(body, { childList: true, subtree: true, characterData: true });
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
+    ro?.observe(body);
+    document.fonts?.addEventListener?.('loadingdone', schedule);
+    addEventListener('resize', schedule, { passive: true });
+    schedule();
+    return () => {
+      cancelAnimationFrame(raf);
+      mo.disconnect();
+      ro?.disconnect();
+      document.fonts?.removeEventListener?.('loadingdone', schedule);
+      removeEventListener('resize', schedule);
+      measuredPeek.value = null;
+      measuredHalf.value = null;
+    };
+  }, []);
 }
 
 // ------------------------------------------------------------------ panel
@@ -111,6 +225,7 @@ function Sheet({ children }: { children: ComponentChildren }) {
   const springTarget = useRef<number | null>(null);
   const suppressClick = useRef(false);
   committed.current = offset;
+  useMeasuredSnaps(ref);
 
   /** Every write of the sheet's position: the sheet and the map controls move together. */
   const setOffset = (px: number, animate: boolean) => {

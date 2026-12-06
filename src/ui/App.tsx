@@ -22,41 +22,36 @@ import { ageAgo } from '../state/format';
 import { formatYmd } from '../state/time';
 import { MARK, markOnce } from '../state/marks';
 import { isWide, mapVisible, reducedMotion, sendMapCommand } from '../state/layout';
+import { screenNotice } from '../state/notice';
 import { locStatus, requestLocation } from '../state/location';
 import {
+  activeTab,
   hrefFor,
   lastNav,
-  navigate,
+  openTab,
+  queryOf,
   route,
-  searchQuery,
   setFocusCapture,
   type Route,
+  type Tab,
 } from '../state/router';
 import { search } from '../state/search';
-import {
-  destination,
-  pickMode,
-  pressedAt,
-  listAnnounce,
-  tripAnnounce,
-  tripModule,
-} from '../state/trip';
-import { isDark, toggleTheme } from '../state/theme';
+import { pickMode, pressedAt, listAnnounce, tripAnnounce, tripModule } from '../state/trip';
 import { Empty, Loading } from './common';
 import {
+  IconClose,
+  IconFlag,
   IconFrame,
-  IconHome,
+  IconList,
   IconLocate,
   IconMinus,
-  IconMoon,
   IconPlus,
-  IconSearch,
+  IconSliders,
   IconStar,
   IconStop,
-  IconSun,
 } from './icons';
+import { MapCardSlot, mapCardShown } from './mapCardSlot';
 import { bindMapControls, Panel } from './Panel';
-import { FavsView, HomeView, NearView, SearchField, SearchView } from './views/Home';
 import { Trip } from './TripSlot';
 import { LocationCardSlot } from './location/lazy';
 
@@ -86,15 +81,60 @@ function lazyView<M>(load: () => Promise<M>) {
   };
   return { render, fetch, mod };
 }
-const lineView = lazyView(() => import('./views/LineView'));
+/** A view chunk that shows or records recents starts the recents store with it (src/state/recents.ts). */
+const withRecents = <M,>(load: Promise<M>): Promise<M> =>
+  Promise.all([load, import('../state/recents').then((r) => r.startRecents())]).then(([m]) => m);
+const lineView = lazyView(() => withRecents(import('./views/LineView')));
 const vehicleView = lazyView(() => import('./views/VehicleView'));
-const stopView = lazyView(() => import('./views/StopView'));
+const stopView = lazyView(() => withRecents(import('./views/StopView')));
+const placeView = lazyView(() => import('./views/Place'));
+// The five tabs, each its own chunk (docs/design/r4/CONTRATOS.md).
+const linesView = lazyView(() => withRecents(import('./views/Lines')));
+const stopsView = lazyView(() => withRecents(import('./views/Stops')));
+const goView = lazyView(() => import('./views/Go'));
+const favsView = lazyView(() => import('./views/Favs'));
+const settingsView = lazyView(() => import('./views/Settings'));
 /** Route parameter of a link → the view chunk it opens. */
 const VIEW_PARAMS = [
   ['linha', lineView],
   ['ponto', stopView],
   ['veiculo', vehicleView],
+  ['lugar', placeView],
 ] as const;
+/** `aba` value of a tab link → its chunk. */
+const TAB_PARAMS = {
+  linhas: linesView,
+  pontos: stopsView,
+  ir: goView,
+  favoritos: favsView,
+  ajustes: settingsView,
+} as const;
+/** The chunk that draws a route, null for views from the trip chunk. */
+function chunkOf(r: Route): { mod: { value: unknown } } | null {
+  switch (r.view) {
+    case 'line':
+      return lineView;
+    case 'stop':
+      return stopView;
+    case 'vehicle':
+      return vehicleView;
+    case 'place':
+      return placeView;
+    case 'lines':
+      return linesView;
+    case 'stops':
+    case 'near':
+      return stopsView;
+    case 'go':
+      return goView;
+    case 'favs':
+      return favsView;
+    case 'settings':
+      return settingsView;
+    default:
+      return null;
+  }
+}
 
 /**
  * Starts a detail view's chunk on pointer-down or focus of a link to it: the press-to-click gap
@@ -106,6 +146,8 @@ function prefetchViews(): () => void {
     if (!a) return;
     const params = new URL((a as HTMLAnchorElement).href, location.href).searchParams;
     for (const [key, view] of VIEW_PARAMS) if (params.has(key)) void view.fetch();
+    const aba = params.get('aba') as keyof typeof TAB_PARAMS | null;
+    if (aba && aba in TAB_PARAMS) void TAB_PARAMS[aba].fetch();
   };
   document.addEventListener('pointerdown', onIntent, { capture: true, passive: true });
   document.addEventListener('focusin', onIntent, { capture: true });
@@ -173,10 +215,13 @@ const statusMessage = computed(() => {
   if (!network.value) return 'Carregando linhas…';
   const counted = listAnnounce.value;
   if (counted && counted.view === route.value.view && !tripAnnounce.value) return counted.text;
-  if (route.value.view === 'search') {
-    const q = searchQuery.value.trim();
+  const field =
+    route.value.view === 'lines' || route.value.view === 'stops' ? route.value.view : null;
+  // A typed query: its result count. An empty field falls through to the connection status.
+  const q = field ? queryOf(field).trim() : '';
+  if (field && q) {
     const idx = searchIndex.value;
-    if (!q || !idx) return '';
+    if (!idx) return '';
     void trackedCount.value; // recount once the fleet arrives
     const fleet = (getEngine()?.views(Date.now()) ?? []).map((v) => v.fix);
     const n = search(idx, q, undefined, fleet).length;
@@ -208,9 +253,25 @@ function Notices() {
   const f = feedInfo.value;
   // Data saver lowers freshness: say so wherever live positions are on screen.
   const saver = saverOn.value && !liveIdle.value && !off;
-  if (!off && !stale && !expired && !saver) return null;
+  const told = screenNotice.value;
+  if (!off && !stale && !expired && !saver && !told) return null;
   return (
     <div class="notices">
+      {told && (
+        <p class="notice notice-told">
+          <span>
+            <strong>{told.title}</strong> {told.body}
+          </span>
+          <button
+            type="button"
+            class="icon-btn"
+            aria-label="Fechar aviso"
+            onClick={() => (screenNotice.value = null)}
+          >
+            <IconClose size={20} />
+          </button>
+        </p>
+      )}
       {saver && (
         <p class="notice">Economia de dados ligada: as posições ao vivo chegam a cada 1 min.</p>
       )}
@@ -236,25 +297,6 @@ function Notices() {
         </p>
       )}
     </div>
-  );
-}
-
-function ThemeButton() {
-  const dark = isDark.value;
-  return (
-    <button
-      type="button"
-      class="icon-btn floating theme-btn"
-      onClick={toggleTheme}
-      aria-label={dark ? 'Usar tema claro' : 'Usar tema escuro'}
-    >
-      <span class="swap" data-on={String(!dark)} aria-hidden="true">
-        <IconMoon />
-      </span>
-      <span class="swap" data-on={String(dark)} aria-hidden="true">
-        <IconSun />
-      </span>
-    </button>
   );
 }
 
@@ -296,11 +338,15 @@ const viewKey = (r: Route): string =>
       ? `stop:${r.stopId}`
       : r.view === 'vehicle'
         ? `vehicle:${r.vehicleId}`
-        : r.view === 'trip'
-          ? `trip:${r.option ?? ''}`
-          : r.view === 'choose'
-            ? `choose:${r.end}`
-            : r.view;
+        : r.view === 'place'
+          ? `place:${r.placeId}`
+          : r.view === 'trip'
+            ? `trip:${r.option ?? ''}`
+            : r.view === 'choose'
+              ? `choose:${r.end}`
+              : r.view === 'stops'
+                ? `stops:${r.categoria ?? ''}`
+                : r.view;
 
 const TEXT_KEY = 'text:';
 /** Leading text of a control, enough to tell rows apart (live ETAs further on may change). */
@@ -349,12 +395,12 @@ function focusView(r: Route): void {
     const el = findDescribed(main, nav.restore);
     if (el) return el.focus();
   }
-  if (r.view === 'search') {
-    main.querySelector<HTMLInputElement>('.search input')?.focus();
-    return;
-  }
-  // The view title (`ViewHeader`); visually hidden headings are skipped, focus must be visible.
-  const h = main.querySelector<HTMLElement>('[data-view-heading], .view-head h2');
+  void r;
+  // The view title (`ViewHeader`, or the phone `MapCard` over the map); visually hidden headings
+  // are skipped, focus must be visible.
+  const h =
+    document.querySelector<HTMLElement>('.map-card [data-view-heading]') ??
+    main.querySelector<HTMLElement>('[data-view-heading], .view-head h2');
   if (h) {
     if (!h.hasAttribute('tabindex')) h.tabIndex = -1;
     h.focus();
@@ -364,16 +410,12 @@ function focusView(r: Route): void {
 function useViewFocus(r: Route): void {
   const key = viewKey(r);
   // A view in a lazy chunk has its heading once the chunk is in.
-  const ready =
-    r.view === 'line'
-      ? !!lineView.mod.value
-      : r.view === 'vehicle'
-        ? !!vehicleView.mod.value
-        : r.view === 'stop'
-          ? !!stopView.mod.value
-          : r.view === 'trip' || r.view === 'choose'
-            ? !!tripModule.value
-            : true;
+  const chunk = chunkOf(r);
+  const ready = chunk
+    ? !!chunk.mod.value
+    : r.view === 'trip' || r.view === 'choose'
+      ? !!tripModule.value
+      : true;
   useLayoutEffect(() => {
     if (lastNav.peek().kind === 'init' || !ready) return;
     // One frame later: views that render their header after a data read have it by then.
@@ -397,12 +439,23 @@ function viewTitle(r: Route): string | null {
     }
     case 'trip':
       return tripModule.value?.tripTitle(r) ?? 'Como chegar';
+    case 'lines':
+      return 'Linhas';
+    case 'stops':
+    case 'near':
+      return 'Pontos';
+    case 'go':
+      return 'Ir para';
+    case 'favs':
+      return 'Favoritos';
+    case 'settings':
+      return 'Ajustes';
     default:
       return null; // the tabs keep the app's name
   }
 }
 
-/** `document.title` names the open line, stop or bus; tabs keep "Parada". */
+/** `document.title` names the open view: "604 CPA III · Parada", "Linhas · Parada". */
 function startTitle(): () => void {
   return effect(() => {
     const t = viewTitle(route.value);
@@ -433,21 +486,26 @@ function PanelContent() {
     );
   }
   if (pickMode.value) return <Trip>{(m) => <m.MapPickPanel />}</Trip>;
-  const showSearch = r.view === 'home' || r.view === 'search';
-  // The field first: at the peek snap a notice must never push the view's main control off screen.
   return (
     <>
       {pressedAt.value && <Trip>{(m) => <m.MapPressCard />}</Trip>}
-      {showSearch && <SearchField />}
       <Notices />
       {!network.value ? (
         <Loading>Carregando linhas…</Loading>
-      ) : r.view === 'search' ? (
-        <SearchView />
-      ) : r.view === 'favs' ? (
-        <FavsView />
+      ) : r.view === 'lines' ? (
+        linesView.render((m) => <m.LinesView />)
+      ) : r.view === 'stops' ? (
+        stopsView.render((m) => <m.StopsView categoria={r.categoria} />)
       ) : r.view === 'near' ? (
-        <NearView to={r.to} />
+        stopsView.render((m) => <m.NearView to={r.to} />)
+      ) : r.view === 'go' ? (
+        goView.render((m) => <m.GoView />)
+      ) : r.view === 'favs' ? (
+        favsView.render((m) => <m.FavsView />)
+      ) : r.view === 'settings' ? (
+        settingsView.render((m) => <m.SettingsView />)
+      ) : r.view === 'place' ? (
+        placeView.render((m) => <m.PlaceView key={r.placeId} placeId={r.placeId} />)
       ) : r.view === 'line' ? (
         lineView.render((m) => (
           <m.LineView key={r.lineId} lineId={r.lineId} trajetoId={r.trajetoId} />
@@ -458,10 +516,8 @@ function PanelContent() {
         vehicleView.render((m) => <m.VehicleView key={r.vehicleId} vehicleId={r.vehicleId} />)
       ) : r.view === 'trip' ? (
         <Trip>{(m) => <m.TripView r={r} />}</Trip>
-      ) : r.view === 'choose' ? (
-        <Trip>{(m) => <m.ChooseView key={r.end} r={r} />}</Trip>
       ) : (
-        <HomeView />
+        <Trip>{(m) => <m.ChooseView key={r.end} r={r} />}</Trip>
       )}
     </>
   );
@@ -539,46 +595,64 @@ function MapControls() {
   );
 }
 
-type Tab = 'home' | 'search' | 'near' | 'favs';
-/** Outline glyphs, filled on the active tab (search has no filled form). */
-const TABS: { view: Tab; label: string; icon: (on: boolean) => JSX.Element }[] = [
-  { view: 'home', label: 'Início', icon: (on) => <IconHome size={22} filled={on} /> },
-  { view: 'search', label: 'Buscar', icon: () => <IconSearch size={22} /> },
-  { view: 'near', label: 'Perto', icon: (on) => <IconStop size={22} filled={on} /> },
-  { view: 'favs', label: 'Favoritos', icon: (on) => <IconStar size={22} filled={on} /> },
+/** Outline glyphs, filled on the active tab (docs/design/r4/LACUNAS-PONTOOS.md, 3.b). */
+const TAB_ITEMS: { tab: Tab; route: Route; label: string; icon: (on: boolean) => JSX.Element }[] = [
+  {
+    tab: 'lines',
+    route: { view: 'lines' },
+    label: 'Linhas',
+    icon: (on) => <IconList size={22} filled={on} />,
+  },
+  {
+    tab: 'stops',
+    route: { view: 'stops' },
+    label: 'Pontos',
+    icon: (on) => <IconStop size={22} filled={on} />,
+  },
+  {
+    tab: 'go',
+    route: { view: 'go' },
+    label: 'Ir para',
+    icon: (on) => <IconFlag size={22} filled={on} />,
+  },
+  {
+    tab: 'favs',
+    route: { view: 'favs' },
+    label: 'Favoritos',
+    icon: (on) => <IconStar size={22} filled={on} />,
+  },
+  {
+    tab: 'settings',
+    route: { view: 'settings' },
+    label: 'Ajustes',
+    icon: (on) => <IconSliders size={22} filled={on} />,
+  },
 ];
-const isTab = (v: Route['view']): v is Tab =>
-  v === 'home' || v === 'search' || v === 'near' || v === 'favs';
 
-/** Thumb-reach navigation: a bar under the sheet on phones, the top row of the side panel on desktop. */
+/**
+ * Thumb-reach navigation: a bar under the sheet on phones, the top row of the side panel on
+ * desktop. The tab of the open view is marked; from a line, stop or bus, the last tab the rider
+ * was on. A tap goes to the tab's root.
+ */
 export function NavBar() {
-  const current = route.value.view;
-  const dest = destination.value;
-  const tabRoute = (view: Tab): Route => (view === 'near' && dest ? { view, to: dest } : { view });
-  const open = (view: Tab) => {
-    if (view !== current)
-      navigate(tabRoute(view), { replace: isTab(current) && current !== 'home' });
-    if (view === 'search')
-      requestAnimationFrame(() =>
-        document.querySelector<HTMLInputElement>('.search input')?.focus(),
-      );
-  };
+  const current = activeTab.value;
+  const atRoot = route.value.view === current;
   return (
     <nav class="nav" aria-label="Navegação principal">
-      {TABS.map((t) => (
+      {TAB_ITEMS.map((t) => (
         <a
-          key={t.view}
+          key={t.tab}
           class="nav-tab"
-          href={hrefFor(tabRoute(t.view))}
-          aria-current={current === t.view ? 'page' : undefined}
+          href={hrefFor(t.route)}
+          aria-current={current === t.tab ? (atRoot ? 'page' : 'true') : undefined}
           onClick={(e) => {
             // Ctrl, Cmd, Shift or middle click: the browser opens the link as usual.
             if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
             e.preventDefault();
-            open(t.view);
+            openTab(t.tab);
           }}
         >
-          {t.icon(current === t.view)}
+          {t.icon(current === t.tab)}
           <span>{t.label}</span>
         </a>
       ))}
@@ -620,8 +694,8 @@ export function App() {
       <MapView />
       {pickMode.value && tripModule.value && <tripModule.value.PickCrosshair />}
       <div class="topbar">
-        <StatusChip />
-        <ThemeButton />
+        {/* A map card (line, bus) carries the feed's words: the chip steps aside for it. */}
+        {mapCardShown() ? <MapCardSlot /> : <StatusChip />}
       </div>
       <Panel nav={<NavBar />}>
         <PanelContent />

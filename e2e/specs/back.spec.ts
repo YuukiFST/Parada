@@ -13,10 +13,7 @@ import {
 test('the browser back button unwinds views one at a time', async ({ page }) => {
   await openApp(page);
   await networkReady(page);
-  const atHome = () =>
-    expect(panel(page).getByRole('heading', { name: 'Favoritos' })).toBeVisible();
-
-  const list = await search(page, '407'); // home → search
+  const list = await search(page, '407'); // Linhas, typing replaces its entry
   await list.getByRole('link').first().click(); // → line
   await expect(heading(page)).toHaveText('Boa Esperança / Porto');
   const stop = panel(page).locator('ol.timeline').getByRole('link').last();
@@ -41,8 +38,7 @@ test('the browser back button unwinds views one at a time', async ({ page }) => 
   await page.goBack();
   await expect(panel(page).getByRole('list', { name: 'Resultados da busca' })).toBeVisible();
   await expect(searchBox(page)).toHaveValue('407');
-  await page.goBack();
-  await atHome();
+  // A tab has no back chevron: the bar is the way out.
   await expect(backButton(page)).toHaveCount(0);
 });
 
@@ -54,6 +50,8 @@ test('the in-app back button follows the same history', async ({ page }) => {
   await expect(heading(page)).toHaveText('Morada da Serra / UFMT');
   await backButton(page).click();
   await expect(panel(page).getByRole('list', { name: 'Resultados da busca' })).toBeVisible();
-  await panel(page).getByRole('button', { name: 'Fechar busca' }).click();
-  await expect(panel(page).getByRole('heading', { name: 'Favoritos' })).toBeVisible();
+  await expect(searchBox(page)).toHaveValue('512');
+  await panel(page).getByRole('button', { name: 'Limpar busca' }).click();
+  await expect(searchBox(page)).toHaveValue('');
+  await expect(panel(page).getByRole('heading', { level: 2, name: 'Linhas' })).toBeVisible();
 });

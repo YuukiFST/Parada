@@ -22,7 +22,7 @@ import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
 import type { MatchedPosition, VehicleFix } from '../../src/core/types';
 import type { EncodedNetwork, EncodedSchedules } from '../../src/data/codec';
-import type { Itinerary, LatLng, PlanResult } from '../../src/plan/types';
+import type { Itinerary, LatLng, LiveBus, PlanResult, RideLeg } from '../../src/plan/types';
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -48,8 +48,11 @@ const { decodeNetwork, decodeSchedules, dayTypeOf } =
   await load<typeof import('../../src/data/codec')>('src/data/codec.ts');
 const { pacePriorFromSchedules, matchToTrajeto } =
   await load<typeof import('../../src/engine/index')>('src/engine/index.ts');
-const { buildPlanIndex, planTrips } =
+const { buildPlanIndex, planTrips, enrichWithLive } =
   await load<typeof import('../../src/plan/index')>('src/plan/index.ts');
+const { createEngine } = await load<typeof import('../../src/engine/index')>('src/engine/index.ts');
+const { slimUpstream } =
+  await load<typeof import('../../src/realtime/wire')>('src/realtime/wire.ts');
 const time = await load<typeof import('../../src/plan/router-time')>('src/plan/router-time.ts');
 const { haversineM } = await load<typeof import('../../src/core/geo')>('src/core/geo.ts');
 
@@ -375,6 +378,234 @@ for (const fixes of byVehicle.values()) {
   flush();
 }
 
+// ── Night: trips past the timetable (fixtures/live/2026-12-05-noite, 23:20) ───────────────────
+// Upstream snapshots are replayed through the real engine up to 23:20 by the server clock
+// (`updatedAt`; the recorder's own clock ran 2 min slow). The competitor's feed, which carries the
+// operator's line for every bus, is the truth for "this bus really runs this line".
+const NIGHT_DIR = join(root, 'fixtures/live/2026-12-05-noite');
+const NIGHT_AT = Date.parse('2026-12-05T23:20:00-04:00');
+const ndjson = (f: string) =>
+  readFileSync(join(NIGHT_DIR, f), 'utf8')
+    .split('\n')
+    .filter((l) => l.trim())
+    .map((l) => JSON.parse(l) as { payload: any }); // eslint-disable-line @typescript-eslint/no-explicit-any
+const nightDay = dayTypeOf(new Date(NIGHT_AT));
+const nightPrior = pacePriorFromSchedules(net, schedules, nightDay);
+const engine = createEngine(net, { pacePrior: nightPrior });
+{
+  const ups = ndjson('upstream.ndjson').filter((r) => r.payload?.vehicles);
+  ups.sort((a, b) => Date.parse(a.payload.updatedAt) - Date.parse(b.payload.updatedAt));
+  const lastTs = new Map<string, number>();
+  for (const r of ups) {
+    const T = Date.parse(r.payload.updatedAt);
+    if (T > NIGHT_AT) break;
+    const slim = slimUpstream(r.payload);
+    if (!slim) continue;
+    const fixes: VehicleFix[] = [];
+    for (const v of slim.v) {
+      const ts = v.t * 1000;
+      if (lastTs.get(v.i) === ts) continue;
+      lastTs.set(v.i, ts);
+      fixes.push({
+        id: v.i,
+        prefixo: v.l,
+        lat: v.a,
+        lng: v.o,
+        headingDeg: v.b,
+        speedKmh: v.s,
+        transmittedAt: Math.min(ts, T),
+        receivedAt: T,
+        lineId: v.r,
+        lineNumber: v.n,
+        trajetoId: v.p,
+        sentido: v.d === 0 ? 'ida' : v.d === 1 ? 'volta' : null,
+        progressPct: null,
+        passengers: null,
+        etaByStopSec: {},
+        ignition: true,
+        offRoute: false,
+        offline: false,
+      });
+    }
+    engine.ingest(fixes);
+    engine.views(T);
+  }
+}
+/** Competitor truth at 23:20: fleet number -> line number, for buses with a fresh fix. */
+const truthLine = new Map<string, string>();
+{
+  let best: { T: number; data: any[] } | null = null; // eslint-disable-line @typescript-eslint/no-explicit-any
+  for (const r of ndjson('competitor.ndjson')) {
+    const T = Date.parse(r.payload?.geradoEm);
+    if (!r.payload?.data || !(T <= NIGHT_AT + 20_000)) continue;
+    if (!best || Math.abs(T - NIGHT_AT) < Math.abs(best.T - NIGHT_AT))
+      best = { T, data: r.payload.data };
+  }
+  for (const v of best?.data ?? []) {
+    const fresh = best!.T - Date.parse(v.dataTransmissao) <= 180_000;
+    if (v.sinotico?.numeroLinha && fresh)
+      truthLine.set(String(v.prefixoVeiculo), v.sinotico.numeroLinha);
+  }
+}
+const liveBuses: LiveBus[] = [];
+const prefixoOf = new Map<string, string>();
+const inferredIds = new Set<string>();
+for (const v of engine.views(NIGHT_AT)) {
+  prefixoOf.set(v.fix.id, v.fix.prefixo);
+  const trajetoId = v.inferredTrajetoId ?? v.fix.trajetoId;
+  const reported = !!(v.fix.lineId || v.fix.trajetoId);
+  if (!reported && v.inferredTrajetoId) inferredIds.add(v.fix.id);
+  if (v.displayState !== 'on-route' || !v.match || !trajetoId) continue;
+  liveBuses.push({ vehicleId: v.fix.id, trajetoId, distM: v.match.distM, lineReported: reported });
+}
+const lineNumberOfTrajeto = (id: string) =>
+  net.lineById.get(net.trajetoById.get(id)?.lineId ?? '')?.numero ?? '';
+const busTruth = liveBuses.map((b) => {
+  const truth = truthLine.get(prefixoOf.get(b.vehicleId) ?? '');
+  return { ...b, ours: lineNumberOfTrajeto(b.trajetoId), truth: truth ?? null };
+});
+/**
+ * Lines that serve a pair directly: a trajeto with a stop within `maxM` of the origin and a later
+ * stop within `maxM` of the destination.
+ */
+const linesServing = (from: LatLng, to: LatLng, maxM = 800) =>
+  new Set(
+    net.trajetos
+      .filter((t) => {
+        const near = (p: LatLng) =>
+          t.stops.map((s, i) => (dist(p, s.stopId) <= maxM ? i : -1)).filter((i) => i >= 0);
+        const a = near(from);
+        const b = near(to);
+        return a.length > 0 && b.some((j) => j > Math.min(...a));
+      })
+      .map((t) => lineNumberOfTrajeto(t.id)),
+  );
+/** Buses the competitor places on a line serving the observed pair, and what our engine had. */
+const observed = (() => {
+  // The competitor's four options that night: 103+031, 525+031, 503, 330+308B.
+  const serving = new Set([
+    ...linesServing(P.ufmt, P.shopPantanal),
+    '103',
+    '031',
+    '525',
+    '503',
+    '330',
+    '308B',
+  ]);
+  const byPref = new Map([...prefixoOf].map(([id, pref]) => [pref, id]));
+  return [...truthLine]
+    .filter(([, line]) => serving.has(line))
+    .map(([pref, line]) => {
+      const id = byPref.get(pref);
+      const ours = liveBuses.find((b) => b.vehicleId === id);
+      return { prefixo: pref, line, ours: ours ? lineNumberOfTrajeto(ours.trajetoId) : null };
+    });
+})();
+const nightRides = (it: Itinerary) => it.legs.filter((l): l is RideLeg => l.kind === 'ride');
+const fmtMin = (lo: number, hi: number) => `${Math.round(lo / 60)}–${Math.round(hi / 60)} min`;
+const clock = (ms: number) => new Date(ms - 4 * 3_600_000).toISOString().slice(11, 16);
+// The pair observed against the competitor on 2026-12-05 at 23:20 comes first.
+const NIGHT_PAIRS: [Place, Place][] = [['ufmt', 'shopPantanal'], ...PAIRS];
+const nightRows = NIGHT_PAIRS.map(([a, b]) => {
+  const base = {
+    from: P[a],
+    to: P[b],
+    departAtMs: NIGHT_AT,
+    schedules,
+    pace: { prior: nightPrior },
+  };
+  // Before: no live buses; the app replanned at 05:00 tomorrow and timed the trip from now.
+  const before = planTrips(ix, base);
+  let beforeText: string =
+    before.noRoute ?? `${before.itineraries.filter((i) => !i.walkOnly).length} opções`;
+  if (before.noRoute === 'sem-servico-no-horario') {
+    const lt = (NIGHT_AT / 1000 - 4 * 3600) % 86_400;
+    const t5 = NIGHT_AT + (86_400 - lt) * 1000 + 5 * 3_600_000;
+    const m = planTrips(ix, { ...base, departAtMs: t5 }).itineraries.find((i) => !i.walkOnly);
+    if (m) {
+      const lv = enrichWithLive(ix, m, () => [], schedules, t5);
+      beforeText = `amanhã, ${fmtMin((lv.arriveAt.earliestMs - NIGHT_AT) / 1000, (lv.arriveAt.latestMs - NIGHT_AT) / 1000)}`;
+    }
+  }
+  const after = planTrips(ix, { ...base, live: { buses: liveBuses }, nextDay: true });
+  const noLive = planTrips(ix, { ...base, live: { buses: [] }, nextDay: true });
+  const arrivals = (stopId: string) => engine.arrivals(stopId, NIGHT_AT);
+  const opts = after.itineraries.map((it) => {
+    const lv = enrichWithLive(ix, it, arrivals, schedules, NIGHT_AT, (id) => inferredIds.has(id));
+    const sameNight = nightRides(it).some((r) => r.afterTimetable !== null);
+    // Every same-night ride must rest on a bus the competitor places on that line right now.
+    const truthOk = nightRides(it)
+      .filter((r) => r.afterTimetable !== null)
+      .every((r) => busTruth.some((x) => x.trajetoId === r.trajetoId && x.truth === r.lineNumber));
+    const liveFromInferred = lv.rides.some(
+      (r) =>
+        r.departures.kind === 'ao-vivo' &&
+        r.departures.items.some((d) => inferredIds.has(d.vehicleId)),
+    );
+    return { it, lv, sameNight, truthOk, liveFromInferred };
+  });
+  return { pair: `${a} → ${b}`, before, beforeText, after, noLive, opts };
+});
+const nightSummary = (r: (typeof nightRows)[number]) =>
+  r.opts.map(({ it, lv, sameNight }) => {
+    const lines =
+      nightRides(it)
+        .map((l) => l.lineNumber)
+        .join('+') || 'a pé';
+    const trip = lv.tripS ? fmtMin(lv.tripS.lo, lv.tripS.hi) : '';
+    const when = lv.startsLater
+      ? `primeira saída ${lv.startsLater.tomorrow ? 'amanhã ' : ''}às ${clock(lv.startsLater.departureMs)}`
+      : sameNight
+        ? `hoje, ${it.provavel ? 'linha provável' : 'linha informada'}`
+        : it.walkOnly
+          ? 'agora'
+          : lv.basis;
+    return `${lines}: ${trip} (${when})`;
+  });
+const sameNightPairs = nightRows.filter((r) => r.opts.some((o) => o.sameNight));
+const nextDayOpts = nightRows.flatMap((r) => r.opts.filter((o) => o.lv.startsLater));
+const night = {
+  at: '2026-12-05T23:20-04:00',
+  /** Buses the competitor places on a line with a fix under 180 s old. */
+  competitorRunning: truthLine.size,
+  liveBuses: liveBuses.length,
+  liveReported: liveBuses.filter((b) => b.lineReported).length,
+  liveInferredTruthAgrees: busTruth.filter((b) => !b.lineReported && b.truth === b.ours).length,
+  liveInferredTruthDiffers: busTruth.filter((b) => !b.lineReported && b.truth && b.truth !== b.ours)
+    .length,
+  liveInferredNoTruth: busTruth.filter((b) => !b.lineReported && !b.truth).length,
+  beforeNoService: nightRows.filter((r) => r.before.noRoute === 'sem-servico-no-horario').length,
+  afterSameNight: sameNightPairs.map((r) => r.pair),
+  afterNextService: nightRows.filter((r) => r.after.nextService).length,
+  checks: {
+    /** Same-night option rests on a bus the competitor places on that line. */
+    sameNightOnTrueLine: sameNightPairs.every((r) =>
+      r.opts.filter((o) => o.sameNight).every((o) => o.truthOk),
+    ),
+    /** With no bus on the road, no same-night option appears. */
+    noBusNoSameNight: nightRows.every((r) =>
+      r.noLive.itineraries.every((it) => nightRides(it).every((l) => l.afterTimetable === null)),
+    ),
+    /** An inferred-line bus never gives a live (`Eta`) departure. */
+    noLiveFromInferred: nightRows.every((r) => r.opts.every((o) => !o.liveFromInferred)),
+    /** Same-night options on inferred buses are marked provável. */
+    inferredMarkedProvavel: nightRows.every((r) =>
+      r.opts.every(
+        (o) =>
+          !o.sameNight ||
+          o.it.provavel === !nightRides(o.it).some((l) => l.afterTimetable === 'linha-informada'),
+      ),
+    ),
+    /** Next-day options: the trip range excludes the wait (never 3 h or more). */
+    nextDayTripUnder3h: nextDayOpts.every((o) => o.lv.tripS!.hi < 3 * 3600),
+    nextDayOptions: nextDayOpts.length,
+    nextDayTripHiMaxMin: Math.round(Math.max(0, ...nextDayOpts.map((o) => o.lv.tripS!.hi)) / 60),
+  },
+  /** UFMT → Pantanal Shopping: running buses on lines serving it directly (competitor truth). */
+  observedPair: observed,
+  rows: nightRows.map((r) => ({ pair: r.pair, before: r.beforeText, after: nightSummary(r) })),
+};
+
 // ── Report ────────────────────────────────────────────────────────────────────────────────
 const count = (k: Row['kind']) => rows.filter((r) => r.kind === k).length;
 const bests = rows.map((r) => r.best).filter((b): b is Itinerary => b !== null && !b.walkOnly);
@@ -445,6 +676,7 @@ const report = {
       [0.1, 0.25, 0.5, 0.75, 0.9],
     ),
   },
+  night,
   rows: rows.map((r) => ({
     pair: r.pair,
     km: r.directKm,
@@ -468,6 +700,7 @@ const WAIT = {
   'intervalo-tabela': 'metade do intervalo programado',
   'proxima-tabela': 'até o próximo programado',
   desconhecido: 'intervalo desconhecido',
+  'onibus-na-rua': 'ônibus na rua depois da tabela',
 };
 function ptBr(it: Itinerary): string {
   const out: string[] = [];

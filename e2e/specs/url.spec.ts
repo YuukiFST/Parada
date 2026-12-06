@@ -18,9 +18,10 @@ test('a shared line URL restores line and direction in a fresh page', async ({ p
   // A reload stays on the fakes and on the view.
   await fresh.reload();
   await expect(heading(fresh)).toHaveText('Coxipó / Centro');
-  // A deep link gets a home entry underneath: back closes the view instead of leaving the app.
+  // A deep link gets the opening tab underneath (Linhas, with no favourite): back closes the view
+  // instead of leaving the app.
   await fresh.goBack();
-  await expect(panel(fresh).getByRole('heading', { name: 'Favoritos' })).toBeVisible();
+  await expect(panel(fresh).getByRole('heading', { level: 2, name: 'Linhas' })).toBeVisible();
 });
 
 test('shared stop and vehicle URLs restore their views', async ({ page }) => {

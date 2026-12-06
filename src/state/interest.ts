@@ -1,15 +1,16 @@
 /**
  * Which buses a screen needs: what the map draws and what the feed asks the server for. Pure.
  *
- * - Nothing selected (Início, Favoritos): the rider's favourite lines; none = no bus at all.
+ * - Nothing selected (Favoritos, Pontos, Ir para, Ajustes): the rider's favourite lines; none =
+ *   no bus at all.
  * - A line: its buses. A stop: the buses of the lines serving it. A bus: its line's buses, or
  *   only that bus while it has no line (reported or inferred).
  * - Perto, with the location known: the lines serving the nearby stops listed.
- * - Buscar: the favourite lines on the map; while the query has a digit (it can be a fleet
+ * - Linhas: the favourite lines on the map; while the query has a digit (it can be a fleet
  *   number), the feed carries the whole fleet so a bus can be found by its number.
  * - Como chegar (trip list and detail), and Perto with a destination: the lines the trip views
  *   list (`tripLines`: first legs of the shown options, the itinerary's lines, the lines that
- *   reach the destination). The endpoint chooser: the favourite lines, as Buscar.
+ *   reach the destination). The endpoint chooser: the favourite lines.
  *
  * The feed subset adds, per line, a box around the line's shapes: buses with no line inside it
  * come too, so the engine can infer them onto the line (src/realtime/subset.ts).
@@ -48,7 +49,7 @@ export interface InterestInput {
   nearStops: readonly string[];
   /** Line of the followed bus (reported or inferred), null while it has none. */
   vehicleLine: string | null;
-  /** The search query (only read in the search view). */
+  /** The query typed in Linhas (only read there). */
   query: string;
   /** Lines the trip views ask for (src/state/trip.ts); empty outside them. */
   tripLines?: readonly string[];
@@ -84,7 +85,7 @@ export function interestOf(i: InterestInput): Interest {
       return { lines: net ? linesOfStops(net, i.nearStops) : [], ids: [], all: false };
     case 'trip':
       return { lines: uniq(known(i.tripLines ?? [])), ids: [], all: false };
-    case 'search':
+    case 'lines':
       return { lines: uniq(known(i.favLines)), ids: [], all: /\d/.test(i.query) };
     default:
       return { lines: uniq(known(i.favLines)), ids: [], all: false };

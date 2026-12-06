@@ -65,38 +65,8 @@ describe('router URL state', () => {
     expect(url()).toBe('/?veiculo=a1');
     const net = testNet();
     const line = await boot(`/?linha=${net.lines[0]!.id}`);
-    expect(line.r.route.value).toEqual({ view: 'home' }); // waits for the network…
     line.r.setRouterNetwork(net);
-    expect(line.r.route.value).toEqual({ view: 'line', lineId: net.lines[0]!.id }); // …then opens
-  });
-
-  it('round-trips ?busca=: a link opens search with its text, typing replaces the entry', async () => {
-    const { r, url, length } = await boot('/?busca=407');
-    expect(r.route.value).toEqual({ view: 'search' });
-    expect(r.searchQuery.value).toBe('407');
-    expect(length()).toBe(2); // home underneath, so Back stays in the app
-
-    r.searchQuery.value = '4071';
-    expect(url()).toBe('/?busca=4071');
-    expect(length()).toBe(2); // replaced, not pushed
-
-    r.navigate({ view: 'line', lineId: 'L1' });
-    r.searchQuery.value = ''; // the in-memory text is lost (a reload, another tab)…
-    history.back();
-    expect(r.route.value).toEqual({ view: 'search' });
-    expect(r.searchQuery.value).toBe('4071'); // …and comes back from the URL
-  });
-
-  it('round-trips ?aba= for the Perto and Favoritos tabs', async () => {
-    const { r, url } = await boot('/?aba=favoritos');
-    expect(r.route.value).toEqual({ view: 'favs' });
-    r.navigate({ view: 'near' }, { replace: true });
-    expect(url()).toBe('/?aba=perto');
-    r.navigate({ view: 'search' });
-    expect(url()).toBe('/?busca=');
-    r.navigate({ view: 'home' });
-    expect(url()).toBe('/');
-    expect((await boot('/?aba=perto')).r.route.value).toEqual({ view: 'near' });
+    expect(line.r.route.value).toEqual({ view: 'line', lineId: net.lines[0]!.id });
   });
 
   it('tells the UI how a view was reached and what to refocus on Back', async () => {
@@ -110,7 +80,6 @@ describe('router URL state', () => {
     history.back();
     expect(r.lastNav.value).toEqual({ kind: 'pop', restore: null });
     history.back();
-    expect(r.route.value).toEqual({ view: 'home' });
     expect(r.lastNav.value).toEqual({ kind: 'pop', restore: 'a[href="/?ponto=9"]' });
   });
 });

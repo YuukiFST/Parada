@@ -29,7 +29,8 @@ test('app shell and panel render before the map chunk arrives', async ({ page })
     page.locator('.chip-status').filter({ hasText: 'Nenhuma linha no mapa' }),
   ).toBeVisible();
   await networkReady(page);
-  await expect(panel(page).getByRole('heading', { name: 'Favoritos' })).toBeVisible();
+  // No favourites: the app opens on Linhas (docs/design/r4/LACUNAS-PONTOOS.md, 3.b).
+  await expect(panel(page).getByRole('heading', { level: 2, name: 'Linhas' })).toBeVisible();
   expect(requested, 'the map chunk was requested').toBe(true);
   await expect(page.locator('.maplibregl-canvas')).toHaveCount(0);
 
@@ -42,8 +43,10 @@ test('home: every control is named, chrome matches the snapshot', async ({ page 
   await page.goto('/?fake=1');
   await networkReady(page);
   await expect(page.locator('.maplibregl-canvas')).toBeVisible();
+  // The tab's own chunk is in before the controls are counted and the panel is shot.
+  await expect(panel(page).getByRole('heading', { level: 2, name: 'Linhas' })).toBeVisible();
   const n = await expectNamedControls(page);
-  expect(n).toBeGreaterThanOrEqual(3); // search, theme, "Pontos perto de mim" (+ the sheet handle on phones)
+  expect(n).toBeGreaterThanOrEqual(6); // the field and the five tabs (+ the sheet handle on phones)
   await expandSheet(page);
   await expect(panel(page)).toHaveScreenshot('home-panel.png');
 });

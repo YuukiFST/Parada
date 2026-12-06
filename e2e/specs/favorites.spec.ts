@@ -5,6 +5,7 @@ import {
   networkReady,
   openApp,
   openLine,
+  openTab,
   panel,
   search,
   test,
@@ -13,6 +14,7 @@ import {
 test('favourite line and stop persist across reload', async ({ page }) => {
   await openApp(page);
   await networkReady(page);
+  await openTab(page, 'Favoritos');
   await expect(
     panel(page).getByText('Marque a estrela de uma linha ou ponto para guardá‑lo aqui'),
   ).toBeVisible();
@@ -36,13 +38,19 @@ test('favourite line and stop persist across reload', async ({ page }) => {
     panel(page).getByRole('button', { name: 'Favoritar este ponto', pressed: true }),
   ).toBeVisible();
 
-  // Reload on the home view (the page is on the stop view now).
+  // A fresh open with favourites lands on Favoritos (the page is on the stop view now).
   await openApp(page);
   await networkReady(page);
-  const favs = panel(page).getByRole('region', { name: 'Favoritos' }).getByRole('link');
+  await expect(panel(page).getByRole('heading', { level: 2, name: 'Favoritos' })).toBeVisible();
+  const favs = panel(page).getByRole('list', { name: 'Favoritos' }).getByRole('link');
   await expect(favs).toHaveCount(2);
   await expect(favs.nth(0).locator('.badge')).toHaveText('205');
-  await expect(favs.nth(1)).toHaveText(stopName);
+  // The stop row: its name, then the lines serving it.
+  await expect(favs.nth(1)).toContainText(stopName);
+  await expect(favs.nth(1).locator('.line-chip').first()).toBeVisible();
+  await expect(
+    panel(page).getByRole('button', { name: `Favoritar o ponto ${stopName}`, pressed: true }),
+  ).toBeVisible();
   const stored = await page.evaluate(() => localStorage.getItem('parada:favoritos'));
   expect(JSON.parse(stored!)).toEqual({ lines: ['9101'], stops: [expect.any(String)] });
 
@@ -51,7 +59,7 @@ test('favourite line and stop persist across reload', async ({ page }) => {
   await panel(page).getByRole('button', { name: 'Favoritar a linha 205', pressed: true }).click();
   await openApp(page);
   await networkReady(page);
-  await expect(
-    panel(page).getByRole('region', { name: 'Favoritos' }).getByRole('link'),
-  ).toHaveCount(1);
+  await expect(panel(page).getByRole('list', { name: 'Favoritos' }).getByRole('link')).toHaveCount(
+    1,
+  );
 });

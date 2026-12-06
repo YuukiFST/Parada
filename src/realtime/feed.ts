@@ -16,6 +16,10 @@
  *   "no new update" (no body, no bytes for the vehicles).
  * - Data saver (`setSaver`): at most one request per `SAVER_INTERVAL_MS`, still placed just after
  *   an upstream update. Ages stay those of the fixes, so nothing looks fresher than it is.
+ * - Line memory (`onLineMemory`): with a listener, `memoryUrl` (GET /api/memoria, about 1.2 KB
+ *   gzip) is fetched alongside the first vehicles request that has something to show, then at most
+ *   once per `MEMORY_REFRESH_MS`; never under data saver, while idle or offline. The body goes to
+ *   the listener as text (the engine's `importLineMemory`).
  */
 import type { Feed, FeedHandlers } from '../core/contracts';
 import type { FeedStatus, VehicleFix } from '../core/types';
@@ -35,6 +39,8 @@ export interface FeedDeps {
   isOnline: () => boolean;
   /** Subscribe to online/offline changes; returns an unsubscribe function. */
   onConnectivity: (fn: (online: boolean) => void) => () => void;
+  /** GET /api/memoria (last reported line per bus); null or absent: never fetched. */
+  memoryUrl?: string | null;
 }
 
 export const FALLBACK_INTERVAL_MS = 15_000;
@@ -46,6 +52,10 @@ export const OFFLINE_AFTER_FAILURES = 4;
 export const REQUEST_TIMEOUT_MS = 12_000;
 /** Data saver: at most one request per this interval (every other ~30 s update upstream). */
 export const SAVER_INTERVAL_MS = 60_000;
+/** The line memory is fetched again after this long (lines change rarely within a day). */
+export const MEMORY_REFRESH_MS = 3600_000;
+/** …and retried after this long when the request failed. */
+export const MEMORY_RETRY_MS = 300_000;
 /** A subset change waits this long for the next one (a route change sets several signals). */
 export const SUBSET_SETTLE_MS = 150;
 const MIN_PERIOD_MS = 5000;
@@ -185,6 +195,8 @@ export interface SubsetFeed extends Feed {
   setSubset(subset: Subset | null): void;
   /** Data saver on or off (see SAVER_INTERVAL_MS). */
   setSaver(on: boolean): void;
+  /** Listener for the line memory body (see MEMORY_REFRESH_MS); null stops fetching it. */
+  onLineMemory(fn: ((json: string) => void) | null): void;
 }
 
 export function createFeedWith(deps: FeedDeps, handlers: FeedHandlers): SubsetFeed {
@@ -207,6 +219,9 @@ export function createFeedWith(deps: FeedDeps, handlers: FeedHandlers): SubsetFe
   let fresh = false;
   let saver = false;
   let lastRequestAt: number | null = null;
+  let memoryFn: ((json: string) => void) | null = null;
+  let memoryDueAt = 0; // device ms
+  let memoryBusy = false;
   const idle = () => query === '';
 
   // Timing
@@ -389,6 +404,30 @@ export function createFeedWith(deps: FeedDeps, handlers: FeedHandlers): SubsetFe
     schedule(backoffDelay());
   }
 
+  /** Once per session (and hour), next to a vehicles request: never per poll. */
+  function fetchMemory(): void {
+    const url = deps.memoryUrl;
+    if (!memoryFn || !url || saver || memoryBusy || deps.now() < memoryDueAt) return;
+    memoryBusy = true;
+    const ctrl = new AbortController();
+    const killer = deps.setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
+    void deps
+      .fetch(url, { signal: ctrl.signal, cache: 'default' })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`memoria ${res.status}`);
+        const text = await res.text();
+        memoryDueAt = deps.now() + MEMORY_REFRESH_MS;
+        if (!closed) memoryFn?.(text);
+      })
+      .catch(() => {
+        memoryDueAt = deps.now() + MEMORY_RETRY_MS;
+      })
+      .finally(() => {
+        deps.clearTimeout(killer);
+        memoryBusy = false;
+      });
+  }
+
   async function poll(): Promise<void> {
     if (closed || paused || idle() || inflight) return;
     if (!deps.isOnline()) {
@@ -396,6 +435,7 @@ export function createFeedWith(deps: FeedDeps, handlers: FeedHandlers): SubsetFe
       schedule(BACKOFF_CAP_MS); // safety net if the 'online' event is missed
       return;
     }
+    fetchMemory();
     const ctrl = new AbortController();
     inflight = ctrl;
     const killer = deps.setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
@@ -496,6 +536,9 @@ export function createFeedWith(deps: FeedDeps, handlers: FeedHandlers): SubsetFe
       }
       if (wasIdle && !paused) setStatus('connecting');
       schedule(SUBSET_SETTLE_MS);
+    },
+    onLineMemory(fn) {
+      memoryFn = fn;
     },
     setSaver(on) {
       if (closed || saver === on) return;

@@ -435,7 +435,7 @@ a.link-btn {
 
 .nav {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--space-1);
   padding: var(--space-1);
   background: var(--color-bg-raised);
@@ -462,7 +462,7 @@ body > #app > .nav {
   gap: var(--space-1);
   min-width: 0;
   min-height: var(--control);
-  padding: 0 var(--space-1);
+  padding: 0; /* five tabs at 320 px: "Favoritos" needs the tab's whole ~55 px */
   border: 0;
   /* Concentric: the bar's radius minus its padding and border. */
   border-radius: calc(var(--radius-floating) - var(--space-1) - 1px);
@@ -483,7 +483,7 @@ body > #app > .nav {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.nav-tab[aria-current='page'] {
+.nav-tab[aria-current] {
   background: var(--color-bg-selected);
   color: var(--color-text-primary);
 }
@@ -539,7 +539,7 @@ body > #app > .nav {
   width: 20px;
   height: 20px;
 }
-.panel.side .nav-tab[aria-current='page'] {
+.panel.side .nav-tab[aria-current] {
   background: var(--color-bg-surface);
   border: 1px solid transparent; /* the box survives forced colours, which drop the shadow */
   box-shadow: var(--shadow-menu);
@@ -1216,10 +1216,10 @@ body > #app > .nav {
   .seg-switch label:hover:not(:has(:checked)) {
     background: var(--color-bg-hover);
   }
-  .nav-tab[aria-current='page']:hover {
+  .nav-tab[aria-current]:hover {
     background: var(--color-bg-selected);
   }
-  .panel.side .nav-tab[aria-current='page']:hover {
+  .panel.side .nav-tab[aria-current]:hover {
     background: var(--color-bg-surface);
   }
   .btn:hover:not(:disabled):not([aria-disabled='true']) {
@@ -1428,4 +1428,145 @@ body > #app > .nav {
 }
 .more-btn {
   margin-block: 0 var(--space-3);
+}
+
+/* ---------------------------------------------------------------- shell r4 (track 1A)
+   Shared by every track: line chips, the stop row, the map card, the on-screen notice.
+   docs/design/r4/LACUNAS-PONTOOS.md, 3.a and 3.d; docs/design/r4/CONTRATOS.md. */
+
+/* Lines serving a stop: small dark plates on the meta line, then "+N". */
+.line-chips-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+.line-chip {
+  display: inline-grid;
+  place-items: center;
+  min-width: 32px;
+  height: 20px;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-plate-ring);
+  border-radius: var(--radius-control);
+  background: var(--color-plate);
+  color: var(--color-text-on-ink);
+  font-size: var(--size-label-12);
+  line-height: var(--lh-label-12);
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.line-chips-more {
+  color: var(--color-text-secondary);
+  font-size: var(--size-label-12);
+  line-height: var(--lh-label-12);
+  font-weight: var(--weight-medium);
+}
+
+/* Stop row: the link spans the row; the star sits over the reserved space at its end, its ink on
+   the trailing edge (DESIGN → Alignment, "Icon buttons at an edge"). */
+.stop-row {
+  position: relative;
+}
+.stop-row-end {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.stop-row-star-space {
+  width: var(--glyph);
+  height: 1px;
+}
+.stop-row > .icon-btn.edge-end {
+  position: absolute;
+  top: calc(50% - var(--hit) / 2);
+  right: 0;
+}
+
+/* Map card: the line or bus over the map, where the status chip sits (phone); inline at the top of
+   the side panel (desktop). */
+.map-card {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-1) 0 var(--space-2);
+  background: var(--color-bg-surface);
+  border: 1px solid transparent;
+  border-radius: var(--radius-floating);
+  box-shadow: var(--shadow-menu);
+}
+.map-card.is-inline {
+  box-shadow: none;
+  border-radius: 0;
+  padding-top: 0;
+}
+.map-card-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--hit);
+}
+.map-card-row > .badge:first-child {
+  margin-inline-start: var(--pad-x);
+}
+.map-card-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-size: var(--size-label-16);
+  line-height: var(--lh-label-16);
+  font-weight: var(--weight-strong);
+}
+.map-card-row > :last-child:not(.map-card-title) {
+  margin-inline-end: var(--space-1);
+}
+.map-card-row > .map-card-title:last-child {
+  margin-inline-end: var(--pad-x);
+}
+.map-card-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+}
+.map-card-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding: 0 var(--pad-x);
+}
+
+/* A notification shown on screen (no permission, src/state/notify.ts). */
+.notice-told {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding-block: var(--space-1);
+  padding-inline-end: 0;
+}
+.notice-told > span {
+  flex: 1;
+  padding-block: var(--space-2);
+}
+
+/* Ajustes → "Contraste: Alto" (src/state/prefs.ts): secondary text and borders take primary ink. */
+:root[data-contrast='alto'] {
+  --color-text-secondary: var(--color-text-primary);
+  --color-border: var(--color-text-primary);
+  --color-border-subtle: var(--color-text-primary);
+}
+@media (prefers-contrast: more) {
+  :root:not([data-contrast]) {
+    --color-text-secondary: var(--color-text-primary);
+    --color-border: var(--color-text-primary);
+    --color-border-subtle: var(--color-text-primary);
+  }
 }

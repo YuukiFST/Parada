@@ -153,9 +153,27 @@ export const IconPlace = (p: P) => (
     <circle cx="12" cy="9.5" r="2.5" />
   </Svg>
 );
-/** The rider's destination. */
-export const IconFlag = (p: P) => (
+/** The rider's destination; filled for the active "Ir para" tab. */
+export const IconFlag = ({ filled, ...p }: P & { filled?: boolean }) => (
   <Svg {...p}>
-    <path d="M6.5 21V4M6.5 4h11l-2 4 2 4h-11" />
+    <path d="M6.5 21V4" />
+    <path d="M6.5 4h11l-2 4 2 4h-11" fill={filled ? 'currentColor' : 'none'} />
+  </Svg>
+);
+/** Linhas tab: a list; filled (solid bullets and bars) when active. */
+export const IconList = ({ filled, ...p }: P & { filled?: boolean }) => (
+  <Svg {...p}>
+    <path d="M9 6h11M9 12h11M9 18h11" stroke-width={filled ? 3 : undefined} />
+    <circle cx="4.5" cy="6" r="1" fill="currentColor" />
+    <circle cx="4.5" cy="12" r="1" fill="currentColor" />
+    <circle cx="4.5" cy="18" r="1" fill="currentColor" />
+  </Svg>
+);
+/** Ajustes tab: two sliders; the knobs filled when active. */
+export const IconSliders = ({ filled, ...p }: P & { filled?: boolean }) => (
+  <Svg {...p}>
+    <path d="M4 7h16M4 17h16" />
+    <circle cx="9" cy="7" r="2.5" fill={filled ? 'currentColor' : 'var(--color-bg-surface)'} />
+    <circle cx="15" cy="17" r="2.5" fill={filled ? 'currentColor' : 'var(--color-bg-surface)'} />
   </Svg>
 );

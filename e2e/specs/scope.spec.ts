@@ -4,12 +4,14 @@ import {
   networkReady,
   openApp,
   openLine,
+  openTab,
   panel,
   PROD_URL,
+  searchBox,
   test,
 } from '../support/app.ts';
 
-// What the map shows (src/state/interest.ts): favourite lines on Início, the open line, stop or bus
+// What the map shows (src/state/interest.ts): favourite lines on Favoritos and the other tabs, the open line, stop or bus
 // otherwise, and nothing at all with nothing chosen. The controller writes what it draws on the map
 // container (`data-onibus`, `data-linhas`).
 const mapEl = (page: import('@playwright/test').Page) => page.locator('.maplibregl-map');
@@ -23,6 +25,7 @@ test('no favourites: no bus on the map, the guidance text, and an idle status', 
 }) => {
   await openApp(page);
   await networkReady(page);
+  await openTab(page, 'Favoritos');
   await expect(
     panel(page).getByText(/^O mapa mostra os ônibus de uma linha ou ponto que você abrir\./),
   ).toBeVisible();
@@ -32,7 +35,7 @@ test('no favourites: no bus on the map, the guidance text, and an idle status', 
   await expect(mapEl(page)).toHaveAttribute('data-onibus', '0');
 });
 
-test('a favourite line: only its buses on Início; opening another line swaps them', async ({
+test('a favourite line: only its buses on Favoritos; opening another line swaps them', async ({
   page,
 }) => {
   await page.addInitScript(setFavourites, ['9101']);
@@ -75,5 +78,15 @@ test.describe('production feed', () => {
     expect(asked.length).toBeGreaterThan(0);
     for (const q of asked) expect(q).toMatch(/^\?linhas=40761&bbox=[-0-9.,]+&amostra=2$/);
     await expect(mapEl(page)).toHaveAttribute('data-linhas', '40761');
+
+    // Regression (moved from interest.test.ts): a digit typed in Linhas can be a fleet number, so
+    // the feed carries the whole fleet while it is there; a name in Pontos never does.
+    asked.length = 0;
+    await page.goto('/?aba=pontos&busca=centro');
+    await expect(searchBox(page)).toHaveValue('centro');
+    await page.waitForTimeout(1500);
+    expect(asked.filter((q) => q.includes('todos=1'))).toEqual([]);
+    await page.goto('/?aba=linhas&busca=1116');
+    await expect.poll(() => asked.some((q) => q === '?todos=1'), { timeout: 20_000 }).toBe(true);
   });
 });

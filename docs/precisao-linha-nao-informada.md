@@ -196,3 +196,136 @@ Priority conflict, to state in the PR: B adds one request of about 1 KB per sess
 - **The competitor's accuracy in general.** Its line was verified for 4114 only (timetable, movement, shape fit). For the other buses it is used as reference, not proven. No daytime comparison was made.
 - **What the competitor's interface hides.** Its API returned buses with fixes up to 10 min old; whether its interface filters them was not checked, because the browser could not run (no Chrome installed; installing one is a new dependency and was not attempted).
 - **Daytime effect of the higher prior** (see step 3): not measured.
+
+## Implementação (2026-12-06)
+
+The engine now attributes a line to about 59 % of the night's running bus-snapshots, up from 23 %, with 1.7 % wrong.
+The 70 % target is not met; the best point found with wrong at or under 2.5 % on both night and day is the default below.
+
+### How it is measured
+
+`scripts/eval/linha.ts` replays a recording through the engine and compares the line it attributes with a reference.
+Night: `fixtures/live/2026-12-05-noite/upstream.ndjson` (no line reported for any bus) against `labels.json`, the operator's assignments.
+`labels.json` is derived by `scripts/eval/labels.ts` from the local, git-ignored `competitor.ndjson` and holds fleet numbers, instants and line labels only, so no gate depends on the ignored file.
+Label QA: bus 4102 switches between 605 and 609 every few snapshots with overlapping trip starts; it is listed under `flapping` and left out of the score (`--raw` puts it back).
+Day: the two daytime fixtures with every reported line hidden from the engine and used as the reference; "b, memory from a" gives the engine the line memory built from recording a, as a rider would get it from the server.
+Shares are of fresh running bus-snapshots: same line, wrong line, none; "zero line-snaps" is the share of (line, snapshot) pairs where a line in service shows zero buses.
+Flags: `--only`, `--memory=server|none`, `--no-timetable`, `--set=k:v` for any inference parameter, `--trace`, `--trips`, `--json`.
+
+### Before and after
+
+Night, 2684 bus-snapshots on 54 lines (clean labels):
+
+| Run | Same | Wrong | None | Zero line-snaps | Lines always at 0 |
+| --- | --- | --- | --- | --- | --- |
+| Before (HEAD) | 23.0 % | 3.2 % | 73.7 % | 70.2 % | 31 / 54 |
+| Line memory only (option B, prior 14) | 50.7 % | 2.3 % | 47.0 % | 47.0 % | 22 / 54 |
+| After, no memory | 29.7 % | 1.3 % | 69.0 % | 62.0 % | 27 / 54 |
+| After, no timetable loaded | 54.5 % | 2.4 % | 43.1 % | 42.4 % | 18 / 54 |
+| After (default) | 58.6 % | 1.7 % | 39.6 % | 38.3 % | 19 / 54 |
+
+With bus 4102 included (raw labels, 2738 bus-snapshots): before 23.3 % same and 4.3 % wrong, after 58.2 % and 2.7 %.
+Moving buses only (more than 60 m in 150 s), after: 62.3 % same, 1.8 % wrong.
+Bus 4114 is attributed to 604 at 23:14:46, 32 s after the 23:14 departure from Liceu Cuiabano.
+Of the 11 trips that start inside the 15-minute recording, 4 are attributed (93 s, 213 s, 217 s, 276 s after the operator opened the trip); the others are censored by the end of the recording or still parked, so the time-to-attribution p50 is "never" and is not a useful number at this length.
+
+Day, reported lines hidden:
+
+| Run | Before | After | After, no timetable |
+| --- | --- | --- | --- |
+| a, cold | 33.0 % / 1.1 % | 44.0 % / 1.3 % | 40.3 % / 1.7 % |
+| b, cold | 29.2 % / 1.3 % | 38.9 % / 1.2 % | 34.4 % / 1.4 % |
+| b, memory from a | not available | 68.1 % / 0.6 % | 62.7 % / 0.8 % |
+
+Pairs are same / wrong.
+Day "b, memory from a" time to attribution: p50 225 s over 78 trips.
+
+### The curve
+
+Night same / wrong, clean labels, with day a cold where it was measured; the more attributions, the more wrong ones, and the day validation rejects the points to the right first.
+
+| Point | Night | Day a, cold |
+| --- | --- | --- |
+| Streak 3 | 55.4 / 1.4 | 42.3 / 1.3 |
+| Margin 16 | 47.6 / 1.7 | |
+| Margin 14 | 52.5 / 1.7 | |
+| Default (margin 12) | 58.6 / 1.7 | 44.0 / 1.3 |
+| Patience 8 / 2000 m | 59.7 / 1.7 | |
+| Margin 10 | 59.9 / 1.7 | |
+| Margin 10, memory travel 0.2 | 60.5 / 1.8 | |
+| Margin 10, patience 8 / 2000 m, memory travel 0.2 | 61.5 / 1.8 | 45.8 / 1.8 |
+| Same, timetable weight 12 | 62.2 / 2.6 | |
+| Margin 10, streak 1, memory travel 0.2 | 63.5 / 2.3 | 47.7 / 2.7 |
+| Margin 8, patience 7 / 1500 m, memory travel 0.2, streak 1 | 66.9 / 2.4 | 49.6 / 4.1 |
+
+The curve points were measured before the last change (reduced travel for a remembered line now needs a positive timetable check); the default point is unchanged by it.
+The default stays at margin 12 because the gain to 61.5 % costs half a point of day wrongs and leaves the shared-corridor errors below untouched.
+
+### Why 70 % is not reached
+
+The remaining "none" is mostly structural: buses in corridors shared by several lines with no memory of their own, shapes that do not follow the street the bus takes, about three cold-start snapshots per bus before 600 m of travel, and buses standing still.
+Only 49 of 103 night trips start within 5 min of a planned departure and 71 within 20 min; many run 30 to 80 min off the timetable, which is why its weight stays soft.
+Remaining night wrongs: 4016 (525B taken for 525, from memory) 23 snapshots, 162 (022B taken for 021, shape) 15, 1124 (205 taken for 203) 4, 1200 (A22C) 3.
+
+### Mechanisms
+
+All rules are in `src/engine/infer.ts`, constants in `src/engine/params.ts`.
+
+- **Line memory (server).** `src/realtime/memoria.ts` keeps the last reported line per bus from each upstream refresh the proxy already fetches (`onUpstream` in `src/realtime/proxy.ts`), and `functions/api/memoria.ts` serves it at `GET /api/memoria`.
+  Entries older than 18 h are dropped, so a morning line still helps at night but not the next day.
+  The engine uses it as a prior (14 at night, 8 by day), never as a label.
+- **Where the table lives.** The Workers Cache API (`caches.default`), free on Cloudflare Pages Functions, holds one shared copy per data centre.
+  Limits: each data centre has its own copy, a data centre that served no `/api/vehicles` refresh yet serves an empty table, the copy can be evicted at any time, and two isolates writing at once race (each re-reads and merges before its put, so the loser loses at most one refresh).
+  Writes are throttled to one every 30 s when a bus changed line and one every 5 min otherwise.
+  In `pnpm dev` and `pnpm preview` the table lives in the Vite process (`src/realtime/devProxy.ts`).
+  No KV, D1, Durable Object or paid product is used, and no dependency was added.
+- **Client fetch.** `src/realtime/feed.ts` fetches the memory once when a live poll starts and again after 1 h (5 min after a failure), only when a listener is set, never with "Economia de dados", never while hidden or offline (it rides on `poll()`).
+  The response carries `Cache-Control: public, max-age=300` and an ETag (304 when unchanged); the service worker has no route for it, so it is never kept beyond that lifetime.
+  Whether Cloudflare's CDN stores a Pages Function response without a Cache Rule was not verified; the browser cache and the 304 hold either way.
+- **Quiet-period gating.** The stronger rules apply only while fewer than 10 % of recent fixes carry a feed line (decay 10 min, at least 20 fixes), which is the night situation; by day the engine behaves as before, plus the timetable and the reduced travel for a remembered line.
+  Without this gating every extra daytime attribution worsened the ETA and invariant metrics.
+- **Timetable.** A candidate whose bus left the first stop within 3 min early to 8 min late of a planned departure, and has travelled 300 m since, gains 6; a candidate with no trip on the road at that hour (local UTC−4, yesterday's trips past midnight included) loses up to 8.
+- **Unique stretches.** Where only one public line's shape lies within 40 m, that line's candidates within 25 m gain 3 per fix, capped at 9, and keep it through the shared stretches that follow.
+- **Hold, carry, variants, patience.** An accepted line survives two missed fixes while the feed gives no line; a bus that finished a trip carries its line as a prior for the next one; a variant of the same public number and direction does not block acceptance as runner-up; a candidate leading by 9 after 3 km is accepted without the full margin.
+- **Reduced travel.** A candidate that continues the last accepted trip needs 40 % of the usual 600 m; a remembered line with a positive timetable check needs 33 %.
+- **Honesty.** An inferred line is exposed only as `inferredTrajetoId` (`trajetoOf` returns `inferred: true`); the fix's `lineId` stays null.
+  Arrivals of an inferred bus stay below "alta" confidence, as before.
+  A parked bus gets no line (the regression test checks 3 min parked at the first stop), and stale positions keep the existing trust rules.
+
+### Data cost
+
+`/api/memoria` after the two daytime recordings: 181 buses, 4905 B raw, 1228 B gzip, 969 B brotli.
+It is fetched at most once per session and hour, and not at all with "Economia de dados".
+The `/api/vehicles` response is unchanged: 0 B added per poll.
+`pnpm perf --check --only data --rounds 1` (313 s): every scenario is within tolerance except `cold_nofav` (+7 requests, +17.7 kB), a cold load with no favourites where the feed makes no live request; it comes from the static assets of the UI work in progress, not from this change, since without a listener the feed never requests the memory.
+Once the wiring below lands, the data ratchet should show about 1.2 kB more on the scenarios that poll.
+
+### Wiring still needed (UI and state owner)
+
+Nothing calls the new engine methods in the app yet; `src/state` is outside this change.
+
+```ts
+// src/state/app.ts, startRealtime(), after the feed is created:
+f.onLineMemory?.((json) => eng.importLineMemory?.(json));
+effect(() => { const s = schedules.value; if (s) eng.setTimetable?.(s); });
+// src/state/deps.ts, engine type:
+importLineMemory?(json: string): void;
+setTimetable?(s: Schedules | null): void;
+```
+
+No `src/core` change is needed: `inferredTrajetoId` already separates provável from reported, so the line view can count reported and provável buses separately from what it receives today.
+
+### Guards added
+
+- Ratchets in the engine (precision) group of `.perf`: `infer_night_same_line_pct` (floor 58.64), `infer_night_wrong_line_pct` (ceiling 1.68) and `infer_night_zero_line_pct` (ceiling 38.28), deterministic, tolerance 0, from `scripts/eval/linha.ts --only=night --json`.
+- Regression test `src/engine/regression-604-liceu.test.ts`: "a bus that leaves Liceu Cuiabano at the 604's scheduled time and follows its route is attributed to 604 as provável", on the real network and timetable; it fails when the timetable is not loaded.
+- All 14 invariant metrics and the `engine.*` accuracy metrics equal the previous baseline.
+  `views_450_ms` read 0.66 ms against 0.34 ms on a shared machine with `views()` unchanged; per the brief it is reported, not updated.
+- `pnpm test`: 366 passed, 2 skipped; typecheck and lint pass.
+  The format step of `pnpm check` fails on `.agents/skills/VENDORED.md` and `scripts/eval/plan.ts`, neither touched by this change.
+
+### Open risks
+
+- The memory is only as good as the last daytime label: a bus moved to another line in the evening is attributed to the old one until the shape or timetable disagrees (4016 above).
+- One night recording of 15 min is the whole tuning set; a second night, and a recording across the evening when labels stop, would show whether the quiet gating switches at the right time.
+- A cold data centre serves an empty table until its first upstream refresh, so the first riders after a quiet period get the no-memory numbers (29.7 % at night).

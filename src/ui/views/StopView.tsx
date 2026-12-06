@@ -1,3 +1,4 @@
+import '../styles/stop.css';
 import { useEffect, useState } from 'preact/hooks';
 import type { Line, Network, Stop, Trajeto } from '../../core/types';
 import {

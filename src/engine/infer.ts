@@ -1,4 +1,5 @@
 import type { Network, Trajeto, VehicleFix } from '../core/types';
+import type { DayType, DaySchedule, Schedules } from '../data/codec';
 import { EARTH_RADIUS_M } from '../core/geo';
 import { getGeom, type Geom } from './geometry';
 import { matchCore } from './match';
@@ -36,6 +37,28 @@ import {
   INFER_STALE_MS,
   INFER_STOP_TOL_M,
   INFER_TERM_CAP,
+  INFER_CONT_TRAVEL_FRAC,
+  INFER_MEM_TRAVEL_FRAC,
+  INFER_HOLD_MISSES,
+  INFER_UNIQ_BONUS,
+  INFER_DAY_LINE_PRIOR,
+  INFER_QUIET_MIN_FIXES,
+  INFER_QUIET_SHARE,
+  INFER_QUIET_TAU_MS,
+  INFER_UNIQ_CAP,
+  INFER_UNIQ_OFFSET_M,
+  INFER_PATIENT_MARGIN,
+  INFER_PATIENT_TRAVEL_M,
+  INFER_TT_DEP_BONUS,
+  INFER_TT_DEP_EARLY_S,
+  INFER_TT_DEP_LATE_S,
+  INFER_TT_EARLY_FRAC,
+  INFER_TT_EARLY_S,
+  INFER_TT_LATE_FRAC,
+  INFER_TT_LATE_S,
+  INFER_TT_OFF,
+  INFER_TT_START_M,
+  TIMETABLE_UTC_OFFSET_MS,
   MATCH_AHEAD_SLACK_M,
   MATCH_HEADING_MIN_SPEED_KMH,
   MATCH_MAX_SPEED_MPS,
@@ -57,6 +80,30 @@ export interface InferParams {
   linePrior: number;
   nextPrior: number;
   noneCost: number;
+  /** Patience: a smaller margin suffices after this much travel (0 margin disables). */
+  patientMargin: number;
+  patientTravelM: number;
+  /** Labelled share of recent fixes under which the night rules apply (0: never, 1: always). */
+  quietShare: number;
+  /** Variants of one public line (same number and direction) do not compete for the margin. */
+  variants: boolean;
+  /** The line of a trip the inferrer accepted carries over to the next trip (st.recent). */
+  carry: boolean;
+  /** Unique-stretch evidence per fix and its cap (0 bonus disables). */
+  uniqBonus: number;
+  uniqCap: number;
+  /** Fixes off its shape an accepted inference survives (INFER_HOLD_MISSES). */
+  holdMisses: number;
+  /** Share of acceptTravelM needed by the trip that follows an attributed one. */
+  contTravelFrac: number;
+  /** Share of acceptTravelM needed by the line this bus last reported (full line prior). */
+  memTravelFrac: number;
+  /** Timetable penalty for a trajeto with no planned trip at this point now (0 disables). */
+  ttOff: number;
+  /** Timetable: how late (s, plus INFER_TT_LATE_FRAC of the planned time) a trip may run. */
+  ttLateS: number;
+  /** Timetable bonus for leaving the first stop at a planned departure (0 disables). */
+  ttDepBonus: number;
   /**
    * Lines a bus with no feed line may be inferred onto; null = every line near it. Evaluation
    * only (scripts/eval/subset.ts): the app keeps every line as a candidate.
@@ -73,6 +120,19 @@ export const DEFAULT_INFER_PARAMS: InferParams = {
   linePrior: INFER_LINE_PRIOR,
   nextPrior: INFER_NEXT_PRIOR,
   noneCost: INFER_NONE_COST,
+  patientMargin: INFER_PATIENT_MARGIN,
+  patientTravelM: INFER_PATIENT_TRAVEL_M,
+  quietShare: INFER_QUIET_SHARE,
+  variants: true,
+  carry: true,
+  uniqBonus: INFER_UNIQ_BONUS,
+  uniqCap: INFER_UNIQ_CAP,
+  holdMisses: INFER_HOLD_MISSES,
+  contTravelFrac: INFER_CONT_TRAVEL_FRAC,
+  memTravelFrac: INFER_MEM_TRAVEL_FRAC,
+  ttOff: INFER_TT_OFF,
+  ttLateS: INFER_TT_LATE_S,
+  ttDepBonus: INFER_TT_DEP_BONUS,
   candidateLines: null,
 };
 
@@ -107,7 +167,25 @@ interface Cand {
   stopIdx: number;
   /** The last scored fix matched only outside the forward window (continuity broken). */
   reanchored: boolean;
+  /** Timetable term of the last matched fix: 0, or −ttOff when no planned trip fits. */
+  tt: number;
+  /** Timetable verdict of the last matched fix: a planned trip could be here (null: unknown). */
+  road: boolean | null;
+  /** Departure bonus (fixed once the bus left the first stop). */
+  dep: number;
+  /** Last fix time seen within INFER_TT_START_M of the start (NaN: not seen, or judged). */
+  startAt: number;
+  /** Lateral offset of the last matched fix. */
+  off: number;
+  /**
+   * Evidence from fixes on stretches only this candidate's line runs on: kept (not decayed)
+   * while the candidate stays continuous, so it carries the line through shared streets.
+   */
+  uniq: number;
 }
+
+/** Ranking value of a candidate: decayed movement evidence plus priors and timetable terms. */
+const ev = (c: Cand): number => c.score + c.prior + c.tt + c.dep + c.uniq;
 
 /** What the engine remembers about a vehicle's last feed assignment. */
 export interface LineMemory {
@@ -135,6 +213,10 @@ export interface InferState {
   leader: Cand | null;
   streak: number;
   accepted: Cand | null;
+  /** The last trip the inferrer had accepted (kept through releases and silences). */
+  recent: LineMemory | null;
+  /** Night rules in force at the last update (priors are recomputed when it flips). */
+  night: boolean;
 }
 
 export function newInferState(): InferState {
@@ -149,6 +231,8 @@ export function newInferState(): InferState {
     leader: null,
     streak: 0,
     accepted: null,
+    recent: null,
+    night: false,
   };
 }
 
@@ -272,8 +356,10 @@ function step(c: Cand, f: Obs, noneCost: number): boolean {
   c.misses = 0;
   const z = m.offsetM / INFER_OFFSET_SIGMA_M;
   let s = -0.5 * Math.min(INFER_TERM_CAP, z * z);
+  c.off = m.offsetM;
   if (reanchor) {
     c.reanchored = true;
+    c.uniq = 0;
     s -= INFER_REANCHOR;
     c.travelM = 0;
     c.stopIdx = -1;
@@ -354,9 +440,68 @@ export class Inferrer {
   private readonly lineTrajetos = new Map<string, Trajeto[]>();
   private readonly groupOf = new Map<string, string>();
   private readonly near: Trajeto[] = [];
+  private readonly here = new Set<string>();
   /** vehicle id → last feed assignment. Persisted with the model. */
   readonly memory = new Map<string, LineMemory>();
   params: InferParams = { ...DEFAULT_INFER_PARAMS };
+  /** Parameters of the fix being scored: `params` while the feed labels almost nobody, else
+   * the day rules (dayParams). */
+  private cur: InferParams = this.params;
+  private dayCache: { from: InferParams; day: InferParams } | null = null;
+  /** Fleet labelling: decayed counts of fixes with and without a feed line, and their clock. */
+  private fleetLabelled = 0;
+  private fleetTotal = 0;
+  private fleetT = -Infinity;
+
+  /**
+   * Count one fix toward the fleet's labelled share (call for every ingested fix). Each count
+   * keeps exp(−Δt / INFER_QUIET_TAU_MS) of its weight.
+   */
+  observeFleet(fix: VehicleFix): void {
+    const t = fix.transmittedAt;
+    if (t > this.fleetT) {
+      const k = Number.isFinite(this.fleetT)
+        ? Math.exp(-(t - this.fleetT) / INFER_QUIET_TAU_MS)
+        : 0;
+      this.fleetLabelled *= k;
+      this.fleetTotal *= k;
+      this.fleetT = t;
+    }
+    this.fleetTotal += 1;
+    if (fix.lineId) this.fleetLabelled += 1;
+  }
+
+  /**
+   * The feed labels almost no bus (late at night it labels none): an unlabelled bus then says
+   * nothing about being out of service, so the remembered line and the softer acceptance rules
+   * apply. By day about half the fleet is labelled and the unlabelled half is often out of
+   * service: the day rules keep the stricter behaviour.
+   */
+  quiet(): boolean {
+    return (
+      this.fleetTotal >= INFER_QUIET_MIN_FIXES &&
+      this.fleetLabelled < this.params.quietShare * this.fleetTotal
+    );
+  }
+
+  /** `params` with the day rules (INFER_DAY_*): only what the daytime replay supports. */
+  private dayParams(): InferParams {
+    if (this.dayCache?.from !== this.params) {
+      this.dayCache = {
+        from: this.params,
+        day: {
+          ...this.params,
+          linePrior: Math.min(this.params.linePrior, INFER_DAY_LINE_PRIOR),
+          holdMisses: 0,
+          patientMargin: Infinity,
+          uniqBonus: 0,
+          variants: false,
+          carry: false,
+        },
+      };
+    }
+    return this.dayCache.day;
+  }
 
   private readonly network: Network;
 
@@ -396,18 +541,45 @@ export class Inferrer {
     }
   }
 
-  private priorOf(vehicleId: string, t: Trajeto, feed: Trajeto | null, nowMs: number): number {
+  private priorOf(
+    vehicleId: string,
+    t: Trajeto,
+    feed: Trajeto | null,
+    nowMs: number,
+    st: InferState,
+  ): number {
     if (feed) return t === feed ? INFER_FEED_PRIOR : 0;
+    const r = this.cur.carry ? st.recent : null;
+    const fromRecent =
+      r && nowMs - r.at <= INFER_RECENT_MS && this.sameLine(r.lineId, t.lineId)
+        ? this.cur.linePrior +
+          ((r.frac >= INFER_FINISHED_FRAC ? t.id !== r.trajetoId : t.id === r.trajetoId)
+            ? this.cur.nextPrior
+            : 0)
+        : 0;
+    return Math.max(fromRecent, this.memoryPrior(vehicleId, t, nowMs));
+  }
+
+  /** Same public number and direction (operator variants of one line). */
+  private variant(a: Trajeto, b: Trajeto): boolean {
+    return a.sentido === b.sentido && this.sameLine(a.lineId, b.lineId);
+  }
+
+  /** The trip after the one the inferrer last accepted (same line, recent). */
+  private continues(st: InferState, c: Cand): boolean {
+    const r = this.cur.carry ? st.recent : null;
+    return !!r && c.t - r.at <= INFER_RECENT_MS && this.sameLine(r.lineId, c.traj.lineId);
+  }
+
+  private memoryPrior(vehicleId: string, t: Trajeto, nowMs: number): number {
     const mem = this.memory.get(vehicleId);
     if (!mem || !this.sameLine(mem.lineId, t.lineId)) return 0;
     // A line remembered from an earlier day (persisted table) counts half: buses change lines.
     let p =
-      nowMs - mem.at <= INFER_LINE_PRIOR_FULL_MS
-        ? this.params.linePrior
-        : this.params.linePrior / 2;
+      nowMs - mem.at <= INFER_LINE_PRIOR_FULL_MS ? this.cur.linePrior : this.cur.linePrior / 2;
     if (nowMs - mem.at <= INFER_RECENT_MS) {
       const finished = mem.frac >= INFER_FINISHED_FRAC;
-      if (finished ? t.id !== mem.trajetoId : t.id === mem.trajetoId) p += this.params.nextPrior;
+      if (finished ? t.id !== mem.trajetoId : t.id === mem.trajetoId) p += this.cur.nextPrior;
     }
     return p;
   }
@@ -423,7 +595,7 @@ export class Inferrer {
       traj: t,
       geom: getGeom(t),
       score: 0,
-      prior: this.priorOf(vehicleId, t, feed, nowMs),
+      prior: this.priorOf(vehicleId, t, feed, nowMs, st),
       distM: null,
       t: 0,
       lat: 0,
@@ -434,9 +606,15 @@ export class Inferrer {
       travelM: 0,
       stopIdx: -1,
       reanchored: false,
+      tt: 0,
+      road: null,
+      dep: 0,
+      startAt: NaN,
+      off: Infinity,
+      uniq: 0,
     };
     // Backfill over the recent history so a late candidate is judged on the same window.
-    for (const h of st.hist) step(c, h, this.params.noneCost);
+    for (const h of st.hist) if (step(c, h, this.cur.noneCost) && !feed) this.timetable(c, h.t);
     st.cands.set(t.id, c);
     return c;
   }
@@ -446,7 +624,13 @@ export class Inferrer {
    * `feedMatched` tells whether the engine could match the fix on it.
    */
   update(st: InferState, fix: VehicleFix, feed: Trajeto | null, feedMatched: boolean): InferResult {
-    const p = this.params;
+    const night = this.quiet();
+    this.cur = night ? this.params : this.dayParams();
+    if (st.night !== night) {
+      st.night = night;
+      this.refreshPriors(st, fix.id);
+    }
+    const p = this.cur;
     if (feed ? !p.repair : !p.infer) return { trajeto: feed, inferred: false };
     const lineOnly =
       !feed && fix.lineId && this.groupOf.has(fix.lineId) ? this.groupOf.get(fix.lineId)! : null;
@@ -500,7 +684,10 @@ export class Inferrer {
     st.k++;
     st.none = st.none * INFER_DECAY - p.noneCost;
     for (const [id, c] of st.cands) {
-      if (!step(c, obs, p.noneCost) && c.misses >= INFER_DROP_MISSES) st.cands.delete(id);
+      if (step(c, obs, p.noneCost)) {
+        if (!feed) this.timetable(c, obs.t);
+      } else if (c.misses >= (c === st.accepted && !feed ? p.holdMisses + 1 : INFER_DROP_MISSES))
+        st.cands.delete(id);
     }
     // New candidates near the fix, judged on the stored history plus this fix.
     let pool: readonly Trajeto[];
@@ -511,61 +698,239 @@ export class Inferrer {
       pool = this.near;
     }
     const only = !feed && !lineOnly ? p.candidateLines : null;
+    // Public lines with a shape near this fix (free inference only): one line alone = a stretch
+    // only it runs on.
+    const free = !feed && !lineOnly && p.uniqBonus > 0;
+    const here = this.here;
+    here.clear();
+    if (free)
+      for (const c of st.cands.values())
+        if (c.misses === 0 && c.t === obs.t)
+          here.add(this.groupOf.get(c.traj.lineId) ?? c.traj.lineId);
     for (const t of pool) {
       if (st.cands.has(t.id)) continue;
       if (only && !only.has(t.lineId)) continue;
       const ban = st.banned.get(t.id);
-      if (ban !== undefined) {
-        if (ban > st.k) continue;
-        st.banned.delete(t.id);
-      }
+      if (ban !== undefined && ban <= st.k) st.banned.delete(t.id);
+      const banned = ban !== undefined && ban > st.k;
+      if (banned && !free) continue;
       // Cheap test on this fix first; only a trajeto that fits it is scored on the history.
       const g = getGeom(t);
       const probe = matchCore(g, obs, { prevDistM: null, aheadM: 0, expectedDistM: null });
       if (!probe || probe.offsetM > INFER_CAND_RADIUS_M) continue;
+      if (free) here.add(this.groupOf.get(t.lineId) ?? t.lineId);
+      if (banned) continue;
       const c = this.addCand(st, fix.id, t, feed, obs.t);
       if (!step(c, obs, p.noneCost)) st.cands.delete(t.id);
+      else if (!feed) this.timetable(c, obs.t);
     }
     this.pushHist(st, obs);
-
-    // Rank.
-    let best: Cand | null = null;
-    let second = -Infinity;
-    for (const c of st.cands.values()) {
-      const e = c.score + c.prior;
-      if (!best || e > best.score + best.prior) {
-        if (best) second = Math.max(second, best.score + best.prior);
-        best = c;
-      } else if (e > second) second = e;
+    if (free && here.size === 1) {
+      for (const c of st.cands.values())
+        if (c.misses === 0 && c.t === obs.t && c.off <= INFER_UNIQ_OFFSET_M)
+          c.uniq = Math.min(p.uniqCap, c.uniq + p.uniqBonus);
     }
+
+    // Rank. Without a feed trajeto, the runner-up is the best candidate that is not a variant of
+    // the leader (same public number and direction, as the two "409" lines): variants say the
+    // same to a rider. Repairing a feed trajeto keeps the strict rules (hold and patience too).
+    let best: Cand | null = null;
+    for (const c of st.cands.values()) if (!best || ev(c) > ev(best)) best = c;
+    let second = -Infinity;
+    for (const c of st.cands.values())
+      if (c !== best && (feed || !p.variants || !this.variant(c.traj, best!.traj)))
+        second = Math.max(second, ev(c));
+    // An accepted trajeto off its shape for a few fixes (detour) is held: not dropped, not
+    // overtaken, never re-accepted while missing.
+    const holding =
+      !feed &&
+      st.accepted !== null &&
+      st.cands.has(st.accepted.traj.id) &&
+      st.accepted.misses > 0 &&
+      st.accepted.misses <= p.holdMisses &&
+      !st.accepted.reanchored;
     if (best) {
-      const top = best.score + best.prior;
+      const top = ev(best);
       for (const [id, c] of st.cands)
-        if (c.score + c.prior < top - INFER_DROP_GAP) this.drop(st, id);
+        if (ev(c) < top - INFER_DROP_GAP && !(holding && c === st.accepted)) this.drop(st, id);
     }
     if (
       st.accepted &&
+      !holding &&
       (!st.cands.has(st.accepted.traj.id) || st.accepted.misses > 0 || st.accepted.reanchored)
     ) {
-      st.accepted = null; // evidence turned against it
+      this.release(st, fix.id, feed, obs.t); // evidence turned against it
     }
-    if (st.accepted && best !== st.accepted) {
-      const acc = st.accepted.score + st.accepted.prior;
-      if (best!.score + best!.prior - acc >= INFER_RELEASE_MARGIN) st.accepted = null;
+    if (st.accepted && !holding && best !== st.accepted) {
+      if (ev(best!) - ev(st.accepted) >= INFER_RELEASE_MARGIN)
+        this.release(st, fix.id, feed, obs.t);
+    }
+    if (holding) {
+      st.leader = null;
+      st.streak = 0;
+      return this.result(st, feed);
     }
     if (!best) {
       st.leader = null;
       st.streak = 0;
       return this.result(st, feed);
     }
-    const top = best.score + best.prior;
+    const top = ev(best);
     const margin = Math.min(top - second, top - st.none);
-    const ok = best.misses === 0 && margin >= p.acceptMargin && best.travelM >= p.acceptTravelM;
+    // Less travel for the trip after an attributed one, and for the line this bus last reported
+    // (full prior: remembered today) when the timetable has a trip of it that could be here.
+    const travel =
+      p.acceptTravelM *
+      (this.continues(st, best)
+        ? p.contTravelFrac
+        : best.prior >= p.linePrior && best.road === true
+          ? p.memTravelFrac
+          : 1);
+    // A leader that kept a smaller margin over a long run is accepted too (patience).
+    const ok =
+      best.misses === 0 &&
+      ((margin >= p.acceptMargin && best.travelM >= travel) ||
+        (!feed && margin >= p.patientMargin && best.travelM >= p.patientTravelM));
     if (ok && st.leader === best) st.streak++;
     else st.streak = ok ? 1 : 0;
     st.leader = best;
     if (!st.accepted && st.streak >= p.acceptStreak) st.accepted = best;
     return this.result(st, feed);
+  }
+
+  /**
+   * Release the accepted trajeto. A well-established trip is remembered (`st.recent`): the same
+   * line keeps the line prior and the trip that should follow needs less travel to be accepted.
+   */
+  private release(st: InferState, vehicleId: string, feed: Trajeto | null, nowMs: number): void {
+    const a = st.accepted;
+    st.accepted = null;
+    if (!a || feed || a.distM === null || a.travelM < 2 * this.cur.acceptTravelM) return;
+    st.recent = {
+      lineId: a.traj.lineId,
+      trajetoId: a.traj.id,
+      at: nowMs,
+      frac: a.distM / Math.max(1, a.traj.lengthM),
+    };
+    for (const c of st.cands.values()) c.prior = this.priorOf(vehicleId, c.traj, feed, nowMs, st);
+  }
+
+  // ── Timetable ─────────────────────────────────────────────────────────────────────────────
+  private schedules: Map<string, Record<DayType, DaySchedule>> | null = null;
+  /** trajeto id + day type → [shortest, longest] planned trip (s), for the search window. */
+  private readonly durRange = new Map<string, [number, number]>();
+
+  /** Planned departures (schedules.json); null removes the timetable evidence. */
+  setTimetable(s: Schedules | null): void {
+    this.schedules = s ? s.byTrajeto : null;
+    this.durRange.clear();
+  }
+
+  /**
+   * Timetable terms of a candidate after a matched fix at `tMs`: the departure bonus once the
+   * bus leaves the first stop, and the penalty when no planned trip could be here now.
+   */
+  private timetable(c: Cand, tMs: number): void {
+    const p = this.cur;
+    if (!this.schedules || c.distM === null) return;
+    if (c.distM <= INFER_TT_START_M) c.startAt = tMs;
+    else if (Number.isFinite(c.startAt)) {
+      if (p.ttDepBonus > 0 && this.departed(c.traj, c.startAt)) c.dep = p.ttDepBonus;
+      c.startAt = NaN;
+    }
+    c.road = this.onRoad(c.traj, c.distM, tMs);
+    c.tt = c.road === false && p.ttOff > 0 ? -p.ttOff : 0;
+  }
+
+  /** Local day index, seconds of the day and the day type, for each of today and yesterday. */
+  private days(tMs: number): { sec: number; dt: DayType }[] {
+    const local = tMs + TIMETABLE_UTC_OFFSET_MS;
+    const idx = Math.floor(local / 86_400_000);
+    const sec = (local - idx * 86_400_000) / 1000;
+    // 1970-01-01 was a Thursday (4); 0 = Sunday.
+    const dt = (i: number): DayType => {
+      const wd = (((i + 4) % 7) + 7) % 7;
+      return wd === 0 ? 'domingo' : wd === 6 ? 'sabado' : 'util';
+    };
+    return [
+      { sec, dt: dt(idx) },
+      { sec: sec + 86_400, dt: dt(idx - 1) }, // yesterday's trips running past midnight
+    ];
+  }
+
+  private range(id: string, dt: DayType, day: DaySchedule): [number, number] {
+    const k = `${id}|${dt}`;
+    let r = this.durRange.get(k);
+    if (!r) {
+      let lo = Infinity;
+      let hi = 0;
+      for (const m of day.durMin) {
+        if (m > 0) {
+          lo = Math.min(lo, m * 60);
+          hi = Math.max(hi, m * 60);
+        }
+      }
+      r = hi > 0 ? [lo, hi] : [0, 0];
+      this.durRange.set(k, r);
+    }
+    return r;
+  }
+
+  /** First index with depSecs[i] >= x. */
+  private static lower(a: number[], x: number): number {
+    let lo = 0;
+    let hi = a.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (a[mid]! < x) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+
+  /**
+   * Could a planned trip of `t` be at `distM` at `tMs`? null when the trajeto has no timetable
+   * (no evidence either way).
+   */
+  onRoad(t: Trajeto, distM: number, tMs: number): boolean | null {
+    const rec = this.schedules?.get(t.id);
+    if (!rec) return null;
+    const f = Math.min(1, Math.max(0, distM / Math.max(1, t.lengthM)));
+    let any = false;
+    for (const { sec, dt } of this.days(tMs)) {
+      const day = rec[dt];
+      if (!day || day.depSecs.length === 0) continue;
+      any = true;
+      const [dMin, dMax] = this.range(t.id, dt, day);
+      const lateS = this.cur.ttLateS;
+      const lo = sec - f * dMax * (1 + INFER_TT_LATE_FRAC) - lateS;
+      const hi = sec - f * dMin * (1 - INFER_TT_EARLY_FRAC) + INFER_TT_EARLY_S;
+      for (let i = Inferrer.lower(day.depSecs, lo); i < day.depSecs.length; i++) {
+        const dep = day.depSecs[i]!;
+        if (dep > hi) break;
+        const planned = f * (day.durMin[i] ?? 0) * 60;
+        const late = sec - dep - planned;
+        if (
+          late >= -(INFER_TT_EARLY_S + INFER_TT_EARLY_FRAC * planned) &&
+          late <= lateS + INFER_TT_LATE_FRAC * planned
+        )
+          return true;
+      }
+    }
+    return any ? false : null;
+  }
+
+  /** Did the bus leave the first stop of `t` at `tMs` within the tolerance of a departure? */
+  private departed(t: Trajeto, tMs: number): boolean {
+    const rec = this.schedules?.get(t.id);
+    if (!rec) return false;
+    for (const { sec, dt } of this.days(tMs)) {
+      const deps = rec[dt]?.depSecs;
+      if (!deps) continue;
+      const i = Inferrer.lower(deps, sec - INFER_TT_DEP_LATE_S);
+      if (i < deps.length && deps[i]! <= sec + INFER_TT_DEP_EARLY_S) return true;
+    }
+    return false;
   }
 
   /**
@@ -602,6 +967,37 @@ export class Inferrer {
       ];
     }
     return out;
+  }
+
+  /**
+   * Merge the proxy's last-reported-line table (`GET /api/memoria`, src/realtime/memoria.ts):
+   * `{ t: epoch s, m: { vehicleId: [lineId, trajetoId | null, minutes before t] } }`. Newer
+   * entries win; unknown lines and malformed rows are skipped. A remembered line is only a prior.
+   */
+  importServerMemory(json: string): void {
+    let o: { t?: unknown; m?: unknown };
+    try {
+      o = JSON.parse(json) as { t?: unknown; m?: unknown };
+    } catch {
+      return;
+    }
+    if (typeof o.t !== 'number' || typeof o.m !== 'object' || o.m === null) return;
+    const rows: Record<string, [string, string, number, null]> = {};
+    for (const [id, row] of Object.entries(o.m as Record<string, unknown>)) {
+      if (!Array.isArray(row) || typeof row[0] !== 'string' || typeof row[2] !== 'number') continue;
+      const trajetoId =
+        typeof row[1] === 'string' && this.network.trajetoById.get(row[1])?.lineId === row[0]
+          ? row[1]
+          : '';
+      rows[id] = [row[0], trajetoId, (o.t - row[2] * 60) * 1000, null];
+    }
+    this.importMemory(rows);
+  }
+
+  /** Recompute the priors of a vehicle's live candidates (after the memory changed). */
+  refreshPriors(st: InferState, vehicleId: string): void {
+    if (st.modeKey.startsWith('f:')) return;
+    for (const c of st.cands.values()) c.prior = this.priorOf(vehicleId, c.traj, null, c.t, st);
   }
 
   /** Merge a table from exportMemory(); newer entries win, unknown lines and malformed rows are skipped. */

@@ -5,7 +5,7 @@
  * Service and thresholds: docs/localizacao.md.
  */
 import type { Locator, Page } from '@playwright/test';
-import { expect, networkReady, openApp, panel, test } from '../support/app.ts';
+import { expect, networkReady, openApp, openTab, panel, test } from '../support/app.ts';
 import { emit, geoCalls, scriptGeolocation, type FixStep } from '../support/geo.ts';
 
 const M_PER_DEG = 111_195;
@@ -33,11 +33,12 @@ const circle = (page: Page): Locator => page.locator('.loc-dot .loc-acc');
 const locateControl = (page: Page): Locator =>
   page.getByRole('button', { name: 'Mostrar minha localização' });
 
+/** Pontos → "Ver pontos perto de mim": the stops near the rider (the retired Perto tab's job). */
 async function openPerto(page: Page): Promise<void> {
   await openApp(page);
   await networkReady(page);
-  await page.getByRole('navigation', { name: 'Navegação principal' }).getByText('Perto').click();
-  await expect(panel(page).getByRole('heading', { level: 2, name: 'Perto de você' })).toBeVisible();
+  await openTab(page, 'Pontos');
+  await panel(page).getByRole('button', { name: 'Ver pontos perto de mim' }).click();
 }
 
 async function centre(l: Locator): Promise<{ x: number; y: number }> {

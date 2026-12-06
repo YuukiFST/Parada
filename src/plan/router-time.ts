@@ -5,7 +5,7 @@
 import type { DayType, Schedules } from '../data/codec';
 import { DEFAULT_SPEED_KMH } from '../engine/params';
 import type { PlanIndex } from './index-build';
-import type { PlanPace, RideBasis, WaitBasis, WalkParams } from './types';
+import type { AfterTimetable, LiveBus, PlanPace, RideBasis, WaitBasis, WalkParams } from './types';
 import { DETOUR_FACTOR, WALK_SPEED_MPS } from './walk-params';
 
 /** One walking model for the planner and `walkPath`'s estimate: measured detour 1.36, 1.2 m/s. */
@@ -55,10 +55,23 @@ export const DEFAULT_ROUTER_PARAMS: RouterParams = {
 };
 
 const DEFAULT_PACE = 3.6 / DEFAULT_SPEED_KMH;
+/**
+ * 133 of 15 446 planned trips in schedules.json carry 24 h too much: a duration over 1440 min
+ * (night line 031: "24:30", 1470 min, a 30 min trip after midnight) and often a departure past any
+ * service day (Saturday 503: "41:55", 1500 min, for 17:55 and 60 min). The router removes the
+ * extra day: durations over a day lose 1440 min, departures from `LAST_SERVICE_S` on lose 24 h.
+ */
+const DAY_MIN = 1440;
+/** Night services run to about 27:30 (03:30); anything later is the 24 h error above. */
+export const LAST_SERVICE_S = 28 * 3600;
 const WINDOW_S = 45 * 60;
 const DAY_S = 86_400;
 
 interface SchedView {
+  /**
+   * Planned departures per trajeto: null when the trajeto has no timetable at all (wait
+   * unknown), empty when it has one but no trip on this day type (it does not run that day).
+   */
   deps: (number[] | null)[];
   /** Median planned trip seconds per trajeto, NaN when unknown. */
   medDurS: Float64Array;
@@ -74,11 +87,16 @@ function schedViewOf(ix: PlanIndex, schedules: Schedules, day: DayType): SchedVi
   if (hit) return hit;
   const medDurS = new Float64Array(ix.trajetos.length).fill(NaN);
   const deps = ix.trajetos.map((t, k) => {
-    const rec = schedules.byTrajeto.get(t.id)?.[day];
-    if (!rec || rec.depSecs.length === 0) return null;
-    const durs = rec.durMin.filter((d) => d > 0).sort((a, b) => a - b);
+    const all = schedules.byTrajeto.get(t.id);
+    if (!all) return null;
+    const rec = all[day];
+    const fixDur = (d: number) => (d > DAY_MIN ? d - DAY_MIN : d);
+    const durs = rec.durMin
+      .map(fixDur)
+      .filter((d) => d > 0)
+      .sort((a, b) => a - b);
     if (durs.length > 0) medDurS[k] = durs[durs.length >> 1]! * 60;
-    return rec.depSecs;
+    return rec.depSecs.map((d) => (d >= LAST_SERVICE_S ? d - DAY_S : d)).sort((a, b) => a - b);
   });
   const view = { deps, medDurS };
   byDay.set(key, view);
@@ -113,9 +131,13 @@ export interface QueryCtx {
   fromY: number;
   /** Boardings rejected because no planned bus runs soon (for the no-route reason). */
   notRunning: number;
+  /** Buses on the road per trajeto index, for trips past the timetable (empty without live). */
+  live: Map<number, LiveBus[]>;
   /** Outputs of the last `waitAt` call. */
   waitBasis: WaitBasis;
   perHour: number;
+  /** Set with `waitBasis` `onibus-na-rua`: whether that bus's line was reported. */
+  afterTimetable: AfterTimetable | null;
 }
 
 export function makeCtx(
@@ -126,7 +148,16 @@ export function makeCtx(
   pace: PlanPace | undefined,
   schedules: Schedules | null | undefined,
   p: RouterParams = DEFAULT_ROUTER_PARAMS,
+  liveBuses: readonly LiveBus[] = [],
 ): QueryCtx {
+  const live = new Map<number, LiveBus[]>();
+  for (const b of liveBuses) {
+    const t = ix.trajIdx.get(b.trajetoId);
+    if (t === undefined || !Number.isFinite(b.distM)) continue;
+    const list = live.get(t);
+    if (list) list.push(b);
+    else live.set(t, [b]);
+  }
   const localMs = departAtMs + p.utcOffsetMin * 60_000;
   const depLocalS = (((localMs / 1000) % DAY_S) + DAY_S) % DAY_S;
   const wd = new Date(localMs).getUTCDay();
@@ -145,8 +176,10 @@ export function makeCtx(
     fromX: from.x,
     fromY: from.y,
     notRunning: 0,
+    live,
     waitBasis: 'desconhecido',
     perHour: NaN,
+    afterTimetable: null,
   };
 }
 
@@ -233,7 +266,9 @@ export function rideBasis(ctx: QueryCtx, t: number, n: number, i: number, j: num
  */
 export function waitAt(ctx: QueryCtx, t: number, pos: number, atLocalS: number): number {
   const deps = ctx.sched?.deps[t] ?? null;
-  if (!deps) {
+  ctx.afterTimetable = null;
+  // No timetable, or (in the "everything running" rerun for the no-route reason) none today.
+  if (!deps || (deps.length === 0 && ctx.p.noServiceAfterS === Infinity)) {
     ctx.waitBasis = 'desconhecido';
     ctx.perHour = NaN;
     return ctx.p.unknownWaitS;
@@ -245,20 +280,67 @@ export function waitAt(ctx: QueryCtx, t: number, pos: number, atLocalS: number):
   const a = ix.trajStart[t]!;
   const offset = Number.isFinite(med) ? frac * med : ix.scratch.rideCum[a + pos]!;
   const x = atLocalS - offset;
+  const k = lowerBound(deps, x);
+  const next = k < deps.length ? deps[k]! : deps.length > 0 ? deps[0]! + DAY_S : Infinity;
+  // No planned bus left within the service horizon (the window below would still count the
+  // evening's last, already gone): only a bus on the road can serve this stop now.
+  if (next - x > ctx.p.noServiceAfterS) {
+    const w = liveWait(ctx, t, pos, atLocalS);
+    if (w === Infinity) ctx.notRunning++;
+    return w;
+  }
   const n = lowerBound(deps, x + WINDOW_S) - lowerBound(deps, x - WINDOW_S);
   ctx.perHour = (n * 3600) / (2 * WINDOW_S);
   if (n >= 2) {
     ctx.waitBasis = 'intervalo-tabela';
     return (2 * WINDOW_S) / n / 2;
   }
-  const k = lowerBound(deps, x);
-  const next = k < deps.length ? deps[k]! : deps[0]! + DAY_S;
-  if (next - x > ctx.p.noServiceAfterS) {
-    ctx.notRunning++;
-    return Infinity;
-  }
   ctx.waitBasis = 'proxima-tabela';
   return Math.max(0, next - x);
+}
+
+/** Cumulative ride seconds of trajeto t at `distM` along it, interpolated between stops. */
+function rideCumAtM(ctx: QueryCtx, t: number, distM: number): number {
+  const ix = ctx.ix;
+  const a = ix.trajStart[t]!;
+  const b = ix.trajStart[t + 1]!;
+  const cum = ix.scratch.rideCum;
+  if (distM <= ix.posDistM[a]!) return cum[a]!;
+  for (let p = a + 1; p < b; p++) {
+    const d1 = ix.posDistM[p]!;
+    if (d1 < distM) continue;
+    const d0 = ix.posDistM[p - 1]!;
+    const f = d1 > d0 ? Math.min(1, Math.max(0, (distM - d0) / (d1 - d0))) : 1;
+    return cum[p - 1]! + f * (cum[p]! - cum[p - 1]!);
+  }
+  return Infinity; // past the last stop: the trip is over
+}
+
+/**
+ * Wait (s) for the first bus on the road on trajeto t that reaches stop-position `pos` at or
+ * after the rider (`atLocalS`), from its position at the departure time and the router's pace.
+ * A bus with a reported line wins over an earlier one with an inferred line. Infinity when none.
+ */
+function liveWait(ctx: QueryCtx, t: number, pos: number, atLocalS: number): number {
+  const buses = ctx.live.get(t);
+  if (!buses) return Infinity;
+  ensureRide(ctx, t);
+  const stopCum = ctx.ix.scratch.rideCum[ctx.ix.trajStart[t]! + pos]!;
+  let best = Infinity;
+  let bestGuess = Infinity;
+  for (const b of buses) {
+    const eta = stopCum - rideCumAtM(ctx, t, b.distM);
+    if (!(eta >= 0)) continue;
+    const w = ctx.depLocalS + eta - atLocalS;
+    if (w < 0) continue;
+    if (b.lineReported) best = Math.min(best, w);
+    else bestGuess = Math.min(bestGuess, w);
+  }
+  if (best === Infinity && bestGuess === Infinity) return Infinity;
+  ctx.waitBasis = 'onibus-na-rua';
+  ctx.perHour = NaN;
+  ctx.afterTimetable = best < Infinity ? 'linha-informada' : 'linha-provavel';
+  return best < Infinity ? best : bestGuess;
 }
 
 /** Planned passes of trajeto t at stop-position pos, local seconds, from `fromLocalS` on. */

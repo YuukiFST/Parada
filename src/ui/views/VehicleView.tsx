@@ -1,3 +1,4 @@
+import '../styles/stop.css';
 import { useEffect, useState } from 'preact/hooks';
 import { clock, following, getEngine, motion, network, offlineNow } from '../../state/app';
 import { ageAgo, formatAge } from '../../state/format';

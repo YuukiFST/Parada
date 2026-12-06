@@ -225,10 +225,40 @@ export const INFER_ACCEPT_MARGIN = 12;
 export const INFER_ACCEPT_STREAK = 2;
 /** …after this much forward travel along its shape. */
 export const INFER_ACCEPT_TRAVEL_M = 600;
+/**
+ * Patience: a leader that keeps at least this margin, with this much forward travel along its
+ * shape, is accepted although it never reached INFER_ACCEPT_MARGIN.
+ */
+export const INFER_PATIENT_MARGIN = 9;
+export const INFER_PATIENT_TRAVEL_M = 3000;
+/**
+ * Unique stretch: a moving fix within UNIQ_OFFSET_M of a line's shape, with no other public
+ * line's shape within INFER_CAND_RADIUS_M, adds UNIQ_BONUS to that line's candidates, up to
+ * UNIQ_CAP, kept (not decayed) while the candidate stays continuous: a bus that came along one
+ * line's own streets keeps that line through the streets it shares.
+ */
+export const INFER_UNIQ_BONUS = 3;
+export const INFER_UNIQ_CAP = 9;
+export const INFER_UNIQ_OFFSET_M = 25;
 /** An accepted trajeto is released when another candidate leads it by this margin. */
 export const INFER_RELEASE_MARGIN = 4;
-/** Bonus for the line this bus last had in the feed (same session or persisted table). */
-export const INFER_LINE_PRIOR = 8;
+/**
+ * Bonus for the line this bus last had in the feed (same session, persisted table or the proxy's
+ * /api/memoria), while the feed labels almost nobody (INFER_QUIET_SHARE). Above
+ * INFER_ACCEPT_MARGIN, so in a street 16 to 53 lines share the remembered line can win once the
+ * movement fits it (night of 2026-12-05: 8 could not).
+ */
+export const INFER_LINE_PRIOR = 14;
+/** The same bonus by day, when about half the fleet is labelled (the replay's value). */
+export const INFER_DAY_LINE_PRIOR = 8;
+/**
+ * The night rules (INFER_LINE_PRIOR, hold, patience, unique stretches, line variants, carry over)
+ * apply while fewer than this share of recent fixes carry a feed line (none did at 23 h, about
+ * half by day). Counts decay with INFER_QUIET_TAU_MS; at least INFER_QUIET_MIN_FIXES are needed.
+ */
+export const INFER_QUIET_SHARE = 0.1;
+export const INFER_QUIET_TAU_MS = 10 * 60 * 1000;
+export const INFER_QUIET_MIN_FIXES = 20;
 /** The line prior is full for a memory this recent, half when older (from an earlier day). */
 export const INFER_LINE_PRIOR_FULL_MS = 12 * 3600 * 1000;
 /** Extra bonus for the trajeto that should follow the one the feed last reported (recent). */
@@ -244,3 +274,44 @@ export const INFER_FEED_PRIOR = 6;
 /** Bonus when stopped within this distance of one of the candidate's stops. */
 export const INFER_STOP_TOL_M = 25;
 export const INFER_STOP_BONUS = 0.5;
+/**
+ * An accepted inference survives this many consecutive fixes that match nowhere on its shape (a
+ * detour, a stretch the shape gets wrong) before it is released; meanwhile the bus is drawn at
+ * its fix, off-route, and stays out of arrivals.
+ */
+export const INFER_HOLD_MISSES = 2;
+/**
+ * After a trip the engine attributed (accepted over twice INFER_ACCEPT_TRAVEL_M), the same line
+ * keeps the line prior for INFER_RECENT_MS and the trip that should follow (the other direction
+ * after a finished trip, the same trajeto after a mid-trip loss) needs only this share of
+ * INFER_ACCEPT_TRAVEL_M to be accepted again.
+ */
+export const INFER_CONT_TRAVEL_FRAC = 0.4;
+/**
+ * The line this bus last reported (today, full INFER_LINE_PRIOR) is accepted after this share of
+ * INFER_ACCEPT_TRAVEL_M when the timetable has a trip of it that could be there now (without
+ * schedules loaded, the full travel: a wrong memory would otherwise be acted on too soon).
+ */
+export const INFER_MEM_TRAVEL_FRAC = 0.33;
+
+// ── Timetable evidence (schedules.json, when the app has loaded it) ─────────────────────────
+/** Cuiabá is UTC−4 all year (no daylight saving since 2019): local time of the timetable. */
+export const TIMETABLE_UTC_OFFSET_MS = -4 * 3600 * 1000;
+/**
+ * Penalty for a candidate trajeto with no planned trip that could be at the bus's point now:
+ * departure + planned share of the trip time, early by at most EARLY_S + EARLY_FRAC × that share
+ * (night buses run ahead of the timetable), late by at most LATE_S + LATE_FRAC × it.
+ */
+export const INFER_TT_OFF = 8;
+export const INFER_TT_EARLY_S = 240;
+export const INFER_TT_EARLY_FRAC = 0.35;
+export const INFER_TT_LATE_S = 900;
+export const INFER_TT_LATE_FRAC = 0.5;
+/**
+ * Bonus for a candidate the bus left from its first stop (seen within START_M of the start, then
+ * beyond) between DEP_EARLY_S before and DEP_LATE_S after one of its planned departures.
+ */
+export const INFER_TT_DEP_BONUS = 6;
+export const INFER_TT_START_M = 300;
+export const INFER_TT_DEP_EARLY_S = 180;
+export const INFER_TT_DEP_LATE_S = 480;

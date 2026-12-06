@@ -1,7 +1,12 @@
 /**
- * Shareable URL state: ?linha=<routeId>[&sentido=<trajetoId>] | ?ponto=<id> | ?veiculo=<id> |
- * ?busca=<texto> | ?aba=perto|favoritos, and for "Como chegar" ?para=<endpoint>[&de=<endpoint>]
+ * Shareable URL state: ?linha=<routeId>[&sentido=<trajetoId>][&horarios=uteis|sabado|domingo] |
+ * ?ponto=<id>[&a_partir=HH:MM] | ?veiculo=<id> | ?lugar=<id> | the five tabs
+ * ?aba=linhas|pontos|ir|favoritos|ajustes (Linhas and Pontos with [&busca=<texto>], Pontos also
+ * [&categoria=<kind>] or [&perto=1]), and for "Como chegar" ?para=<endpoint>[&de=<endpoint>]
  * [&opcao=<key>][&caminhada=1500] | ?escolher=de|para|casa|trabalho. Pure.
+ *
+ * Legacy links (docs/design/r4/LACUNAS-PONTOOS.md, 3.b): `?aba=perto` is Pontos' nearby list,
+ * `?busca=<q>` alone opens Linhas when `q` starts with a digit, else Pontos.
  *
  * `linha` carries the route id because line numbers are not unique (409, 706 and A07 each map to
  * two routes). Old links with a number in `linha` still resolve: see `resolveLineKey`.
@@ -67,18 +72,30 @@ export interface TripParams {
   walkM?: number;
 }
 
+/** Day type of a line's timetable (`horarios`). */
+export type TimetableDay = 'uteis' | 'sabado' | 'domingo';
+const TIMETABLE_DAYS: readonly string[] = ['uteis', 'sabado', 'domingo'];
+
 export type UrlRoute =
   | { kind: 'none' }
-  | { kind: 'line'; key: string; trajetoId?: string }
-  | { kind: 'stop'; stopId: string; to?: Endpoint }
+  | { kind: 'line'; key: string; trajetoId?: string; horarios?: TimetableDay }
+  | { kind: 'stop'; stopId: string; to?: Endpoint; aPartir?: string }
   | { kind: 'vehicle'; vehicleId: string }
-  | { kind: 'search'; q: string }
-  | { kind: 'tab'; tab: UrlTab; to?: Endpoint }
+  | { kind: 'place'; placeId: string }
+  | { kind: 'tab'; tab: 'linhas'; q?: string }
+  | { kind: 'tab'; tab: 'pontos'; q?: string; categoria?: string }
+  /** Pontos' full nearby list (`?aba=pontos&perto=1`), with the trip destination when one is set. */
+  | { kind: 'tab'; tab: 'perto'; to?: Endpoint }
+  | { kind: 'tab'; tab: 'ir' | 'favoritos' | 'ajustes' }
   | { kind: 'trip'; to: Endpoint; from?: Endpoint; option?: string; walkM?: number }
   | ({ kind: 'choose'; end: ChooseEnd; q: string } & TripParams);
 
-/** Tabs other than Início (no param) and Buscar (`busca`). */
-export type UrlTab = 'perto' | 'favoritos';
+/** The `aba` values; `perto` is encoded as `aba=pontos&perto=1`. */
+export type UrlTab = 'linhas' | 'pontos' | 'perto' | 'ir' | 'favoritos' | 'ajustes';
+const PLAIN_TABS: readonly string[] = ['ir', 'favoritos', 'ajustes'];
+
+/** "01:00": a valid `a_partir` time of day. */
+export const isClock = (v: string): boolean => /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 
 const CHOOSE_ENDS: readonly string[] = ['de', 'para', 'casa', 'trabalho'];
 
@@ -88,9 +105,9 @@ function withOpt<T extends object, K extends string, V>(o: T, k: K, v: V | undef
 }
 
 /**
- * When several params are present the most specific wins: veiculo > ponto > linha > escolher >
- * busca > aba; `para` is a modifier read beside `ponto` and `aba=perto`, and alone it is the trip
- * list (with `opcao`, the trip detail).
+ * When several params are present the most specific wins: veiculo > ponto > lugar > linha >
+ * escolher > aba > busca; `para` is a modifier read beside `ponto` and the nearby list, and alone
+ * it is the trip list (with `opcao`, the trip detail).
  */
 export function decodeUrl(search: string): UrlRoute {
   const p = new URLSearchParams(search);
@@ -98,13 +115,25 @@ export function decodeUrl(search: string): UrlRoute {
   const veiculo = p.get('veiculo')?.trim();
   if (veiculo) return { kind: 'vehicle', vehicleId: veiculo };
   const ponto = p.get('ponto')?.trim();
-  if (ponto) return withOpt({ kind: 'stop', stopId: ponto }, 'to', to);
+  if (ponto) {
+    const aPartir = p.get('a_partir')?.trim();
+    return withOpt(
+      withOpt({ kind: 'stop', stopId: ponto }, 'to', to),
+      'aPartir',
+      aPartir && isClock(aPartir) ? aPartir : null,
+    );
+  }
+  const lugar = p.get('lugar')?.trim();
+  if (lugar) return { kind: 'place', placeId: lugar };
   const linha = p.get('linha')?.trim();
   if (linha) {
     const sentido = p.get('sentido')?.trim();
-    return sentido
-      ? { kind: 'line', key: linha, trajetoId: sentido }
-      : { kind: 'line', key: linha };
+    const horarios = p.get('horarios')?.trim();
+    return withOpt(
+      withOpt({ kind: 'line', key: linha }, 'trajetoId', sentido || null),
+      'horarios',
+      horarios && TIMETABLE_DAYS.includes(horarios) ? (horarios as TimetableDay) : null,
+    );
   }
   const walk = Number(p.get('caminhada')) === RAISED_WALK_M ? RAISED_WALK_M : undefined;
   const from = parseEndpoint(p.get('de'));
@@ -114,12 +143,26 @@ export function decodeUrl(search: string): UrlRoute {
     const base = { kind: 'choose' as const, end: escolher as ChooseEnd, q: p.get('busca') ?? '' };
     return withOpt(withOpt(withOpt(base, 'to', to), 'from', fromOpt), 'walkM', walk);
   }
-  // An empty `busca=` is the search tab with nothing typed yet.
   const busca = p.get('busca');
-  if (busca !== null) return { kind: 'search', q: busca };
   const aba = p.get('aba')?.trim();
-  if (aba === 'perto') return withOpt({ kind: 'tab', tab: 'perto' }, 'to', to);
-  if (aba === 'favoritos') return { kind: 'tab', tab: aba };
+  // Legacy `aba=perto` and today's `aba=pontos&perto=1`: the nearby list.
+  if (aba === 'perto' || (aba === 'pontos' && p.get('perto') === '1'))
+    return withOpt({ kind: 'tab', tab: 'perto' }, 'to', to);
+  if (aba === 'linhas') return withOpt({ kind: 'tab', tab: 'linhas' }, 'q', busca);
+  if (aba === 'pontos') {
+    const categoria = p.get('categoria')?.trim();
+    return withOpt(
+      withOpt({ kind: 'tab', tab: 'pontos' }, 'q', busca),
+      'categoria',
+      categoria || null,
+    );
+  }
+  if (aba && PLAIN_TABS.includes(aba)) return { kind: 'tab', tab: aba as 'ir' };
+  // Legacy `?busca=<q>` (the retired Buscar tab): a line number goes to Linhas, the rest to Pontos.
+  if (busca !== null)
+    return /^\d/.test(busca.trim())
+      ? { kind: 'tab', tab: 'linhas', q: busca }
+      : { kind: 'tab', tab: 'pontos', q: busca };
   if (to) {
     const opcao = p.get('opcao')?.trim();
     const base = { kind: 'trip' as const, to };
@@ -129,7 +172,7 @@ export function decodeUrl(search: string): UrlRoute {
 }
 
 /** Dev-only params that must survive in-app navigation (see src/state/deps.ts). */
-export const DEV_PARAMS = ['fake', 'frota'] as const;
+export const DEV_PARAMS = ['fake', 'frota', 'lento'] as const;
 
 /** The DEV_PARAMS present in `search`, as a query string without "?" ("" when none). */
 export function pickDevParams(search: string): string {
@@ -155,14 +198,23 @@ export function encodeUrl(r: UrlRoute, keep = ''): string {
   if (r.kind === 'line') {
     p.set('linha', r.key);
     if (r.trajetoId) p.set('sentido', r.trajetoId);
+    if (r.horarios) p.set('horarios', r.horarios);
   } else if (r.kind === 'stop') {
     p.set('ponto', r.stopId);
     trip(r);
+    if (r.aPartir) p.set('a_partir', r.aPartir);
   } else if (r.kind === 'vehicle') p.set('veiculo', r.vehicleId);
-  else if (r.kind === 'search') p.set('busca', r.q);
+  else if (r.kind === 'place') p.set('lugar', r.placeId);
   else if (r.kind === 'tab') {
-    p.set('aba', r.tab);
-    trip(r);
+    if (r.tab === 'perto') {
+      p.set('aba', 'pontos');
+      p.set('perto', '1');
+      trip(r);
+    } else {
+      p.set('aba', r.tab);
+      if ((r.tab === 'linhas' || r.tab === 'pontos') && r.q) p.set('busca', r.q);
+      if (r.tab === 'pontos' && r.categoria) p.set('categoria', r.categoria);
+    }
   } else if (r.kind === 'trip') {
     trip(r);
     if (r.option) p.set('opcao', r.option);

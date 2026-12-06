@@ -9,6 +9,7 @@ import {
   type CachedEntry,
   type EntryStore,
 } from '../../src/realtime/proxy.ts';
+import { createEdgeMemory, workersCache as memoryCache } from '../../src/realtime/memoria.ts';
 
 // Minimal hand-written Workers types (no @cloudflare/workers-types dependency).
 interface WorkersCache {
@@ -62,10 +63,15 @@ const cacheStore: EntryStore = {
 
 let waitUntil: ((p: Promise<unknown>) => void) | null = null;
 
+// Last reported line per bus, learnt from each upstream refresh and kept in the Workers Cache
+// for GET /api/memoria (functions/api/memoria.ts). Nothing is added to the vehicles response.
+const memory = createEdgeMemory({ cache: memoryCache, waitUntil: (p) => waitUntil?.(p) });
+
 // Module scope: the in-memory copy and in-flight dedupe are shared by requests in one isolate.
 const handler = createVehiclesHandler({
   store: cacheStore,
   waitUntil: (p) => waitUntil?.(p),
+  onUpstream: (body) => memory.observe(body),
 });
 
 export const onRequest = (ctx: PagesContext): Promise<Response> => {

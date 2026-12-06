@@ -26,10 +26,11 @@ import {
   writeFavorites,
   type Favorites,
 } from './favorites';
-import { route, searchQuery, setRouterNetwork, startRouter } from './router';
+import { queryOf, route, setRouterNetwork, startRouter } from './router';
 import { buildSearchIndex, type SearchIndex } from './search';
 import { startLayout } from './layout';
 import { startTheme } from './theme';
+import { followOnOpen, startPrefs } from './prefs';
 import { startTrip, tripDraw, tripLines } from './trip';
 
 // ---------------------------------------------------------------- network
@@ -155,7 +156,7 @@ export const interest = computed<Interest>(() => {
     favLines: favorites.value.lines,
     nearStops: r.view === 'near' ? nearStopIds.value : [],
     vehicleLine: r.view === 'vehicle' ? selectedLineId.value : null,
-    query: r.view === 'search' ? searchQuery.value : '',
+    query: r.view === 'lines' ? queryOf('lines') : '',
     tripLines: r.view === 'trip' || r.view === 'near' ? tripLines.value : [],
   });
 });
@@ -297,6 +298,7 @@ function startRealtime(n: AppNetwork): void {
 export function startApp(): void {
   startSaver();
   startTheme();
+  startPrefs();
   startLayout();
   startRouter();
   startTrip();
@@ -313,14 +315,14 @@ export function startApp(): void {
   addEventListener('storage', (e: StorageEvent) => {
     if (e.key === FAVORITES_KEY) favorites.value = readFavorites(storage);
   });
-  // Opening a vehicle re-enables following.
+  // Opening a vehicle starts following it, unless Ajustes → "Seguir o ônibus ao abrir" is off.
   let lastVehicle = '';
   effect(() => {
     const r = route.value;
     const id = r.view === 'vehicle' ? r.vehicleId : '';
     if (id !== lastVehicle) {
       lastVehicle = id;
-      if (id) following.value = true;
+      if (id) following.value = followOnOpen.peek();
     }
   });
   void loadNetworkOnce();

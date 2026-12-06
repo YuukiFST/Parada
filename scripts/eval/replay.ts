@@ -166,7 +166,22 @@ const f0 = (x: number): string => (Number.isFinite(x) ? x.toFixed(0) : '–');
 // ── Replay ──────────────────────────────────────────────────────────────────────────────────
 const dayType: DayType = dayTypeOf(new Date(t0));
 const pacePrior = NO_PRIOR ? null : pacePriorFromSchedules(net, schedules, dayType);
-const newEngine = () => createEngine(net, pacePrior ? { pacePrior } : {});
+/** PARADA_INFER_SET=k:v,... overrides inference parameters (bisecting; not used by the ratchet). */
+const inferSet = Object.fromEntries(
+  (process.env.PARADA_INFER_SET ?? '')
+    .split(',')
+    .filter(Boolean)
+    .map((kv) => {
+      const [k, v] = kv.split(':');
+      return [k, v === 'true' ? true : v === 'false' ? false : Number(v)];
+    }),
+);
+const newEngine = () => {
+  const e = createEngine(net, pacePrior ? { pacePrior } : {});
+  if (Object.keys(inferSet).length) e.setInferParams(inferSet);
+  if (process.env.PARADA_TIMETABLE) e.setTimetable(schedules);
+  return e;
+};
 const engine = newEngine();
 /** --no-infer: main run without trajeto inference and sibling repair (baseline). */
 if (flag('no-infer') !== null) engine.setInferParams({ infer: false, repair: false });

@@ -53,7 +53,39 @@ export type RideBasis = 'aprendido' | 'tabela' | 'padrao';
  * - `proxima-tabela`: few buses that hour; time until the next planned one.
  * - `desconhecido`: no timetable for this trajeto (or none loaded): a fixed penalty.
  */
-export type WaitBasis = 'intervalo-tabela' | 'proxima-tabela' | 'desconhecido';
+export type WaitBasis =
+  | 'intervalo-tabela'
+  | 'proxima-tabela'
+  | 'desconhecido'
+  /**
+   * The timetable has no departure the rider reaches in the next hours, but a bus on the road on
+   * this trajeto reaches the stop after the rider (its live position and the router's pace). See
+   * `RideLeg.afterTimetable` for whether its line was reported or inferred.
+   */
+  | 'onibus-na-rua';
+
+/**
+ * A ride that rests on a bus still on the road after the timetable's last departure:
+ * - `linha-informada`: the feed reported the bus's line; its departure may be live (`Eta`).
+ * - `linha-provavel`: the engine inferred the line from movement; never a live departure, at most
+ *   "linha provável" with "~" (AGENTS.md, precision invariants).
+ */
+export type AfterTimetable = 'linha-informada' | 'linha-provavel';
+
+/**
+ * A bus on the road, for trips past the timetable. The caller builds it from the engine's views:
+ * only buses drawn `on-route` (not stale, not off their trajeto), so the 60 m and 180 s rules of
+ * arrivals hold here too.
+ */
+export interface LiveBus {
+  vehicleId: string;
+  /** The trajeto the bus is matched to (the engine's inferred one when it inferred it). */
+  trajetoId: string;
+  /** Metres along that trajeto at the plan's departure time (`VehicleView.match.distM`). */
+  distM: number;
+  /** True when the feed reported the line; false when the engine inferred it. */
+  lineReported: boolean;
+}
 
 export interface WalkLeg {
   kind: 'walk';
@@ -88,6 +120,11 @@ export interface RideLeg {
   /** Estimated wait at the boarding stop, used for ranking only (see `waitBasis`). */
   waitS: number;
   waitBasis: WaitBasis;
+  /**
+   * Set when no planned departure is left that the rider reaches and the ride rests on a bus on
+   * the road instead (`waitBasis` is then `onibus-na-rua`); null on the timetable.
+   */
+  afterTimetable: AfterTimetable | null;
   /** Planned buses per hour at the boarding stop around boarding time, null when unknown. */
   busesPerHour: number | null;
   /** The ride passes the terminal of a circular trajeto (the bus may stand there a while). */
@@ -122,6 +159,25 @@ export interface Itinerary {
   cost: number;
   /** True when this is the walk-only itinerary. */
   walkOnly: boolean;
+  /**
+   * True when a ride rests on a bus whose line the engine inferred (`afterTimetable` is
+   * `linha-provavel`): the option is "provável" and must say so; no live departure on it.
+   */
+  provavel: boolean;
+}
+
+/**
+ * Set on a result planned for the next service because no bus runs on any connection tonight
+ * (and none is on the road). Bus itineraries in it are planned from `departAtMs`; the walk-only
+ * one, when listed, leaves now.
+ */
+export interface NextService {
+  /** When the bus itineraries were planned from (just before the first of them leaves), ms. */
+  departAtMs: number;
+  /** Earliest first boarding among the bus itineraries, ms: "primeira saída amanhã às 05:12". */
+  firstDepartureMs: number;
+  /** The next service is on the next local day (false between midnight and its start). */
+  tomorrow: boolean;
 }
 
 /**
@@ -142,6 +198,8 @@ export interface PlanResult {
    * can offer to raise `maxWalkM` or `maxTransfers`.
    */
   noRoute: NoRouteReason | null;
+  /** Set when the bus itineraries are for the next service (`PlanQuery.nextDay`); else null. */
+  nextService: NextService | null;
   /** Straight-line metres origin → destination and the walk-only estimate. */
   directM: number;
   directWalkM: number;
@@ -163,6 +221,18 @@ export interface PlanQuery {
   pace?: PlanPace;
   /** Timetables; without them every wait is `desconhecido`. */
   schedules?: Schedules | null;
+  /**
+   * Buses on the road at `departAtMs`. A trajeto whose timetable is over for the hour stays
+   * usable while one of them still reaches the boarding stop after the rider. Without it, past the
+   * timetable nothing runs.
+   */
+  live?: { buses: readonly LiveBus[] };
+  /**
+   * When no bus runs on any connection now (and none is on the road), plan for the next service
+   * instead and set `PlanResult.nextService`. Default false (the result then says
+   * `sem-servico-no-horario`).
+   */
+  nextDay?: boolean;
 }
 
 export interface ServingOption {
@@ -215,6 +285,18 @@ export interface LiveDeparture {
   catchable: boolean;
 }
 
+/**
+ * A bus on the road whose line the engine inferred, reaching the boarding stop: an approximate
+ * time, shown with "~" and "linha provável", never as `Eta`.
+ */
+export interface ProbableDeparture {
+  vehicleId: string;
+  prefixo: string;
+  /** Approximate seconds from `nowMs` until the bus reaches the stop. */
+  approxS: number;
+  catchable: boolean;
+}
+
 export interface PlannedDeparture {
   /** Planned pass at the stop, ms epoch. Only exact at the trajeto's first stop. */
   atMs: number;
@@ -226,6 +308,8 @@ export interface PlannedDeparture {
 export type Departures =
   | { kind: 'ao-vivo'; items: LiveDeparture[] }
   | { kind: 'programado'; items: PlannedDeparture[] }
+  /** Past the timetable, buses with an inferred line only ("linha provável"). */
+  | { kind: 'provavel'; items: ProbableDeparture[] }
   /** The timetable has no bus here within `NOT_RUNNING_H`; `nextAtMs` is the next planned pass. */
   | { kind: 'fora-de-hora'; nextAtMs: number; tomorrow: boolean }
   | { kind: 'sem-dados' };
@@ -255,7 +339,20 @@ export interface LiveItinerary {
   arriveEstMs: number;
   /**
    * `ao-vivo` when every ride's boarding rests on a live bus, `programado` when any rests on the
-   * timetable, `estimado` when any rests on neither.
+   * timetable, `provavel` when any rests on an inferred-line bus (and none on nothing),
+   * `estimado` when any rests on neither.
    */
-  basis: 'ao-vivo' | 'programado' | 'estimado';
+  basis: 'ao-vivo' | 'programado' | 'provavel' | 'estimado';
+  /**
+   * Set when the first ride has no bus until a later service (`fora-de-hora`: tonight's timetable
+   * is over): the rider waits until `departureMs`, and that wait is not part of the trip.
+   * `enrichWithLive` always sets it and `tripS`; both are optional only so values built by hand
+   * (the UI's walk-only option) still type-check until they set them too.
+   */
+  startsLater?: { departureMs: number; leaveAtMs: number; tomorrow: boolean } | null;
+  /**
+   * The trip's duration range in seconds, from leaving the origin to arriving. With
+   * `startsLater` it starts at `leaveAtMs` (the overnight wait is excluded); otherwise at `nowMs`.
+   */
+  tripS?: { lo: number; hi: number };
 }

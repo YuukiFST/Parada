@@ -1,10 +1,10 @@
-import { expect, panel, PROD_URL, searchBox, test } from '../support/app.ts';
+import { expect, openTab, panel, PROD_URL, searchBox, test } from '../support/app.ts';
 
 // Production build only: the fakes and the service worker never coexist (see playwright.config.ts).
 test.use({ baseURL: PROD_URL });
 
 test('offline reload shows the shell and the "sem conexão" state', async ({ page, context }) => {
-  // A favourite line (605 of the recorded frame), so Início follows it live.
+  // A favourite line (605 of the recorded frame), so Favoritos follows it live.
   await page.addInitScript(() =>
     localStorage.setItem('parada:favoritos', JSON.stringify({ lines: ['40761'], stops: [] })),
   );
@@ -30,6 +30,8 @@ test('offline reload shows the shell and the "sem conexão" state', async ({ pag
   await context.setOffline(true);
   await page.reload();
   await expect(panel(page)).toBeVisible();
+  // With a favourite the app reopens on Favoritos; lines are one tap away.
+  await openTab(page, 'Linhas');
   await expect(searchBox(page)).toBeEditable();
   await expect(page.getByRole('status').filter({ hasText: 'Sem conexão' }).first()).toBeVisible();
   await expect(

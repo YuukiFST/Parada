@@ -17,7 +17,7 @@ function netWithStop(): Network {
 }
 
 const base = (over: Partial<InterestInput>): InterestInput => ({
-  route: { view: 'home' },
+  route: { view: 'favs' },
   net: netWithStop(),
   favLines: [],
   nearStops: [],
@@ -51,11 +51,6 @@ describe('interestOf', () => {
     ).toEqual({ lines: ['L2'], ids: ['v1'], all: false });
     expect(interestOf(base({ route: { view: 'near' } })).lines).toEqual([]);
     expect(interestOf(base({ route: { view: 'near' }, nearStops: ['S1'] })).lines).toHaveLength(2);
-  });
-
-  it('search: the whole fleet only while the query can be a fleet number', () => {
-    expect(interestOf(base({ route: { view: 'search' }, query: 'centro' })).all).toBe(false);
-    expect(interestOf(base({ route: { view: 'search' }, query: '1116' })).all).toBe(true);
   });
 });
 

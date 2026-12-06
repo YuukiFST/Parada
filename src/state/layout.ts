@@ -1,4 +1,5 @@
 import { computed, signal } from '@preact/signals';
+import { motionPref } from './prefs';
 
 export type Snap = 'peek' | 'half' | 'full';
 
@@ -6,7 +7,11 @@ export const WIDE_QUERY = '(min-width: 900px)';
 export const PANEL_WIDTH = 400;
 /** Space kept above a fully expanded sheet so the map (and the status chip) stay visible. */
 export const SHEET_TOP_GAP = 64;
-/** Sheet content above the bar at the peek snap: the 44 px handle plus the search field or header. */
+/**
+ * Sheet content above the bar at the peek snap until the open view is measured (`measuredPeek`):
+ * the 44 px handle plus a header. Never the rule: a fixed height cut the "Favoritos" title in half
+ * at 360 px when the hint above it wrapped (owner, 2026-12-06).
+ */
 export const PEEK_PX = 176;
 /** Phone: the navigation bar (--nav-h 60) plus the --edge gap under it and above it. */
 export const NAV_SPACE = 76;
@@ -16,12 +21,32 @@ const motionMq =
   typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 
 export const isWide = signal(wideMq?.matches ?? false);
-export const reducedMotion = signal(motionMq?.matches ?? false);
+/** The system's `prefers-reduced-motion`. */
+export const systemReducedMotion = signal(motionMq?.matches ?? false);
+/** Camera eases and the sheet spring are off: Ajustes → "Reduzir animações", or the system's. */
+export const reducedMotion = computed(() =>
+  motionPref.value === 'auto' ? systemReducedMotion.value : motionPref.value === 'reduzir',
+);
 export const viewportH = signal(typeof innerHeight === 'number' ? innerHeight : 800);
 /** `env(safe-area-inset-top/bottom)` in px (notch, home indicator), measured at start and on resize. */
 export const safeTop = signal(0);
 export const safeBottom = signal(0);
 export const sheetSnap = signal<Snap>('peek');
+/**
+ * Snap heights measured from the open view's DOM (src/ui/Panel.tsx, `measureSnaps`), so every snap
+ * ends on a content boundary (docs/DESIGN.md → Layout): peek = the handle plus the view's header
+ * block (`[data-peek-end]`, else its `ViewHeader`); half = the 50 % height moved up to the top of
+ * the first text line or control it would cut. null until measured (and on desktop).
+ */
+export const measuredPeek = signal<number | null>(null);
+export const measuredHalf = signal<number | null>(null);
+/** Sheet content above the bar at the peek snap for the open view. */
+export const peekPx = computed(() => measuredPeek.value ?? PEEK_PX);
+/**
+ * Height in px of the floating map card (`MapCard`) on phones, 0 when none is shown. While it is
+ * shown the status chip hides (the card carries the feed's words) and the map pads under it.
+ */
+export const mapCardPx = signal(0);
 
 /** The bar's band at the screen foot: bar, its --edge gaps and the bottom safe area under it. */
 export const navSpacePx = computed(() => NAV_SPACE + safeBottom.value);
@@ -36,11 +61,29 @@ export function snapPx(
   s: Snap,
   vh = viewportH.value,
   inset: { top: number; bottom: number } = { top: safeTop.value, bottom: safeBottom.value },
+  measured: { peek: number | null; half: number | null } = {
+    peek: measuredPeek.value,
+    half: measuredHalf.value,
+  },
 ): number {
   const full = Math.max(PEEK_PX + 40, vh - SHEET_TOP_GAP - inset.top - NAV_SPACE - inset.bottom);
   if (s === 'full') return full;
-  if (s === 'half') return Math.min(full, Math.max(PEEK_PX + 40, Math.round(vh * 0.5)));
-  return PEEK_PX;
+  const half = Math.min(full, Math.max(PEEK_PX + 40, Math.round(vh * 0.5)));
+  // A measured peek never reaches past half: the view's header is taller than half the screen.
+  const peek = Math.min(measured.peek ?? PEEK_PX, half);
+  if (s === 'half') {
+    const h = measured.half;
+    return h !== null && h >= peek + 40 && h <= half ? h : half;
+  }
+  return peek;
+}
+
+/** The 50 % snap before it is moved to a content boundary (what `measureSnaps` starts from). */
+export function nominalHalfPx(
+  vh = viewportH.value,
+  inset: { top: number; bottom: number } = { top: safeTop.value, bottom: safeBottom.value },
+): number {
+  return snapPx('half', vh, inset, { peek: 0, half: null });
 }
 
 /** Visible sheet content in px above the bar (0 on wide layouts, where the panel sits beside the map). */
@@ -63,10 +106,14 @@ export function mapPadding(l: {
   sheetPx: number;
   navPx: number;
   safeTop: number;
+  /** `mapCardPx`: the floating card's height (phone), 0 or absent when none. */
+  cardPx?: number;
 }): MapPadding {
+  // The card's top sits where the status chip's does (--edge 8 px below the safe area).
+  const top = Math.max(SHEET_TOP_GAP, l.cardPx ? l.cardPx + 16 : 0) + l.safeTop;
   return l.wide
     ? { top: 16, bottom: 16, left: PANEL_WIDTH + 24, right: 0 }
-    : { top: SHEET_TOP_GAP + l.safeTop, bottom: l.sheetPx + l.navPx, left: 0, right: 0 };
+    : { top, bottom: l.sheetPx + l.navPx, left: 0, right: 0 };
 }
 
 /** Map camera commands from the map controls; `n` changes on every press. */
@@ -98,7 +145,7 @@ function measureSafeArea(): void {
 
 export function startLayout(): void {
   wideMq?.addEventListener('change', (e) => (isWide.value = e.matches));
-  motionMq?.addEventListener('change', (e) => (reducedMotion.value = e.matches));
+  motionMq?.addEventListener('change', (e) => (systemReducedMotion.value = e.matches));
   measureSafeArea();
   addEventListener(
     'resize',

@@ -520,6 +520,51 @@
         0.33
       ]
     },
+    "engine.infer_night_same_line_pct": {
+      "unit": "%",
+      "better": "higher",
+      "median": 58.64,
+      "min": 58.64,
+      "max": 58.64,
+      "tolerance": 0,
+      "samples": [
+        58.64,
+        58.64,
+        58.64,
+        58.64,
+        58.64
+      ]
+    },
+    "engine.infer_night_wrong_line_pct": {
+      "unit": "%",
+      "better": "lower",
+      "median": 1.68,
+      "min": 1.68,
+      "max": 1.68,
+      "tolerance": 0,
+      "samples": [
+        1.68,
+        1.68,
+        1.68,
+        1.68,
+        1.68
+      ]
+    },
+    "engine.infer_night_zero_line_pct": {
+      "unit": "%",
+      "better": "lower",
+      "median": 38.28,
+      "min": 38.28,
+      "max": 38.28,
+      "tolerance": 0,
+      "samples": [
+        38.28,
+        38.28,
+        38.28,
+        38.28,
+        38.28
+      ]
+    },
     "engine.inv_a.reverse_steps": {
       "unit": "n",
       "better": "lower",

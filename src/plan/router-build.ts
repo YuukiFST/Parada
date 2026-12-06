@@ -183,6 +183,7 @@ function rideLeg(ctx: QueryCtx, ride: RideSpec, atLocalS: number): RideLeg | nul
     ridingBasis: rideBasis(ctx, ride.t, n, ride.k, ride.j),
     waitS: Math.round(waitS),
     waitBasis: ctx.waitBasis,
+    afterTimetable: ctx.afterTimetable,
     busesPerHour: Number.isFinite(ctx.perHour) ? Math.round(ctx.perHour * 10) / 10 : null,
     passesTerminal: wraps,
     suspectTrajeto: ix.suspect[ride.t] === 1,
@@ -201,12 +202,14 @@ export function rankCost(ctx: QueryCtx, it: Itinerary['totals']): number {
 function finish(ctx: QueryCtx, legs: Leg[], walkOnly: boolean): Itinerary {
   const totals = { durationS: 0, walkM: 0, walkS: 0, waitS: 0, rideS: 0, transfers: 0 };
   let rides = 0;
+  let provavel = false;
   for (const l of legs) {
     if (l.kind === 'walk') {
       totals.walkM += l.distanceM;
       totals.walkS += l.durationS;
     } else {
       rides++;
+      if (l.afterTimetable === 'linha-provavel') provavel = true;
       totals.waitS += l.waitS;
       totals.rideS += l.ridingS;
     }
@@ -214,7 +217,7 @@ function finish(ctx: QueryCtx, legs: Leg[], walkOnly: boolean): Itinerary {
   totals.transfers = Math.max(0, rides - 1);
   totals.durationS =
     totals.walkS + totals.waitS + totals.rideS + totals.transfers * ctx.p.minTransferS;
-  return { legs, totals, cost: Math.round(rankCost(ctx, totals)), walkOnly };
+  return { legs, totals, cost: Math.round(rankCost(ctx, totals)), walkOnly, provavel };
 }
 
 export function walkOnlyItinerary(ctx: QueryCtx, from: LatLng, to: LatLng): Itinerary {

@@ -1,3 +1,4 @@
+import '../styles/line.css';
 import { useEffect } from 'preact/hooks';
 import type { Arrival, Network, Trajeto, VehicleView } from '../../core/types';
 import {

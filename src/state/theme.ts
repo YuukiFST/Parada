@@ -26,7 +26,11 @@ export const mapStyleUrl = computed(() => (isDark.value ? MAP_STYLE_DARK : MAP_S
 /** Flips the visible theme. Landing on the system's own choice goes back to following the system. */
 export function toggleTheme(): void {
   const nextDark = !isDark.value;
-  const pref: ThemePref = nextDark === systemDark.value ? 'system' : nextDark ? 'dark' : 'light';
+  setThemePref(nextDark === systemDark.value ? 'system' : nextDark ? 'dark' : 'light');
+}
+
+/** Ajustes → "Tema": "Sistema", "Claro", "Escuro"; `system` clears the stored choice. */
+export function setThemePref(pref: ThemePref): void {
   themePref.value = pref;
   try {
     const s = safeLocalStorage();

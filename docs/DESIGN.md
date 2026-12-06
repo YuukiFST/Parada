@@ -137,16 +137,25 @@ Tokens in `tokens.css` → "Panel content grid"; `node scripts/align-check.ts` m
 - **Icon beside text.** The glyph's ink is centred on the text's cap height: flex centring plus `--cap-nudge` (−1 px for the 13/18 and 16/24 px roles; none for 14/20 px), measured for Geist.
   The status chip's dot and the live dot are centred the same way.
 - **Vertical rhythm.** Every gap between stacked panel blocks is a step of the spacing scale; no gap is set outside `--space-*`.
-- **Chrome.** Phone: the status chip and the tab bar start on the sheet's leading edge, the theme button and the tab bar end on its trailing edge, and the chip and theme button share a centre line; tabs are equal width with icon and label centred on the tab.
+- **Chrome.** Phone: the status chip (or the map card) and the tab bar start on the sheet's leading edge, the map card and the tab bar end on its trailing edge; the five tabs are equal width with icon and label centred on the tab.
   Desktop: the tab row spans the panel's content edges.
   Map controls share one trailing edge and each glyph is centred in its button.
 
 ## Layout
 
-- **Phone** (< 900 px): status chip top-left and theme switch top-right, floating.
-  Bottom sheet inset 8 px from the sides with peek, half and full snaps, running under a floating four-tab bar (Início, Buscar, Perto, Favoritos).
+- **Phone** (< 900 px): status chip top-left, floating; the theme lives only in Ajustes (owner, 2026-12-05).
+  A line or bus view replaces the chip with the map card (`MapCard`): inset 8 px from the screen sides, its top where the chip's is.
+  Bottom sheet inset 8 px from the sides with peek, half and full snaps, running under a floating five-tab bar (Linhas, Pontos, Ir para, Favoritos, Ajustes; docs/design/r4/LACUNAS-PONTOOS.md, 3.b).
+  The tab of the open view is filled; a line, stop or bus keeps the tab it was opened from marked.
+  A fresh open lands on Favoritos when the rider has a favourite, else on Linhas, with the sheet at peek.
   Map controls stack at the trailing edge and ride on top of the sheet.
-- **Desktop** (≥ 900 px): floating side panel 400 px wide, 12 px from three edges, with the same four tabs as a segmented row at its top.
+- **Snaps end on content boundaries** (owner, 2026-12-06: at 360 px the peek cut the "Favoritos" title in half).
+  A snap height never cuts a text line or a control: what lies below the fold is hidden whole behind it.
+  Peek is measured from the open view, never a fixed value: the handle plus the view's header block, which ends at the last element marked `data-peek-end` (the tab's search field, the hint on Favoritos, the line view's direction selector), else at its `ViewHeader`, plus that block's bottom margin.
+  Half is 50 % of the viewport moved up to the top of the first text line or control it would cut; full shows the panel to 64 px under the top, and its content scrolls.
+  Notices above the view (offline, data saver) lengthen the peek, so they never push the view's header under the fold.
+  The measure runs on every content change and reflow (`src/ui/Panel.tsx`, `measureSnaps`), and `e2e/specs/regression-dobra-recolhida.spec.ts` checks it at 320, 360 and 390 px wide.
+- **Desktop** (≥ 900 px): floating side panel 400 px wide, 12 px from three edges, with the same five tabs as a segmented row at its top.
 - The view header puts back, plate and favourite on the first row and the title across the full width under them, so a 78-character line name wraps in two or three lines at 320 px.
   Under the title, the facts flow as prose: the live dot (only when live), the bus count, "~48 min de viagem", the destination for single-direction lines.
 - Direction selector: two equal cards, each with direction word and icon in its colour, a bus count, and "para <destino>".

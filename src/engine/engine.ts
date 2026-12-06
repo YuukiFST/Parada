@@ -7,6 +7,7 @@ import type {
   VehicleView,
 } from '../core/types';
 import type { Engine } from '../core/contracts';
+import type { Schedules } from '../data/codec';
 import { haversineM } from '../core/geo';
 import { getGeom, lateralM, pointAt } from './geometry';
 import { matchCore, type MatchResult } from './match';
@@ -78,6 +79,17 @@ export interface EngineWithModel extends Engine {
    * sibling replaced a feed trajeto that does not fit). Null when the vehicle is unknown.
    */
   trajetoOf(vehicleId: string): { trajetoId: string | null; inferred: boolean } | null;
+  /**
+   * Merge the proxy's last-reported-line table (the body of `GET /api/memoria`). Each entry is a
+   * prior for that bus's line when the feed reports none; it never labels a bus by itself.
+   */
+  importLineMemory(json: string): void;
+  /**
+   * Planned departures (schedules.json) as inference evidence: a candidate line with no planned
+   * trip that could be at the bus's point now is penalised, one the bus left the first stop on at
+   * a planned departure gains. null removes it. Without a call the inference works as before.
+   */
+  setTimetable(schedules: Schedules | null): void;
   /** Override inference thresholds (evaluation sweeps). */
   setInferParams(params: Partial<InferParams>): void;
   /**
@@ -134,6 +146,7 @@ export function createEngineImpl(network: Network, options: EngineOptions = {}):
    * a fix late), so an off-shape fix is shown as it is.
    */
   function ingestOne(feedFix: VehicleFix): void {
+    inferrer.observeFleet(feedFix);
     let s = states.get(feedFix.id);
     if (s && feedFix.transmittedAt > s.fix.transmittedAt) headings.observe(s.fix, feedFix);
     const fix = headings.normalise(feedFix);
@@ -429,6 +442,14 @@ export function createEngineImpl(network: Network, options: EngineOptions = {}):
     importModel(json) {
       const extra = model.import(json);
       if (extra) inferrer.importMemory(extra.ids);
+    },
+    setTimetable(s) {
+      inferrer.setTimetable(s);
+    },
+    importLineMemory(json) {
+      inferrer.importServerMemory(json);
+      // Buses already being scored get the prior now, not only their later candidates.
+      for (const [id, s] of states) inferrer.refreshPriors(s.inf, id);
     },
     trajetoOf(vehicleId) {
       const s = states.get(vehicleId);

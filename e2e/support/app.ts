@@ -25,8 +25,17 @@ export const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1280) < 90
 
 /** The panel: a bottom sheet (`region`) on phones, a side panel (`complementary`) on desktop. */
 export const panel = (page: Page): Locator => page.getByLabel('Painel', { exact: true });
+/** The field of Linhas ("Buscar linha ou carro") or Pontos ("Buscar ponto, rua ou lugar"). */
 export const searchBox = (page: Page): Locator =>
-  page.getByRole('searchbox', { name: 'Buscar linha, ponto, lugar ou carro' });
+  page.getByRole('searchbox', { name: /^Buscar (linha ou carro|ponto, rua ou lugar)$/ });
+export const tabBar = (page: Page): Locator =>
+  page.getByRole('navigation', { name: 'Navegação principal' });
+export type TabName = 'Linhas' | 'Pontos' | 'Ir para' | 'Favoritos' | 'Ajustes';
+/** Taps a tab of the bar and waits for its title. */
+export async function openTab(page: Page, name: TabName): Promise<void> {
+  await tabBar(page).getByRole('link', { name, exact: true }).click();
+  await expect(panel(page).getByRole('heading', { level: 2, name, exact: true })).toBeVisible();
+}
 export const heading = (page: Page): Locator => panel(page).getByRole('heading', { level: 2 });
 export const backButton = (page: Page): Locator =>
   panel(page).getByRole('button', { name: 'Voltar', exact: true });
@@ -59,7 +68,17 @@ export async function expandSheet(page: Page): Promise<void> {
   await grab.blur();
 }
 
+/**
+ * Types `text` in the tab where a rider looks for it: Linhas for a line or fleet number (starts
+ * with a digit), Pontos for a stop, street or place. Switches tab only when needed, so the field
+ * keeps what was typed before.
+ */
 export async function search(page: Page, text: string): Promise<Locator> {
+  const tab: TabName = /^\d/.test(text.trim()) ? 'Linhas' : 'Pontos';
+  const link = tabBar(page).getByRole('link', { name: tab, exact: true });
+  const here =
+    (await link.getAttribute('aria-current')) === 'page' && (await searchBox(page).count()) > 0;
+  if (!here) await openTab(page, tab);
   await searchBox(page).fill(text);
   const list = panel(page).getByRole('list', { name: 'Resultados da busca' });
   await expect(list).toBeVisible();

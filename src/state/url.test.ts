@@ -10,10 +10,6 @@ describe('URL state', () => {
       { kind: 'line', key: '40697', trajetoId: '56' },
       { kind: 'stop', stopId: '5012' },
       { kind: 'vehicle', vehicleId: 'v 1/2&x' },
-      { kind: 'search', q: '' },
-      { kind: 'search', q: 'Praça & 7/8 ção' },
-      { kind: 'tab', tab: 'perto' },
-      { kind: 'tab', tab: 'favoritos' },
     ];
     for (const r of routes) expect(decodeUrl(encodeUrl(r))).toEqual(r);
   });
@@ -25,19 +21,6 @@ describe('URL state', () => {
     expect(encodeUrl({ kind: 'stop', stopId: '42' })).toBe('?ponto=42');
     expect(encodeUrl({ kind: 'vehicle', vehicleId: 'a1' })).toBe('?veiculo=a1');
     expect(encodeUrl({ kind: 'none' })).toBe('');
-    expect(encodeUrl({ kind: 'search', q: '407' })).toBe('?busca=407');
-    expect(encodeUrl({ kind: 'search', q: '' })).toBe('?busca=');
-    expect(encodeUrl({ kind: 'tab', tab: 'perto' })).toBe('?aba=perto');
-    expect(encodeUrl({ kind: 'tab', tab: 'favoritos' })).toBe('?aba=favoritos');
-  });
-  it('reads busca and aba below the view params, and ignores unknown tabs', () => {
-    expect(decodeUrl('?busca=609B&aba=perto')).toEqual({ kind: 'search', q: '609B' });
-    expect(decodeUrl('?ponto=9&busca=x')).toEqual({ kind: 'stop', stopId: '9' });
-    expect(decodeUrl('?aba=inicio')).toEqual({ kind: 'none' });
-    expect(decodeUrl(encodeUrl({ kind: 'tab', tab: 'perto' }, 'fake=1'))).toEqual({
-      kind: 'tab',
-      tab: 'perto',
-    });
   });
   it('keeps the dev params across navigation, after the view params', () => {
     const keep = pickDevParams('?linha=1&fake=1&x=2&frota=450');
