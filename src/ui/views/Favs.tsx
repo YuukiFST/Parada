@@ -186,8 +186,8 @@ export function FavsView() {
   return (
     <>
       <ViewHeader title="Favoritos" back={false} />
-      {/* What the sheet shows at rest (peek ends here, src/ui/Panel.tsx). */}
-      <p class="hint" data-peek-end>
+      {/* At rest the sheet shows the whole list when it is short, else ends here (src/ui/Panel.tsx). */}
+      <p class="hint" data-peek-end data-peek-all>
         {lines.length
           ? 'No mapa: os ônibus das suas linhas favoritas.'
           : none

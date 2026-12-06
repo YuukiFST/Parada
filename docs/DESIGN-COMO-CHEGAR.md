@@ -332,7 +332,7 @@ The first section, above "Próximos ônibus", answers "does this stop take me th
 - No: "Nenhuma linha deste ponto vai até lá sem baldeação." with "Como chegar daqui" (trip list from this stop) and "Como chegar de onde estou".
 - The rest of the stop view is unchanged.
 
-Without a destination the stop view gains one button under the header, "Como chegar aqui" (secondary button, not the view's filled one).
+Without a destination the stop view gains one button after the arrivals and the timetable, "Como chegar aqui" (secondary button, not the view's filled one).
 
 ## 6. Honesty rules for this feature
 

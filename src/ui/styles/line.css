@@ -3,10 +3,11 @@
 /* ---------------------------------------------------------------- direction selector
    The whole sheet at peek (owner, 2026-12-06: "só aparecer os botões IDA e VOLTA"). One control:
    a sunken track holding two segments, the selected one raised with a 1 px rim in its direction
-   colour. Each segment is --control tall: word and count on one line, the destination under it. */
+   colour: word and count on one line; the destination is in the card over the map. The track is
+   --control tall inside its border, and each segment's hit area fills it. */
 .line-dirs {
   gap: var(--space-1);
-  margin: 0 var(--pad-x) var(--space-2);
+  margin: 0 var(--pad-x) var(--space-1);
   padding: var(--space-1);
   background: var(--color-bg-sunken);
   border: 1px solid var(--color-border);
@@ -16,13 +17,14 @@
   grid-template-columns: minmax(0, 1fr);
 }
 .line-dirs .line-dir {
+  position: relative;
   display: flex;
   flex-direction: column;
   justify-content: center;
   gap: 0;
   min-width: 0;
   min-height: calc(var(--control) - 2 * var(--space-1));
-  padding: var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--space-2);
   border: 1px solid transparent;
   /* Inner radius: the track's 12 minus its 4 px inset and 1 px border. */
   border-radius: calc(var(--radius-surface) - var(--space-1) - 1px);
@@ -33,6 +35,11 @@
 }
 .line-dirs button.line-dir {
   cursor: pointer;
+}
+.line-dirs button.line-dir::after {
+  content: '';
+  position: absolute;
+  inset: calc(-1px - var(--space-1)) -1px;
 }
 .line-dirs .line-dir[aria-pressed='true'],
 .line-dirs.is-single .line-dir {
@@ -59,16 +66,13 @@
   color: inherit;
 }
 .line-dir-probable {
-  margin-inline-start: var(--space-1);
   color: var(--color-text-secondary);
 }
-.line-dir-dest {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: var(--size-label-14);
-  line-height: var(--lh-label-14);
-  font-weight: var(--weight-medium);
+/* "Volta 23 ~22" needs the glyph's room at 320 px; the card's facts name both counts. */
+@media (max-width: 359px) {
+  .line-dirs .seg-count:has(.line-dir-probable) > svg {
+    display: none;
+  }
 }
 
 /* ---------------------------------------------------------------- "Horários" in the card */

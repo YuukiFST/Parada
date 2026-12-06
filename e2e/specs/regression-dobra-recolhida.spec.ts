@@ -26,6 +26,7 @@ const SCREENS: Screen[] = [
   { name: 'Favoritos vazio', query: 'aba=favoritos' },
   { name: 'Ajustes', query: 'aba=ajustes' },
   { name: 'linha', query: 'linha=9100' },
+  { name: 'linha sem ônibus', query: 'linha=9105' },
   { name: 'ponto', query: 'ponto=5003' },
   { name: 'veículo', query: 'veiculo=v1000' },
 ];

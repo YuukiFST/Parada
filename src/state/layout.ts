@@ -9,7 +9,7 @@ export const PANEL_WIDTH = 400;
 export const SHEET_TOP_GAP = 64;
 /**
  * Sheet content above the bar at the peek snap until the open view is measured (`measuredPeek`):
- * the 44 px handle plus a header. Never the rule: a fixed height cut the "Favoritos" title in half
+ * the 36 px handle plus a header. Never the rule: a fixed height cut the "Favoritos" title in half
  * at 360 px when the hint above it wrapped (owner, 2026-12-06).
  */
 export const PEEK_PX = 176;
@@ -40,6 +40,12 @@ export const sheetSnap = signal<Snap>('peek');
  */
 export const measuredPeek = signal<number | null>(null);
 export const measuredHalf = signal<number | null>(null);
+/**
+ * Where the open view's content ends, in the same px: no snap is taller (owner, 2026-12-06: "no
+ * sheet taller than its content"). null while a view loads or the rider types in a field, so the
+ * field never moves under the keyboard.
+ */
+export const measuredContent = signal<number | null>(null);
 /** Sheet content above the bar at the peek snap for the open view. */
 export const peekPx = computed(() => measuredPeek.value ?? PEEK_PX);
 /**
@@ -68,21 +74,27 @@ export const sheetHeightPx = computed(() =>
   ),
 );
 
+/** Sheet content above the bar with the sheet up to its top gap, whatever the content's height. */
+export const roomPx = (
+  vh = viewportH.value,
+  inset: { top: number; bottom: number } = { top: safeTop.value, bottom: safeBottom.value },
+  cardPx = mapCardPx.value,
+): number =>
+  Math.max(PEEK_PX + 40, vh - sheetTopGap(cardPx) - inset.top - NAV_SPACE - inset.bottom);
+
 /** Sheet content visible above the navigation bar at snap `s`. */
 export function snapPx(
   s: Snap,
   vh = viewportH.value,
   inset: { top: number; bottom: number } = { top: safeTop.value, bottom: safeBottom.value },
-  measured: { peek: number | null; half: number | null } = {
+  measured: { peek: number | null; half: number | null; content?: number | null } = {
     peek: measuredPeek.value,
     half: measuredHalf.value,
+    content: measuredContent.value,
   },
   cardPx = mapCardPx.value,
 ): number {
-  const full = Math.max(
-    PEEK_PX + 40,
-    vh - sheetTopGap(cardPx) - inset.top - NAV_SPACE - inset.bottom,
-  );
+  const full = Math.min(roomPx(vh, inset, cardPx), measured.content ?? Infinity);
   if (s === 'full') return full;
   const half = Math.min(full, Math.max(PEEK_PX + 40, Math.round(vh * 0.5)));
   // A measured peek never reaches past half: the view's header is taller than half the screen.
@@ -143,8 +155,12 @@ export function sendMapCommand(kind: MapCommand): void {
   mapCommand.value = { kind, n: ++commandN };
 }
 
+/** Map left above a short view's full snap from which the map and its controls count as shown. */
+const MIN_MAP_PX = 120;
 /** Whether a meaningful part of the map is on screen. */
-export const mapVisible = computed(() => isWide.value || sheetSnap.value !== 'full');
+export const mapVisible = computed(
+  () => isWide.value || sheetSnap.value !== 'full' || roomPx() - sheetVisiblePx.value >= MIN_MAP_PX,
+);
 
 let probe: HTMLElement | null = null;
 function measureSafeArea(): void {

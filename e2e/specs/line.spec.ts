@@ -4,7 +4,9 @@
  * the timetable is one tap away. Runs on `?fake=1` (src/dev/fakes.ts): line 306's Volta carries the
  * buses whose line the engine infers, line 620 has no bus, only a timetable with no Sunday trips.
  */
+import { readFileSync } from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
+import { displayText } from '../../src/core/text.ts';
 import {
   expandSheet,
   expect,
@@ -102,8 +104,11 @@ test('open a line, switch direction and open a stop from its timeline', async ({
   // Each option names its direction, count and destination; colour is never the only cue.
   await expect(dirs.nth(0)).toHaveAttribute('aria-pressed', 'true');
   await expect(dirs.nth(0)).toHaveAccessibleName(/^Ida, \d+\s+ônibus em operação.*para CPA III$/);
-  await expect(dirs.nth(1)).toContainText(/Volta.*para Centro/);
+  await expect(dirs.nth(1)).toHaveAccessibleName(/^Volta, .*para Centro$/);
+  // The card shows the selected direction's destination.
+  await expect(card(page).locator('.map-card-dest')).toHaveText('para CPA III');
   await dirs.nth(1).click();
+  await expect(card(page).locator('.map-card-dest')).toHaveText('para Centro');
   await expect(dirs.nth(1)).toHaveAttribute('aria-pressed', 'true');
   await expect(dirs.nth(0)).toHaveAttribute('aria-pressed', 'false');
   await expect(page).toHaveURL(/[?&]sentido=9100-V(?:&|$)/);
@@ -315,6 +320,95 @@ test('with a line open at rest, the sheet shows only the direction selector and 
     expect(s.outside, `${width}×${height}: only the selector shows`).toEqual([]);
     expect(s.top / height, `${width}×${height}: sheet top ${s.top}px`).toBeGreaterThanOrEqual(0.7);
     await expect(directions(page).first()).toBeInViewport();
+  }
+});
+
+/** The longest line name and the longest destination in the real network, each with its line. */
+function longestNames() {
+  const net = JSON.parse(readFileSync('public/data/network.json', 'utf8')) as {
+    l: [id: string, numero: string, nome: string][];
+    t: [unknown, line: number, unknown, headsign: string][];
+  };
+  const line = net.l.reduce((a, b) => (b[2].length > a[2].length ? b : a));
+  const t = net.t.reduce((a, b) => (b[3].length > a[3].length ? b : a));
+  return {
+    line: { id: line[0], name: displayText(line[2]) },
+    dest: { lineId: net.l[t[1]]![0], headsign: t[3] },
+  };
+}
+
+test('regression: the longest line name and destination are readable in the card, and the map keeps at least 70 % of the screen height', async ({
+  page,
+}) => {
+  test.skip(!isPhone(page), 'the card floats over the map on phones only');
+  test.slow(); // two screens, three lines each, every one a fresh load
+  const longest = longestNames();
+  const title = card(page).getByRole('heading', { level: 2 });
+  const dest = card(page).locator('.map-card-dest');
+  const uncut = (l: Locator) =>
+    l.evaluate((e) => e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight);
+  for (const [width, height] of [
+    [320, 568],
+    [360, 640],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    const atRest = async (what: string) => {
+      const size = `${width}×${height}, ${what}`;
+      await page.evaluate(() => document.fonts.ready);
+      await settled(page);
+      await expect(sheetHandle(page)).toHaveAttribute('aria-label', /recolhido/);
+      expect(await uncut(title), `${size}: name`).toBe(true);
+      await expect(title).toBeInViewport({ ratio: 1 });
+      for (const seg of await directions(page).all()) {
+        expect(await uncut(seg.locator('.line-dir-top')), `${size}: selector`).toBe(true);
+        // Word and count share the segment's row without running into each other.
+        const [word, count] = await Promise.all([
+          seg.locator('.seg-kicker').boundingBox(),
+          seg.locator('.seg-count').boundingBox(),
+        ]);
+        expect(word!.x + word!.width, `${size}: word before count`).toBeLessThanOrEqual(count!.x);
+      }
+      const top = (await page.locator('.panel.sheet').boundingBox())!.y;
+      expect(top / height, `${size}: sheet top ${top}px`).toBeGreaterThanOrEqual(0.7);
+      // The shorter handle keeps a 44 px target, at most 8 px of it over the map.
+      const target = await page.evaluate((y) => {
+        const on = (dy: number) =>
+          !!document.elementFromPoint(innerWidth / 2, y + dy)?.closest('.grabber');
+        let from = 0;
+        let to = 0;
+        while (on(from - 1)) from--;
+        while (on(to + 1)) to++;
+        return { over: -from, height: to - from + 1 };
+      }, top);
+      expect(target.over, `${size}: handle over the map`).toBeLessThanOrEqual(8);
+      expect(target.height, `${size}: handle target`).toBeGreaterThanOrEqual(44);
+    };
+
+    await page.goto(`/?linha=${longest.line.id}`);
+    await expect(title).toHaveText(longest.line.name);
+    await expect(directions(page).first().locator('.seg-count')).toBeVisible();
+    await atRest('longest name');
+
+    await page.goto(`/?linha=${longest.dest.lineId}`);
+    const full = `para ${longest.dest.headsign}`;
+    const all = directions(page).filter({ has: page.locator('.seg-count') });
+    await expect(all).toHaveCount(2);
+    await panel(page).locator(`.line-dir[aria-label$="${full}"]`).click();
+    await expect(dest).toHaveText(full);
+    // A clamped destination is still whole for assistive technology.
+    await expect(panel(page).locator('.line-dir[aria-pressed="true"]')).toHaveAccessibleName(
+      new RegExp(`${full.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`),
+    );
+    await atRest('longest destination');
+    const lines = await dest.evaluate(
+      (e) => e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight),
+    );
+    expect(lines, `${width}px: destination lines`).toBeLessThanOrEqual(2);
+
+    // The widest selector: two-digit counts of live and probable buses.
+    await page.goto('/?fake=1&frota=450&linha=9102&sentido=9102-V');
+    await expect(panel(page).locator('.line-dir-probable')).toHaveText(/^~\d\d$/);
+    await atRest('two-digit counts');
   }
 });
 

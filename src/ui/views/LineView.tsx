@@ -237,8 +237,16 @@ function LineCard({
     <MapCard
       back={wide}
       badge={<LineBadge numero={line.numero} big />}
+      stacked
       title={lineName(line)}
       translateTitle={false}
+      destination={
+        t && (
+          <>
+            para <span translate={false}>{t.headsign}</span>
+          </>
+        )
+      }
       facts={
         <span class="facts-line num">
           {liveNow() && count.reported > 0 && <span class="live-dot" aria-hidden="true" />}
@@ -292,8 +300,9 @@ function closeTimetable(): void {
 
 /**
  * The direction selector: the whole sheet at peek (`data-peek-end`). Two segments, each with its
- * direction word and icon in its colour, its bus count and "para <destino>"; a circular or
- * single-direction line shows one segment that is not a control.
+ * direction word and icon in its colour and its bus count; "para <destino>" is in each segment's
+ * accessible name, and the card shows the selected one. A circular or single-direction line shows
+ * one segment that is not a control.
  */
 function Directions({
   lineId,
@@ -334,9 +343,6 @@ function Directions({
               {c.probable > 0 && <span class="line-dir-probable">~{c.probable}</span>}
             </span>
           )}
-        </span>
-        <span class="line-dir-dest" aria-hidden="true">
-          para <span translate={false}>{x.headsign}</span>
         </span>
       </>
     );

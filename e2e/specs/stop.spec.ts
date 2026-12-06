@@ -212,3 +212,50 @@ test('at rest, a bus shows its direction, next stop with its trust and the stop 
   const nav = await page.getByRole('navigation', { name: 'Navegação principal' }).boundingBox();
   expect(box!.y + box!.height).toBeLessThanOrEqual(nav!.y + 0.5);
 });
+
+test('regression: the arrivals come before "Como chegar aqui" and "Me avise", and a stop opens with its first arrival visible', async ({
+  page,
+}) => {
+  test.slow(); // up to four screens, each a fresh load
+  const sizes = isPhone(page)
+    ? ([
+        [320, 568],
+        [360, 640],
+        [360, 800],
+        [390, 844],
+      ] as const)
+    : ([[1280, 800]] as const);
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height });
+    await openApp(page, 'ponto=5026&frota=450');
+    const first = liveRows(page).first();
+    await expect(first).toBeInViewport();
+    // Whole above the panel's visible foot, once the sheet settles at its opening height.
+    await expect
+      .poll(
+        () =>
+          first.evaluate(
+            (row) =>
+              document.getElementById('painel')!.getBoundingClientRect().bottom -
+              row.getBoundingClientRect().bottom,
+          ),
+        { message: `${width}×${height}: room under the first arrival` },
+      )
+      .toBeGreaterThanOrEqual(-0.5);
+    if (isPhone(page)) await expect(sheetHandle(page)).toHaveAttribute('aria-label', /pela metade/);
+    for (const action of [
+      panel(page).getByRole('link', { name: 'Como chegar aqui' }),
+      panel(page).getByRole('button', { name: 'Me avise' }),
+    ]) {
+      const order = await action.evaluate((el) => {
+        const row = document.querySelector('section[aria-labelledby="h-arr"] a.arrival')!;
+        return {
+          follows: !!(row.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING),
+          gap: el.getBoundingClientRect().top - row.getBoundingClientRect().bottom,
+        };
+      });
+      expect(order.follows).toBe(true);
+      expect(order.gap).toBeGreaterThanOrEqual(0);
+    }
+  }
+});

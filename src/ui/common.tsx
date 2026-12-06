@@ -55,19 +55,17 @@ export function Fleet({ prefixo }: { prefixo: string }) {
 
 /**
  * View header. The title is focusable (`tabIndex={-1}`) so route changes can move focus to it
- * (`.view-title h2`, done by the shell on navigation).
+ * (`.view-title`, done by the shell on navigation).
  */
 export function ViewHeader({
   title,
   subtitle,
-  badge,
   actions,
   translateTitle = true,
   back = true,
 }: {
   title: ComponentChildren;
   subtitle?: ComponentChildren;
-  badge?: ComponentChildren;
   actions?: ComponentChildren;
   /** False for upstream proper names (stops, headsigns), shielded from auto-translate. */
   translateTitle?: boolean;
@@ -88,13 +86,15 @@ export function ViewHeader({
           <IconBack />
         </button>
       )}
-      {badge}
-      <div class="view-title">
-        <h2 tabIndex={-1} data-view-heading translate={translateTitle ? undefined : false}>
-          {title}
-        </h2>
-        {subtitle && <p class="muted small">{subtitle}</p>}
-      </div>
+      <h2
+        class="view-title"
+        tabIndex={-1}
+        data-view-heading
+        translate={translateTitle ? undefined : false}
+      >
+        {title}
+      </h2>
+      {subtitle && <p class="view-sub muted small">{subtitle}</p>}
       {actions}
     </header>
   );

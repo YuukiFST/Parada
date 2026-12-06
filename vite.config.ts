@@ -116,6 +116,9 @@ export default defineConfig({
         navigateFallbackDenylist: [/\/api\//],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         cleanupOutdatedCaches: true,
+        // The plugin sets this only with injectRegister 'auto'. Without it a new version waited
+        // until every Parada tab was closed; src/state/swUpdate.ts reloads the page it takes over.
+        skipWaiting: true,
         runtimeCaching: [
           {
             // The lazy trip chunks: hashed names, so immutable once fetched (planning works offline).

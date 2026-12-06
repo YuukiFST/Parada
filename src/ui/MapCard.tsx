@@ -1,7 +1,8 @@
 /**
  * Track 1A (shared). The floating card over the map for the line and vehicle views
  * (docs/design/r4/LACUNAS-PONTOOS.md, 3.a): row 1 back, plate, name (two lines at most) and the
- * trailing actions; row 2 the facts in `label-13`. Phone: at the top of the screen where the
+ * trailing actions; row 2 the facts in `label-13`. `stacked` (the line view) gives the name its own
+ * row, whole, with the selected direction's destination under it. Phone: at the top of the screen where the
  * status chip sits, which hides while the card is shown (row 2 carries the feed's words). Desktop
  * (≥ 900 px): the same structure inline at the top of the side panel.
  *
@@ -15,8 +16,12 @@ import { IconBack } from './icons';
 import { mapCardSlot } from './mapCardSlot';
 
 export interface MapCardProps {
-  /** The name; clamped to two lines, the full text stays in the heading. */
+  /** The name; clamped to two lines unless `stacked`, the full text stays in the heading. */
   title: ComponentChildren;
+  /** The name on its own row under the plate and actions, never cut. */
+  stacked?: boolean;
+  /** "para Centro" under the name; two lines at most, the full text stays in the element. */
+  destination?: ComponentChildren;
   /** The plate (`LineBadge big`) or `NoLineBadge big`. */
   badge?: ComponentChildren;
   /** Trailing icon buttons in order ("Horários", then the star); the last one's ink ends on the edge. */
@@ -29,7 +34,16 @@ export interface MapCardProps {
   translateTitle?: boolean;
 }
 
-function Card({ title, badge, actions, facts, back = true, translateTitle = true }: MapCardProps) {
+function Card({
+  title,
+  stacked = false,
+  destination,
+  badge,
+  actions,
+  facts,
+  back = true,
+  translateTitle = true,
+}: MapCardProps) {
   const ref = useRef<HTMLElement>(null);
   const wide = isWide.value;
   useLayoutEffect(() => {
@@ -44,7 +58,7 @@ function Card({ title, badge, actions, facts, back = true, translateTitle = true
     };
   }, [wide]);
   return (
-    <header ref={ref} class={wide ? 'map-card is-inline' : 'map-card'}>
+    <header ref={ref} class={`map-card${wide ? ' is-inline' : ''}${stacked ? ' is-stacked' : ''}`}>
       <div class="map-card-row">
         {back && (
           <button
@@ -68,6 +82,7 @@ function Card({ title, badge, actions, facts, back = true, translateTitle = true
         </h2>
         {actions && <div class="map-card-actions">{actions}</div>}
       </div>
+      {destination && <p class="map-card-dest">{destination}</p>}
       {facts && <div class="map-card-facts muted small">{facts}</div>}
     </header>
   );

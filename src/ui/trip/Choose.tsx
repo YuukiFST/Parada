@@ -267,7 +267,7 @@ export function MapPickPanel() {
     choose(pm.end, pm.ctx, e, at, fromChooser ? 'return' : 'push');
   };
   return (
-    <div class="map-card">
+    <div class="map-card is-pick">
       <p>Mova o mapa até o local no centro</p>
       <div class="actions">
         <button type="button" class="btn pick-confirm" onClick={confirm}>
@@ -301,7 +301,7 @@ export function MapPressCard() {
   if (!at) return null;
   const e: Endpoint = { kind: 'mapa', lat: at.lat, lng: at.lng };
   return (
-    <div class="map-card" role="group" aria-labelledby="h-press">
+    <div class="map-card is-pick" role="group" aria-labelledby="h-press">
       <div class="map-card-head">
         <h3 id="h-press">Local escolhido no mapa</h3>
         <button

@@ -49,7 +49,7 @@ Rule IDs refer to `rules.md`.
 - **Job:** when does the next bus of each line reach this stop.
 - **Teachings that bite:** live and planned rows never look alike (`product-judgment.md` → "Honest evidence"); ETA numerals tabular (`rule/tabular-nums`); rows that open another view are links (`rule/links-are-links`); empty arrivals lead to planned times or a next step (`rule/no-dead-end`).
 - **First audit:** `docs/vercel/primeira-auditoria.md`.
-- **With a destination (`?ponto=…&para=…`):** the destination bar and a first section answering "does this stop take me there?" (direct lines with "Desça em <ponto>"), else "Como chegar daqui" and "Como chegar de onde estou"; without one, a quiet "Como chegar aqui" button under the header.
+- **With a destination (`?ponto=…&para=…`):** the destination bar and a first section answering "does this stop take me there?" (direct lines with "Desça em <ponto>"), else "Como chegar daqui" and "Como chegar de onde estou"; without one, the arrivals come first and a quiet "Como chegar aqui" button follows the timetable.
 
 ## Vehicle view
 

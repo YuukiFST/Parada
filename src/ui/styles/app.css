@@ -574,7 +574,6 @@ body > #app > .nav {
   border-radius: var(--radius-fullscreen) var(--radius-fullscreen) 0 0;
   box-shadow: var(--shadow-fullscreen);
   transition: transform var(--dur-sheet) var(--ease-drawer);
-  overflow: hidden;
 }
 .sheet .panel-body {
   padding-bottom: var(--space-4);
@@ -586,15 +585,22 @@ body > #app > .nav {
   user-select: none;
   -webkit-user-select: none;
 }
+/* The handle is 36 px of sheet; its --hit tall touch target takes the other 8 px above it. */
 .grabber {
+  position: relative;
   display: grid;
   place-items: center;
   width: 100%;
-  height: var(--hit);
+  height: calc(var(--hit) - var(--space-2));
   padding: 0;
   border: 0;
   background: transparent;
   cursor: grab;
+}
+.grabber::before {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--space-2)) 0 0;
 }
 .grabber span {
   width: 36px;
@@ -697,29 +703,18 @@ body > #app > .nav {
 
 /* ---------------------------------------------------------------- view header */
 
-/* Back, plate and actions share the first row; the title takes the full width under them, so a
-   78-character line name wraps in 2 or 3 lines at 320 px instead of 8 (worst case). */
+/* Back, title and action share the first row (owner, 2026-12-06: no row for an icon alone); the
+   icons sit on the title's first line. The subtitle takes the full width under them. */
 .view-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  column-gap: var(--space-2);
+  align-items: flex-start;
   padding: 0 0 var(--space-3);
 }
-.view-head > .badge {
-  margin-inline-end: auto;
-}
-.view-head > .icon-btn:last-child {
-  margin-inline-start: auto;
-}
 .view-title {
-  order: 1;
-  flex-basis: 100%;
+  flex: 1 0 0;
   min-width: 0;
-  padding: var(--space-1) var(--pad-x) 0;
-}
-.view-title h2 {
-  margin: 0;
+  margin: var(--space-1) var(--pad-x) 0;
   font-size: var(--size-heading-20);
   line-height: var(--lh-heading-20);
   font-weight: var(--weight-strong);
@@ -727,14 +722,19 @@ body > #app > .nav {
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
-.view-title h2:focus {
+.view-head > .icon-btn + .view-title {
+  margin: calc((var(--hit) - var(--lh-heading-20)) / 2) var(--pad-x) 0 0;
+}
+.view-sub {
+  order: 1;
+  flex: 0 0 calc(100% - 2 * var(--pad-x));
+  margin: var(--space-1) var(--pad-x) 0;
+}
+.view-title:focus {
   outline: none;
 }
-.view-title h2:focus-visible {
+.view-title:focus-visible {
   outline: 3px solid var(--color-focus);
-}
-.view-title p {
-  margin: var(--space-1) 0 0;
 }
 /* Facts flow as prose: the live dot sits with the first fact and wraps with it. */
 .facts-line {
@@ -1532,6 +1532,33 @@ body > #app > .nav {
   font-size: var(--size-label-16);
   line-height: var(--lh-label-16);
   font-weight: var(--weight-strong);
+}
+/* Line view: the name on its own row, whole, with the selected direction's destination under it. */
+.map-card.is-stacked > .map-card-row {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.map-card.is-stacked .map-card-title {
+  order: 1;
+  flex: 0 0 100%;
+  display: block;
+  padding: var(--space-1) var(--pad-x) 0;
+  overflow-wrap: anywhere;
+}
+.map-card.is-stacked .map-card-actions {
+  margin-inline-start: auto;
+}
+.map-card-dest {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  margin: 0 var(--pad-x);
+  font-size: var(--size-label-14);
+  line-height: var(--lh-label-14);
+  font-weight: var(--weight-medium);
 }
 /* The actions end with an edge button (the star), whose own margin puts its ink on the edge. */
 .map-card-row > :last-child:not(.map-card-title, .map-card-actions) {

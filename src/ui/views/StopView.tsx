@@ -156,6 +156,8 @@ export function StopView({ stopId, to }: { stopId: string; to?: Endpoint | undef
       {/* The header block ends here: at rest the sheet shows the stop and its summary. */}
       <div class="stop-peek-end" data-peek-end aria-hidden="true" />
       {to ? <Trip>{(m) => <m.StopDest stopId={stop.id} to={to} />}</Trip> : null}
+      {/* Arrivals answer the rider's question, so they come before the actions (owner, 2026-12-06). */}
+      <Arrivals net={net} stop={stop} groups={groups} aPartir={aPartir} first={!to} />
       <div class="stop-actions">
         {!to && (
           <RouteLink
@@ -192,7 +194,6 @@ export function StopView({ stopId, to }: { stopId: string; to?: Endpoint | undef
           }}
         />
       )}
-      <Arrivals net={net} stop={stop} groups={groups} aPartir={aPartir} />
       {sorted.length > 0 && (
         <section aria-labelledby="h-lines">
           <h3 id="h-lines" class="section-title">
@@ -244,7 +245,7 @@ function MoreButton({
 }
 
 /** One row per live group: the soonest bus as `Eta`, "depois 12 min, 25 min", "+N ônibus". */
-function GroupRow({ g }: { g: Group }) {
+function GroupRow({ g, halfEnd }: { g: Group; halfEnd: boolean }) {
   const first = g.buses[0]!;
   const later = g.buses.slice(1, PER_GROUP);
   const extra = g.buses.length - PER_GROUP;
@@ -255,7 +256,7 @@ function GroupRow({ g }: { g: Group }) {
     (extra > 0 ? `; e mais ${extra} ônibus` : '') +
     '. Seguir no mapa.';
   return (
-    <li>
+    <li data-half-end={halfEnd ? '' : undefined}>
       <RouteLink
         to={{ view: 'vehicle', vehicleId: first.a.vehicleId }}
         class="row arrival stop-group"
@@ -329,11 +330,14 @@ function Arrivals({
   stop,
   groups,
   aPartir,
+  first,
 }: {
   net: Network;
   stop: Stop;
   groups: Group[];
   aPartir: string | undefined;
+  /** The first block under the header: the sheet's half snap then reaches the first live row. */
+  first: boolean;
 }) {
   const [allLive, setAllLive] = useState(false);
   const [allPlanned, setAllPlanned] = useState(false);
@@ -417,8 +421,8 @@ function Arrivals({
         ) : (
           <>
             <ul class="list">
-              {list.map((g) => (
-                <GroupRow key={g.key} g={g} />
+              {list.map((g, i) => (
+                <GroupRow key={g.key} g={g} halfEnd={first && i === 0} />
               ))}
             </ul>
             {groups.length > list.length && (

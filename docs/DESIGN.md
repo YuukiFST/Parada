@@ -123,12 +123,12 @@ One content grid for the panel (owner, 2026-12-05: "EVERYTHING must be completel
 Tokens in `tokens.css` → "Panel content grid"; `node scripts/align-check.ts` measures every rule below on every screen at 390, 320 and 1280 wide in light and dark, and `e2e/specs/alignment.spec.ts` fails on any pair more than 0.5 px apart.
 
 - **Edges.** One leading and one trailing content edge, `--pad-x` (16 px) inside the panel's inner edge.
-  Titles, subtitles and facts, section titles, hints, notices, the search field, the destination bar, the direction selector, the segmented switch, buttons, links, empty and loading states, the trip facts and every trip card start on the leading edge; full-width blocks end on the trailing one.
+  Titles (after the back arrow when there is one), subtitles and facts, section titles, hints, notices, the search field, the destination bar, the direction selector, the segmented switch, buttons, links, empty and loading states, the trip facts and every trip card start on the leading edge; full-width blocks end on the trailing one.
   Buttons are content-width and start on the leading edge.
 - **Icon buttons at an edge: the ink sits on the edge, the hit area reaches outward.**
   The back chevron's ink starts on the leading edge and the favourite star's ink ends on the trailing edge; the 44 px hit area extends past the edge toward the panel's side, and the visible 32 px press fill (`--press-fill`) is centred on the glyph.
   Where the hit area would cross the panel's edge (the back button), the hit box starts at the panel's inner edge and the glyph, fill and focus ring shift together (`.edge-start`, `--shift`); each button states its glyph's ink inset as `--ink`.
-  Back, plate and action share one horizontal centre line.
+  Back, the title's first line (or the plate, in the card) and the action share one horizontal centre line.
 - **Lists.** A list row's leading slot is `--slot` (52 px) wide and starts on the leading edge, so every text column starts at `--text-col` (64 px) from it: names in search, Perto, favourites, "Ir para", the stop timeline (dot centred in the slot, rail on its centre), the trip option rows and the search field's placeholder all share that edge.
   A list without a leading visual (the buses of a line) starts its text on the leading edge.
   Glyphs in a slot are centred on the slot (fields included: the search glyph and the destination flag sit on the slot's centre line).
@@ -153,15 +153,24 @@ Tokens in `tokens.css` → "Panel content grid"; `node scripts/align-check.ts` m
   A snap height never cuts a text line or a control: what lies below the fold is hidden whole behind it.
   Peek is measured from the open view, never a fixed value: the handle plus the view's header block, which ends at the last element marked `data-peek-end` (the tab's search field, the hint on Favoritos, the line view's direction selector), else at its `ViewHeader`, plus that block's bottom margin.
   Half is 50 % of the viewport moved up to the top of the first text line or control it would cut (or, when that would bring it within 40 px of the peek, down past it); full shows the panel to 64 px under the top, and its content scrolls.
+  In the stop view half also reaches the end of the first live arrival row (`data-half-end`) when that fits under full, so a short phone opens on an arrival and not only on the header; with a destination (`para`) the destination's answer comes first and half keeps the plain rule.
+  No snap is taller than the view's content (owner, 2026-12-06: "no wasted space"): a short list, a search with few results or an empty state ends the sheet under its last row, and the map and its controls take the rest.
+  While a view loads or a text field has the focus the sheet keeps its height, so the field never moves under the keyboard.
+  Favoritos rests with its whole list shown when that fits under half (`data-peek-all`), else at its hint.
   Notices above the view (offline, data saver) lengthen the peek, so they never push the view's header under the fold.
   The measure runs on every content change and reflow (`src/ui/Panel.tsx`, `measureSnaps`), and `e2e/specs/regression-dobra-recolhida.spec.ts` checks it at 320, 360 and 390 px wide.
 - **The snap a view opens at** (`openingSnap`, `src/ui/Panel.tsx`): Linhas, Ajustes and the endpoint chooser at full; the line view at peek from any entry, so the map shows the line under its card; the stop at half; other views lift a collapsed sheet to half; the opening tab stays at peek.
   Back (and Forward) restores the snap the rider left that entry at; another direction or day type of the same view keeps the snap.
 - **Keyboard**: "/" focuses the open view's search field, Esc goes back (never from a tab's first entry, never while a field has text); Ajustes lists both on desktop only (`SHORTCUTS`, `src/ui/shortcuts.ts`).
 - **Desktop** (≥ 900 px): floating side panel 400 px wide, 12 px from three edges, with the same five tabs as a segmented row at its top.
-- The view header puts back, plate and favourite on the first row and the title across the full width under them, so a 78-character line name wraps in two or three lines at 320 px.
+- The view header puts back, title and favourite on one row, the icons centred on the title's first line; no row holds an icon alone (owner, 2026-12-06).
+  With a back arrow the title starts after its 44 px hit area; the subtitle goes under them on the leading edge.
   Under the title, the facts flow as prose: the live dot (only when live), the bus count, "~48 min de viagem", the destination for single-direction lines.
-- Direction selector: two equal cards, each with direction word and icon in its colour, a bus count, and "para <destino>".
+- Stop view order: header, arrivals by line, the timetable ("Mais tarde"), then "Como chegar aqui" and "Me avise" with its alerts, then the lines of the stop (owner, 2026-12-06: arrivals first).
+- Line card (owner, 2026-12-06: long names wrap, never cut): plate and actions on the first row, the line name whole on its own row (three lines for the longest, 78 characters, at 320 and 360 px), then "para <destino>" of the selected direction, two lines at most, then the facts.
+- Direction selector: two equal segments, each with direction word and icon in its colour and a bus count; each segment's accessible name also says "para <destino>", and choosing one changes the destination in the card.
+  With a probable count ("~2") the bus glyph is hidden under 360 px wide.
+- The sheet handle takes 36 px of the sheet and its 44 px touch target reaches 7 px over the map, so at rest the line view leaves the map at least 70 % of the height down to 320 × 568 px.
 - List rows share one leading slot 52 px wide, so names in a scanned list start on one edge ("Alignment").
   A vehicle row starts with "Carro 4091"; its meta line carries the direction tag and the position note, wrapping at a word.
 - Lines at a stop are plates without a frame; a duplicated line number adds its first destination on a second line under the plate.

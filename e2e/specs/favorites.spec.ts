@@ -141,6 +141,8 @@ test('Casa set from Ir para is a one-tap destination and is removed in Ajustes',
   const field = page.getByRole('searchbox', { name: 'Buscar ponto ou lugar' });
   await expect(field).toHaveValue('');
   await field.fill('Barão de Melgaço');
+  // The places load after the stops and reorder the list; the count is announced once they are in.
+  await expect(page.getByRole('status').filter({ hasText: /^\d+\sresultados?/ })).toHaveCount(1);
   const result = panel(page)
     .getByRole('list', { name: 'Resultados' })
     .getByRole('button')

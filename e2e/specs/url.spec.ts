@@ -14,7 +14,7 @@ test('a shared line URL restores line and direction in a fresh page', async ({ p
   await expect(heading(fresh)).toHaveText('Coxipó / Centro');
   const dirs = panel(fresh).getByRole('group', { name: 'Sentido' }).getByRole('button');
   await expect(dirs.nth(1)).toHaveAttribute('aria-pressed', 'true');
-  await expect(dirs.nth(1)).toContainText(/Volta.*para Coxipó/);
+  await expect(dirs.nth(1)).toHaveAccessibleName(/^Volta, .*para Coxipó$/);
   // A reload stays on the fakes and on the view.
   await fresh.reload();
   await expect(heading(fresh)).toHaveText('Coxipó / Centro');

@@ -3,11 +3,13 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import {
   isWide,
+  measuredContent,
   measuredHalf,
   measuredPeek,
   navSpacePx,
   nominalHalfPx,
   reducedMotion,
+  roomPx,
   sheetHeightPx,
   sheetSnap,
   snapPx,
@@ -146,6 +148,31 @@ function lastCutBottom(root: Element, fold: number, origin: number): number | nu
   return best;
 }
 
+/** The margin a block leaves under its box: its own or the one collapsing out of its last child. */
+function marginUnder(el: Element): number {
+  const cs = getComputedStyle(el);
+  const own = parseFloat(cs.marginBottom) || 0;
+  const open =
+    cs.display === 'block' && !parseFloat(cs.paddingBottom) && !parseFloat(cs.borderBottomWidth);
+  return open && el.lastElementChild ? Math.max(own, marginUnder(el.lastElementChild)) : own;
+}
+
+const TEXT_FIELD = 'input:not([type="radio"], [type="checkbox"]), textarea';
+
+/** Where the view's content ends, with the scroll area's own padding; null when it is not settled. */
+function contentEnd(body: HTMLElement, origin: number): number | null {
+  const field = document.activeElement;
+  if (body.querySelector('.loading') || (field?.matches(TEXT_FIELD) && body.contains(field)))
+    return null;
+  let end = 0;
+  for (const el of body.children) {
+    const r = el.getBoundingClientRect();
+    if (r.height === 0 || /absolute|fixed/.test(getComputedStyle(el).position)) continue;
+    end = Math.max(end, r.bottom - origin + marginUnder(el));
+  }
+  return end ? end + (parseFloat(getComputedStyle(body).paddingBottom) || 0) : null;
+}
+
 /** Half and peek closer than this are one snap: half then moves down past what it cut instead. */
 const MIN_SNAP_GAP = 40;
 
@@ -153,13 +180,15 @@ const MIN_SNAP_GAP = 40;
  * Peek and half for the open view, in px of sheet content above the bar. Peek: the handle plus the
  * view's header block, the last `[data-peek-end]` (a view marks it), else its `ViewHeader`, else its
  * first block; half: the nominal 50 % moved up to the first line or control it would cut, or down
- * past it when moving up would bring it within `MIN_SNAP_GAP` of the peek. Both are
+ * past it when moving up would bring it within `MIN_SNAP_GAP` of the peek, and down to the end of
+ * the view's `[data-half-end]` when it has one. A view with `[data-peek-all]` (Favoritos) whose
+ * content fits under the nominal half rests with all of it shown. Both are
  * then checked against the content so no line is cut, whatever the view marked.
  */
 function measureSnaps(
   sheet: HTMLElement,
   body: HTMLElement,
-): { peek: number; half: number | null } {
+): { peek: number; half: number | null; content: number | null } {
   // A snap h is measured from the sheet's top edge; the body starts below the handle and the top
   // border, and ends above the bottom border: it shows content up to h - offset.
   const bodyTop = body.getBoundingClientRect().top;
@@ -193,7 +222,19 @@ function measureSnaps(
       halfFold = Math.ceil(b);
     }
   }
-  return { peek: Math.ceil(offset + fold), half: Math.floor(offset + halfFold) };
+  // The view's first answer (a stop's first arrival) shows whole at half, if it fits under full.
+  const answer = body.querySelector<HTMLElement>('[data-half-end]');
+  if (answer) {
+    const bottom = Math.ceil(answer.getBoundingClientRect().bottom - origin);
+    if (offset + bottom <= roomPx()) halfFold = Math.max(halfFold, bottom);
+  }
+  const bottom = contentEnd(body, origin);
+  if (bottom !== null && bottom <= nominal && body.querySelector('[data-peek-all]')) fold = bottom;
+  return {
+    peek: Math.ceil(offset + fold),
+    half: Math.floor(offset + halfFold),
+    content: bottom === null ? null : Math.ceil(offset + bottom),
+  };
 }
 
 /** Keeps `measuredPeek` and `measuredHalf` on the open view's content (phone sheet only). */
@@ -220,6 +261,7 @@ function useMeasuredSnaps(ref: { current: HTMLElement | null }): void {
       if (Math.abs((measuredPeek.peek() ?? 0) - m.peek) >= 1) measuredPeek.value = m.peek;
       if (m.half !== null && Math.abs((measuredHalf.peek() ?? 0) - m.half) >= 1)
         measuredHalf.value = m.half;
+      if (m.content !== measuredContent.peek()) measuredContent.value = m.content;
     };
     const schedule = () => {
       if (!raf) raf = requestAnimationFrame(measure);
@@ -231,6 +273,14 @@ function useMeasuredSnaps(ref: { current: HTMLElement | null }): void {
     ro?.observe(body);
     document.fonts?.addEventListener?.('loadingdone', schedule);
     addEventListener('resize', schedule, { passive: true });
+    // Leaving a field may be a press on a row: the sheet moves only after that press has landed.
+    let blurred: ReturnType<typeof setTimeout> | undefined;
+    const onFocusOut = () => {
+      clearTimeout(blurred);
+      blurred = setTimeout(schedule, 300);
+    };
+    body.addEventListener('focusin', schedule);
+    body.addEventListener('focusout', onFocusOut);
     schedule();
     return () => {
       cancelAnimationFrame(raf);
@@ -238,6 +288,10 @@ function useMeasuredSnaps(ref: { current: HTMLElement | null }): void {
       ro?.disconnect();
       document.fonts?.removeEventListener?.('loadingdone', schedule);
       removeEventListener('resize', schedule);
+      clearTimeout(blurred);
+      body.removeEventListener('focusin', schedule);
+      body.removeEventListener('focusout', onFocusOut);
+      measuredContent.value = null;
       measuredPeek.value = null;
       measuredHalf.value = null;
     };
@@ -423,7 +477,9 @@ function Sheet({ children }: { children: ComponentChildren }) {
     // A drag ends with a click on the handle; only plain taps cycle the snap.
     if (suppressClick.current) return;
     const i = ORDER.indexOf(snap);
-    sheetSnap.value = ORDER[(i + 1) % ORDER.length]!;
+    const next = [1, 2].map((d) => ORDER[(i + d) % ORDER.length]!);
+    // A short view has equal snaps: a tap goes to the next one that moves the sheet.
+    sheetSnap.value = next.find((s) => shown(s) !== shown(snap)) ?? next[0]!;
   };
   const onKey = (e: KeyboardEvent) => {
     const i = ORDER.indexOf(snap);

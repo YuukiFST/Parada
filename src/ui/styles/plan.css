@@ -335,14 +335,14 @@
 
 /* ---------------------------------------------------------------- map pick and press card */
 
-.map-card {
+.map-card.is-pick {
   margin: var(--space-2) var(--space-4) var(--space-3);
   padding: var(--space-3);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-surface);
   background: var(--color-bg-raised);
 }
-.map-card p {
+.map-card.is-pick p {
   margin: 0 0 var(--space-3);
 }
 .map-card-head {
@@ -357,7 +357,7 @@
   font-size: var(--size-heading-16);
   line-height: var(--lh-heading-16);
 }
-.map-card .btn {
+.map-card.is-pick .btn {
   min-height: 48px;
 }
 .pick-crosshair {

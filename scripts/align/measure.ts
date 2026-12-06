@@ -109,8 +109,8 @@ export function measureAlignment(tol: number): Report {
 
   // ---------------------------------------------------------------- leading content edge
   const START = [
-    '.view-title h2',
-    '.view-title p',
+    '.view-head > .view-title:first-child',
+    '.view-sub',
     '.section-title',
     '.hint',
     '.state-note',
@@ -206,6 +206,15 @@ export function measureAlignment(tol: number): Report {
       const plate = head.querySelector(':scope > .badge');
       if (plate && visible(plate))
         eq('header-centre', `${label(head)} plate`, cy, rect(plate).top + rect(plate).height / 2);
+      // The icons sit on the title's first line.
+      const title = head.querySelector(':scope > .view-title');
+      if (title && visible(title))
+        eq(
+          'header-centre',
+          `${label(head)} title`,
+          cy,
+          rect(title).top + parseFloat(getComputedStyle(title).lineHeight) / 2,
+        );
       if (lastInk)
         eq('header-centre', `${label(head)} action`, cy, lastInk.top + lastInk.height / 2);
     }
@@ -255,8 +264,7 @@ export function measureAlignment(tol: number): Report {
   for (const chips of [...body.querySelectorAll('.line-chips-row')].filter(visible)) {
     const main = chips.closest('.row-main');
     if (main) eq('chips-text-column', label(chips), rect(main).left, rect(chips).left);
-    else if (chips.closest('.view-title, .view-head'))
-      eq('chips-start', label(chips), L, rect(chips).left);
+    else if (chips.closest('.view-head')) eq('chips-start', label(chips), L, rect(chips).left);
   }
   // Stop row: the star's ink ends on the trailing edge.
   for (const b of [...body.querySelectorAll('.stop-row > .icon-btn')].filter(visible)) {
