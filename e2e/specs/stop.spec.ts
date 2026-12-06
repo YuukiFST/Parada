@@ -1,0 +1,214 @@
+/**
+ * Track 1C, as a rider (docs/design/r4/LACUNAS-PONTOOS.md, §4 scenario 6 and the honesty cases of
+ * scenario 3): a stop lists one row per line and direction with the next buses after it, "+1 h"
+ * shifts only the timetable, "Me avise" sets and cancels an alert, fires it from a bus whose line
+ * was reported and never from an inferred one; offline, nothing claims "ao vivo"; at rest, a bus
+ * shows its next stop with its trust and the stop it passed.
+ */
+import type { Page } from '@playwright/test';
+import { expect, isPhone, openApp, panel, sheetHandle, test } from '../support/app.ts';
+
+/** The fallback path the owner chose: no notification permission, so vibration and a screen notice. */
+async function denyNotifications(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    if (typeof Notification === 'undefined') return;
+    Object.defineProperty(Notification, 'permission', { get: () => 'denied' });
+    Notification.requestPermission = () => Promise.resolve('denied');
+  });
+}
+
+const liveRows = (page: Page) =>
+  panel(page)
+    .locator('section[aria-labelledby="h-arr"]')
+    .getByRole('link', { name: /Seguir no mapa\.$/ });
+const plannedRows = (page: Page) =>
+  panel(page)
+    .locator('section[aria-labelledby="h-plan"]')
+    .getByRole('link', { name: /programado para/ });
+const notice = (page: Page) => page.locator('.notice-told');
+
+/** Opens the bus, then its next stop from the resting block. */
+async function stopAheadOf(page: Page, vehicle: string, frota: number): Promise<void> {
+  await openApp(page, `veiculo=${vehicle}&frota=${frota}`);
+  const next = panel(page).getByRole('link', { name: /^Próximo ponto: / });
+  await next.click();
+  await expect(page).toHaveURL(/[?&]ponto=\d+/);
+}
+
+test('a stop lists one row per line and direction, with the buses after the soonest', async ({
+  page,
+}) => {
+  await openApp(page, 'ponto=5026&frota=120');
+  await expect(liveRows(page).first()).toBeVisible();
+  const labels = await liveRows(page).evaluateAll((els) =>
+    els.map((e) => e.getAttribute('aria-label') ?? ''),
+  );
+  // One row per (line, direction, reported or inferred): the line and headsign never repeat.
+  const keys = labels.map((l) =>
+    /^(Linha provável|Linha) (\S+) para ([^,]+),/.exec(l)!.slice(1).join('|'),
+  );
+  expect(new Set(keys).size).toBe(keys.length);
+  expect(labels.some((l) => l.includes('; depois '))).toBe(true);
+  // The header counts the buses on the way, an inferred line apart, and the lines.
+  await expect(panel(page).locator('.stop-summary')).toHaveText(
+    /^Ponto\s5026\s·, \d+ a caminho\s·, (\d+ com linha provável\s·, )?2\slinhas$/,
+  );
+});
+
+test('"+1 h" shifts only the timetable and is kept in the URL', async ({ page }) => {
+  await openApp(page, 'ponto=5026&frota=120');
+  await expect(liveRows(page).first()).toBeVisible();
+  const live = await liveRows(page).count();
+  const later = panel(page).getByRole('navigation', { name: 'Mais tarde' });
+  await expect(later.getByRole('link', { name: 'Agora' })).toHaveAttribute('aria-current', 'true');
+  await later.getByRole('link', { name: 'Daqui a 1 hora' }).click();
+  await expect(page).toHaveURL(/[?&]a_partir=\d\d(%3A|:)\d\d/);
+  await expect(later.getByRole('link', { name: 'Daqui a 1 hora' })).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  await expect(panel(page).getByText(/^Horários programados a partir das \d\d:\d\d/)).toBeVisible();
+  await expect(plannedRows(page).first()).toBeVisible();
+  // The live rows are still now's: a live bus is never projected an hour ahead.
+  expect(await liveRows(page).count()).toBe(live);
+  await later.getByRole('link', { name: 'Agora' }).click();
+  await expect(page).not.toHaveURL(/a_partir=/);
+});
+
+test('an alert set at 5 min shows its row and cancels', async ({ page }) => {
+  await denyNotifications(page);
+  await openApp(page, 'ponto=5026&frota=120');
+  await panel(page).getByRole('button', { name: 'Me avise' }).click();
+  await expect(panel(page).getByRole('radio', { name: '5 min' })).toBeChecked();
+  await expect(
+    panel(page).getByText(
+      /^O aviso funciona com o Parada aberto e visível, em qualquer tela do app\./,
+    ),
+  ).toBeVisible();
+  const line = panel(page).getByRole('radio', { name: /^205 para Várzea Grande/ });
+  await line.check();
+  await panel(page).getByRole('button', { name: 'Ativar aviso' }).click();
+  const alerts = panel(page).getByRole('list', { name: 'Avisos neste ponto' });
+  await expect(alerts).toContainText(/Aviso: 205 para Várzea Grande, 5\smin antes/);
+  await alerts.getByRole('button', { name: /^Cancelar aviso da linha 205/ }).click();
+  await expect(alerts).toHaveCount(0);
+});
+
+test('an alert fires from a bus whose line was reported', async ({ page }) => {
+  await denyNotifications(page);
+  await stopAheadOf(page, 'v1000', 40);
+  await panel(page).getByRole('button', { name: 'Me avise' }).click();
+  await panel(page)
+    .getByRole('radio', { name: /^101 para .* Ida$/ })
+    .check();
+  await panel(page).getByRole('radio', { name: '10 min' }).check();
+  await panel(page).getByRole('button', { name: 'Ativar aviso' }).click();
+  // No permission: the screen notice (and vibration) carry it.
+  await expect(notice(page)).toContainText(
+    /O 101 (chega em \d+\smin|está chegando)|Previsão aproximada/,
+  );
+  await expect(panel(page).getByRole('list', { name: 'Avisos neste ponto' })).toContainText(
+    /Avisado às \d\d:\d\d/,
+  );
+});
+
+test('an alert set at a stop fires while the rider is on another tab', async ({ page }) => {
+  await denyNotifications(page);
+  await stopAheadOf(page, 'v1000', 40);
+  const stopId = new URL(page.url()).searchParams.get('ponto')!;
+  await panel(page).getByRole('button', { name: 'Me avise' }).click();
+  const trajetoId = await panel(page)
+    .getByRole('radio', { name: /^101 para .* Ida$/ })
+    .inputValue();
+  // The alert as the form stores it, then a fresh load on Ajustes: the rider is elsewhere in the
+  // app (and the session's alert survived the reload).
+  await page.evaluate(
+    ([stop, trajeto]) =>
+      sessionStorage.setItem(
+        'parada:avisos',
+        JSON.stringify([
+          {
+            id: `${stop}:${trajeto}:1`,
+            stopId: stop,
+            lineId: trajeto.replace(/-[IV]$/, ''), // fake trajeto ids are <line>-I, <line>-V
+            trajetoId: trajeto,
+            leadMin: 10,
+            createdAt: Date.now(),
+          },
+        ]),
+      ),
+    [stopId, trajetoId] as const,
+  );
+  await openApp(page, 'aba=ajustes&frota=40');
+  await expect(page).toHaveURL(/aba=ajustes/);
+  await expect(notice(page)).toContainText(
+    /O 101 (chega em \d+\smin|está chegando)|Previsão aproximada/,
+  );
+  // Fetched for the alert, never drawn: Ajustes shows no bus on the map.
+  await expect(page.locator('.maplibregl-map')).toHaveAttribute('data-onibus', '0');
+});
+
+test('an inferred line is counted apart and never fires an alert', async ({ page }) => {
+  await denyNotifications(page);
+  // With 16 buses, the only bus with a line on 306's Volta is v1015, whose line the engine infers.
+  await stopAheadOf(page, 'v1015', 16);
+  const row = liveRows(page).filter({ hasText: 'linha provável' }).first();
+  await expect(row).toHaveAttribute('aria-label', /^Linha provável 306 para /);
+  await expect(panel(page).locator('.stop-summary')).toContainText(/\d+ com linha provável/);
+  await panel(page).getByRole('button', { name: 'Me avise' }).click();
+  await panel(page)
+    .getByRole('radio', { name: /^306 para .* Volta$/ })
+    .check();
+  await panel(page).getByRole('radio', { name: '10 min' }).check();
+  await panel(page).getByRole('button', { name: 'Ativar aviso' }).click();
+  const alerts = panel(page).getByRole('list', { name: 'Avisos neste ponto' });
+  await expect(alerts).toContainText('Só há ônibus com linha provável');
+  // The inferred bus is minutes away and the clock ticks every second: nothing fires.
+  await page.waitForTimeout(4000);
+  await expect(notice(page)).toHaveCount(0);
+  await expect(alerts).not.toContainText('Avisado');
+});
+
+test('offline, the stop and the bus never say "ao vivo"', async ({ page, context }) => {
+  await openApp(page, 'ponto=5026&frota=120');
+  await expect(liveRows(page).first()).toBeVisible();
+  await expect(panel(page).locator('.tag-live')).toHaveText('ao vivo');
+  await context.setOffline(true);
+  await expect(panel(page).locator('.tag-offline')).toHaveText('sem conexão');
+  await expect(panel(page).locator('.tag-live')).toHaveCount(0);
+  await expect(panel(page).locator('.stop-summary')).toContainText('na última atualização');
+  await context.setOffline(false);
+
+  // A bus opened while online, then the connection drops: the card names the cause, not "ao vivo".
+  await liveRows(page).first().click();
+  const card = page.locator('.map-card');
+  await expect(card).toContainText('ao vivo');
+  await context.setOffline(true);
+  await expect(card).toContainText('sem conexão: posição da última atualização');
+  await expect(card).not.toContainText('ao vivo');
+});
+
+test('at rest, a bus shows its direction, next stop with its trust and the stop it passed', async ({
+  page,
+}) => {
+  test.skip(!isPhone(page), 'the resting height exists on phones only');
+  await openApp(page, 'veiculo=v1000');
+  const rest = panel(page).getByRole('region', { name: 'Este ônibus' });
+  await expect(rest.getByRole('heading', { level: 2 })).toHaveText(/^Carro\s\d+ (Ida|Volta) para /);
+  const handle = sheetHandle(page);
+  for (let i = 0; i < 3 && !(await handle.getAttribute('aria-label'))?.includes('recolhido'); i++) {
+    await handle.focus();
+    await page.keyboard.press('ArrowDown');
+  }
+  await expect(handle).toHaveAttribute('aria-label', /recolhido/);
+  await expect(
+    rest.getByRole('link', {
+      name: /^Próximo ponto: .*, previsão (confiável|aproximada|incerta)\./,
+    }),
+  ).toBeVisible();
+  await expect(rest).toContainText(/Passou por .+/);
+  // The whole block is above the tab bar at rest.
+  const box = await rest.boundingBox();
+  const nav = await page.getByRole('navigation', { name: 'Navegação principal' }).boundingBox();
+  expect(box!.y + box!.height).toBeLessThanOrEqual(nav!.y + 0.5);
+});

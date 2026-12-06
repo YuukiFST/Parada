@@ -3,13 +3,13 @@ import type { FeedStatus, VehicleFix } from '../core/types';
 import type { FeedInfo, Schedules } from '../data';
 import { subsetQuery } from '../realtime/subset';
 import {
-  createEngine,
-  createFeed,
   loadNetwork,
+  loadRealtime,
   loadSchedules,
   type AppEngine,
   type AppFeed,
   type AppNetwork,
+  type RealtimeDeps,
 } from './deps';
 import { interestOf, subsetOf, type Interest } from './interest';
 import { locStatus, nearestStops, userPos } from './location';
@@ -17,7 +17,7 @@ import { saverOn, startSaver } from './saver';
 import { persistModel } from './modelStore';
 import { localTime } from './time';
 import { dayTypeSwitch, pacePriorFor } from './pace';
-import { MotionTracker, OLD_FIX_SEC, vehicleLine } from './vehicles';
+import { MotionTracker, OLD_FIX_SEC, vehicleLine, vehicleTrajetoId } from './vehicles';
 import {
   FAVORITES_KEY,
   readFavorites,
@@ -81,8 +81,19 @@ export const clockOffsetMs = signal(0);
 /** navigator.onLine, kept live. */
 export const online = signal(typeof navigator === 'undefined' || navigator.onLine !== false);
 
-/** Device offline or the feed gave up reaching the server. Reads signals: call in render. */
-export const offlineNow = (): boolean => !online.value || feedStatus.value === 'offline';
+/**
+ * The live endpoint answers with a quota or server error (HTTP 429 or 5xx; src/state/realtimeDeps.ts):
+ * live positions are unavailable and every view runs on the timetable, as offline. Polling is held
+ * to one request a minute until the first answer that is not an error.
+ */
+export const liveUnavailable = signal(false);
+
+/**
+ * Device offline, the feed gave up reaching the server, or the live endpoint is unavailable: no
+ * live source, so views show the timetable. Reads signals: call in render.
+ */
+export const offlineNow = (): boolean =>
+  !online.value || feedStatus.value === 'offline' || liveUnavailable.value;
 
 export { OLD_FIX_SEC };
 /** The newest fix being older than this means the feed itself is behind. */
@@ -96,6 +107,7 @@ export const feedAgeSec = computed<number | null>(() => {
 /** Live source is behind or unreachable (shown as a notice, not only in the chip). */
 export const feedStale = computed(() => {
   const s = feedStatus.value;
+  if (liveUnavailable.value) return true;
   if (s === 'paused' || s === 'connecting') return false;
   if (s === 'offline' || s === 'reconnecting') return fleetLoaded.value || s === 'offline';
   const age = feedAgeSec.value;
@@ -139,6 +151,39 @@ export const selectedLineId = computed<string | null>(() => {
   return null;
 });
 
+/** Buses on a line, reported by the feed apart from those whose line the engine inferred. */
+export interface LineCount {
+  /** The feed reported this line: the only buses a live count may show. */
+  reported: number;
+  /** The engine inferred the line ("N com linha provável"); never in the live count. */
+  probable: number;
+}
+
+/**
+ * Buses on `lineId` now, in total and per trajeto (the engine's direction, `vehicleTrajetoId`).
+ * Counts every bus the engine tracks on the line, signal lost included, like the line view's list;
+ * the view words the age (offline, stale). Reads `clock`: call in render. Zero before the engine.
+ */
+export function lineCounts(lineId: string): LineCount & { byTrajeto: Map<string, LineCount> } {
+  const now = clock.value;
+  void fleetLoaded.value;
+  const net = network.value;
+  const out = { reported: 0, probable: 0, byTrajeto: new Map<string, LineCount>() };
+  if (!engine || !net) return out;
+  for (const v of engine.views(now)) {
+    const l = vehicleLine(net, v);
+    if (l.lineId !== lineId) continue;
+    const key = l.kind === 'reported' ? 'reported' : 'probable';
+    out[key]++;
+    const tid = vehicleTrajetoId(v);
+    if (!tid) continue;
+    const c = out.byTrajeto.get(tid) ?? { reported: 0, probable: 0 };
+    c[key]++;
+    out.byTrajeto.set(tid, c);
+  }
+  return out;
+}
+
 /** Stops listed in Perto: the nearest ones once the location is known. */
 export const nearStopIds = computed<string[]>(() => {
   const pos = userPos.value;
@@ -146,6 +191,12 @@ export const nearStopIds = computed<string[]>(() => {
   if (locStatus.value !== 'ok' || !pos || !net) return [];
   return nearestStops(net.stops, pos.lat, pos.lng).map((n) => n.stop.id);
 });
+
+/**
+ * Lines of stops with an unfired "Me avise" alert (set by src/state/alertWatch.ts): fetched on any
+ * screen so the alert can fire, never drawn on the map.
+ */
+export const watchLines = signal<readonly string[]>([]);
 
 /** What this screen needs: the buses the map draws and the feed fetches (src/state/interest.ts). */
 export const interest = computed<Interest>(() => {
@@ -158,6 +209,7 @@ export const interest = computed<Interest>(() => {
     vehicleLine: r.view === 'vehicle' ? selectedLineId.value : null,
     query: r.view === 'lines' ? queryOf('lines') : '',
     tripLines: r.view === 'trip' || r.view === 'near' ? tripLines.value : [],
+    watchLines: watchLines.value,
   });
 });
 
@@ -174,7 +226,7 @@ export const mapScope = computed(() => {
 /** No line, stop or bus to show: no bus on the map and no live request at all. */
 export const liveIdle = computed(() => {
   const it = interest.value;
-  return !it.all && it.lines.length === 0 && it.ids.length === 0;
+  return !it.all && it.lines.length === 0 && it.ids.length === 0 && it.watch.length === 0;
 });
 
 function noteFixes(fixes: VehicleFix[]): void {
@@ -210,19 +262,25 @@ function setClockRunning(on: boolean): void {
   }
 }
 
+let realtime: Promise<RealtimeDeps> | null = null;
 export async function loadNetworkOnce(): Promise<void> {
   networkError.value = false;
+  // The engine and feed chunk downloads while network.json does; the engine exists whenever the
+  // network does, as before the split.
+  realtime ??= loadRealtime();
   let n: AppNetwork;
+  let rt: RealtimeDeps;
   try {
-    n = await loadNetwork();
+    [n, rt] = await Promise.all([loadNetwork(), realtime]);
   } catch (err) {
     console.error('loadNetwork failed', err);
+    realtime = null;
     networkError.value = true;
     return;
   }
   network.value = n;
   setRouterNetwork(n);
-  startRealtime(n);
+  startRealtime(n, rt);
 }
 
 function networkKey(n: AppNetwork): string {
@@ -230,7 +288,7 @@ function networkKey(n: AppNetwork): string {
   return f ? `${f.publisher}|${f.version}|${f.start}|${f.end}` : `fake|${n.builtAt}`;
 }
 
-function startRealtime(n: AppNetwork): void {
+function startRealtime(n: AppNetwork, { createEngine, createFeed }: RealtimeDeps): void {
   if (engine) return;
   // Pace prior for today's day type in the network's timezone, swapped at local midnight.
   const tripMin = n.tripMinByTrajeto;
@@ -257,30 +315,41 @@ function startRealtime(n: AppNetwork): void {
     const o = feed?.clockOffsetMs?.();
     if (o !== undefined && Math.abs(o - clockOffsetMs.peek()) > 500) clockOffsetMs.value = o;
   };
-  feed = createFeed({
-    onSnapshot(fixes) {
-      eng.ingestSnapshot(fixes);
-      motion.replace(fixes);
-      noteFixes(fixes);
-      noteOffset();
-      fleetLoaded.value = true;
+  feed = createFeed(
+    {
+      onSnapshot(fixes) {
+        eng.ingestSnapshot(fixes);
+        motion.replace(fixes);
+        noteFixes(fixes);
+        noteOffset();
+        fleetLoaded.value = true;
+      },
+      onUpsert(fixes) {
+        eng.ingest(fixes);
+        motion.note(fixes);
+        noteFixes(fixes);
+        noteOffset();
+      },
+      onRemove(ids) {
+        eng.remove(ids);
+        motion.remove(ids);
+      },
+      onStatus(s) {
+        feedStatus.value = s;
+      },
     },
-    onUpsert(fixes) {
-      eng.ingest(fixes);
-      motion.note(fixes);
-      noteFixes(fixes);
-      noteOffset();
-    },
-    onRemove(ids) {
-      eng.remove(ids);
-      motion.remove(ids);
-    },
-    onStatus(s) {
-      feedStatus.value = s;
-    },
-  });
+    { onUnavailable: (u) => (liveUnavailable.value = u) },
+  );
   // Only what the screen shows travels (src/state/interest.ts); nothing to show, no request.
   const f = feed;
+  // Line memory and timetable as inference evidence (docs/precisao-linha-nao-informada.md): the
+  // feed fetches the memory at most once per session and hour, never with "Economia de dados";
+  // the timetable only once a view has loaded it.
+  f.onLineMemory?.((json) => eng.importLineMemory?.(json));
+  effect(() => {
+    const s = schedules.value;
+    if (s) eng.setTimetable?.(s);
+  });
   let lastQuery: string | null = null;
   effect(() => {
     const sub = subsetOf(n, interest.value);
@@ -325,5 +394,12 @@ export function startApp(): void {
       if (id) following.value = followOnOpen.peek();
     }
   });
+  // "Me avise" alerts live for the session: after a reload, their watch resumes.
+  try {
+    const saved = sessionStorage.getItem('parada:avisos');
+    if (saved && saved !== '[]') void import('./alertWatch').then((m) => m.startAlertWatch());
+  } catch {
+    /* no session storage: no saved alert */
+  }
   void loadNetworkOnce();
 }

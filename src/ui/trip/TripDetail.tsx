@@ -2,12 +2,22 @@
 import { effect } from '@preact/signals';
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { Itinerary, LiveDeparture, PlannedDeparture, RideLeg, WalkLeg } from '../../plan';
-import { WALK_ROUTING, walkPath, type WalkPath } from '../../plan/walk';
-import { clock, getEngine, network, offlineNow, schedules } from '../../state/app';
+import type {
+  Itinerary,
+  LiveDeparture,
+  LiveItinerary,
+  PlannedDeparture,
+  ProbableDeparture,
+  RideLeg,
+  WalkLeg,
+} from '../../plan';
+import type { WalkPath } from '../../plan/walk';
+import { clock, getEngine, network, online, schedules } from '../../state/app';
 import { safeLocalStorage } from '../../state/favorites';
 import { NBSP } from '../../state/format';
 import { locStatus, userPos, watchLocation } from '../../state/location';
+import { startAlertWatch } from '../../state/alertWatch';
+import { leaveAlert, notify, notifyPermission, requestNotify } from '../../state/notify';
 import {
   distM,
   durationText,
@@ -22,6 +32,7 @@ import {
   type FollowState,
 } from '../../state/plan';
 import { frameTrip, tripAnnounce, tripDraw, tripLines, type TripDraw } from '../../state/trip';
+import { hrefFor, route } from '../../state/router';
 import { localTime } from '../../state/time';
 import { isInferred } from '../../state/vehicles';
 import {
@@ -37,8 +48,17 @@ import {
   dirClass,
   etaLabel,
 } from '../common';
-import { liveOf, type Point } from './planner';
-import { clockText, metres, trustOf, type TripRoute } from './shared';
+import { alertable, leaveMin, leaveNow, leaveOf, type Leave } from './leave';
+import { liveOf, tripRange, type Point } from './planner';
+import {
+  approxMin,
+  clockText,
+  isProvavel,
+  laterText,
+  metres,
+  trustOf,
+  type TripRoute,
+} from './shared';
 import type { PlanState } from './TripView';
 
 /** "Acompanhar viagem" is offered within this distance of the first boarding stop. */
@@ -50,6 +70,14 @@ const SCROLL_QUIET_MS = 10_000;
 /** Walking paths asked of the routing server per itinerary. */
 const MAX_ROUTED_WALKS = 3;
 const ROUTE_CONSENT_KEY = 'parada:rota-a-pe';
+
+/**
+ * The walking-route client (FOSSGIS request, polyline decoding, consent copy) loads only when a
+ * detail with a walk is open and the rider has not declined: it is not in the planner's chunk.
+ */
+type WalkModule = typeof import('../../plan/walk');
+let walkModule: WalkModule | null = null;
+const loadWalk = (): Promise<WalkModule> => import('../../plan/walk').then((m) => (walkModule = m));
 
 const storage = safeLocalStorage();
 const readConsent = (): '1' | '0' | null => {
@@ -89,18 +117,33 @@ export function TripDetail({
   const net = network.value!;
   const sch = schedules.value;
   const now = clock.value;
-  const live = liveOf(it, sch, plan.planned.tomorrow ? plan.planned.at : now);
+  // Always at the real now: a later-service trip says when it starts and keeps the wait out.
+  const live = liveOf(it, sch, now);
   const rides = ridesOf(it);
-  const lo = (live.arriveAt.earliestMs - now) / 1000;
-  const hi = (live.arriveAt.latestMs - now) / 1000;
+  const { lo, hi } = tripRange(live, now);
   const lineNo = rides[0]?.lineNumber;
 
   // ------------------------------------------------ walking paths (consent first)
   const [consent, setConsent] = useState(readConsent);
   const [paths, setPaths] = useState<Map<number, WalkPath>>(new Map());
   const optionKey = r.option ?? '';
+  const hasWalk = it.legs.some((l) => l.kind === 'walk' && l.distanceM >= 50);
+  const [walkMod, setWalkMod] = useState(walkModule);
   useEffect(() => {
-    if (consent !== '1' || offlineNow()) return;
+    if (walkMod || consent === '0' || !hasWalk || !online.value) return;
+    let alive = true;
+    loadWalk()
+      .then((m) => alive && setWalkMod(m))
+      .catch(() => {
+        /* no routing offered; the walks stay estimates */
+      });
+    return () => {
+      alive = false;
+    };
+  }, [consent, hasWalk]);
+  useEffect(() => {
+    if (consent !== '1' || !walkMod || !online.value) return;
+    const { walkPath } = walkMod;
     const ctl = new AbortController();
     const walks = it.legs
       .map((l, i) => [l, i] as const)
@@ -116,7 +159,7 @@ export function TripDetail({
     })();
     return () => ctl.abort();
     // Deps: once per option and consent
-  }, [optionKey, consent]);
+  }, [optionKey, consent, walkMod]);
   const decide = (v: '1' | '0') => {
     try {
       storage?.setItem(ROUTE_CONSENT_KEY, v);
@@ -126,6 +169,9 @@ export function TripDetail({
     setConsent(v);
   };
   const routed = (i: number) => paths.get(i)?.source === 'rota';
+  const firstWalkS =
+    it.legs[0]?.kind === 'walk' ? (routed(0) ? paths.get(0)!.durationS : it.legs[0].durationS) : 0;
+  const leave = leaveOf(it, live, firstWalkS, now);
 
   // ------------------------------------------------ map
   const drawKey = `${optionKey}|${[...paths.keys()].join(',')}`;
@@ -331,21 +377,22 @@ export function TripDetail({
         }
       />
       <p class="trip-facts num">
-        {live.basis === 'programado'
-          ? `chegada ~${clockText(live.arriveEstMs)} · entre ${clockText(live.arriveAt.earliestMs)} e ${clockText(live.arriveAt.latestMs)}`
-          : `${durationText(Math.max(0, lo), Math.max(0, hi))} · chegada entre ${clockText(live.arriveAt.earliestMs)} e ${clockText(live.arriveAt.latestMs)}`}
+        {factsText(live, Math.max(0, lo), Math.max(0, hi))}
         {transfers > 0 && ` · ${transfers} ${transfers === 1 ? 'baldeação' : 'baldeações'}`}
       </p>
-      {canFollow && (
-        <button
-          type="button"
-          class="btn follow-btn"
-          aria-pressed={follow.on}
-          onClick={() => follow.toggle()}
-        >
-          Acompanhar viagem
-        </button>
-      )}
+      {(() => {
+        const followBtn = canFollow ? (
+          <button
+            type="button"
+            class="btn follow-btn"
+            aria-pressed={follow.on}
+            onClick={() => follow.toggle()}
+          >
+            Acompanhar viagem
+          </button>
+        ) : null;
+        return leave ? <LeaveBlock leave={leave} now={now} extra={followBtn} /> : followBtn;
+      })()}
       {follow.denied && (
         <p class="hint">Sem permissão de localização: o acompanhamento precisa dela.</p>
       )}
@@ -360,26 +407,24 @@ export function TripDetail({
           <p translate={false}>{follow.banner}</p>
         </div>
       )}
-      {consent === null &&
-        it.legs.some((l) => l.kind === 'walk' && l.distanceM >= 50) &&
-        !offlineNow() && (
-          <div class="route-consent">
-            <p class="small">{WALK_ROUTING.notice}</p>
-            <div class="actions">
-              <button type="button" class="btn btn-quiet" onClick={() => decide('1')}>
-                Traçar caminho a pé
-              </button>
-              <button type="button" class="link-btn" onClick={() => decide('0')}>
-                Agora não
-              </button>
-            </div>
+      {consent === null && hasWalk && walkMod && !!online.value && (
+        <div class="route-consent">
+          <p class="small">{walkMod.WALK_ROUTING.notice}</p>
+          <div class="actions">
+            <button type="button" class="btn btn-quiet" onClick={() => decide('1')}>
+              Traçar caminho a pé
+            </button>
+            <button type="button" class="link-btn" onClick={() => decide('0')}>
+              Agora não
+            </button>
           </div>
-        )}
+        </div>
+      )}
       <ol class="steps" aria-label="Passo a passo">
         {steps}
       </ol>
-      {[...paths.values()].some((p) => p.source === 'rota') && (
-        <p class="footnote">{WALK_ROUTING.attribution}</p>
+      {walkMod && [...paths.values()].some((p) => p.source === 'rota') && (
+        <p class="footnote">{walkMod.WALK_ROUTING.attribution}</p>
       )}
       <p class="footnote">
         Tempos estimados com as posições ao vivo e a tabela de horários. Confira a linha e o destino
@@ -387,6 +432,132 @@ export function TripDetail({
       </p>
       {lineNo && <span hidden data-trip-line={lineNo} />}
     </>
+  );
+}
+
+/** The header's facts: when it starts (later service), how long, when it arrives. */
+function factsText(live: LiveItinerary, lo: number, hi: number): string {
+  const between = `chegada entre ${clockText(live.arriveAt.earliestMs)} e ${clockText(live.arriveAt.latestMs)}`;
+  if (live.startsLater)
+    return `Primeira saída ${laterText(live.startsLater)} · ${durationText(lo, hi)} de viagem`;
+  if (isProvavel(live)) {
+    const d = durationText(lo, hi);
+    return `${d.startsWith('~') ? d : `~${d}`} · linha provável · ${between}`;
+  }
+  if (live.basis === 'programado')
+    return `chegada ~${clockText(live.arriveEstMs)} · entre ${clockText(live.arriveAt.earliestMs)} e ${clockText(live.arriveAt.latestMs)}`;
+  return `${durationText(lo, hi)} · ${between}`;
+}
+
+// ---------------------------------------------------------------- leave time and its alert
+
+/**
+ * "Saia em 6 min para pegar o 103" (live bus with a reported line), "Saia às 23:15 …" with the
+ * `Planned` face, or "Saia por volta de 23:31 … · linha provável"; and "Me avise".
+ */
+function LeaveBlock({
+  leave,
+  now,
+  extra,
+}: {
+  leave: Leave;
+  now: number;
+  /** "Acompanhar viagem", in the same row as the alert. */
+  extra: JSX.Element | null;
+}) {
+  // The alert lives app-wide (src/state/alertWatch.ts): it fires on any screen while Parada is
+  // open and visible; this block keeps its time current while the trip is on screen.
+  const key = hrefFor(route.value);
+  const set = leaveAlert.value;
+  const on = !!set && set.key === key;
+  const fired = on && !!set.firedAt;
+  const perm = notifyPermission.value;
+  const can = alertable(leave, now);
+  const due = leaveNow(leave, now);
+  const trust = leave.kind === 'live' ? trustOf(leave.d) : null;
+  const vary = !!trust && trust.level !== 'alta';
+
+  useEffect(() => {
+    const cur = leaveAlert.peek();
+    if (!cur || cur.key !== key || cur.firedAt || leave.kind === 'provavel') return;
+    if (cur.atMs !== leave.atMs || cur.vary !== vary)
+      leaveAlert.value = { ...cur, atMs: leave.atMs, vary };
+  }, [key, leave.atMs, leave.kind, vary]);
+
+  const turn = () => {
+    if (on) return void (leaveAlert.value = null);
+    if (leave.kind === 'provavel') return;
+    leaveAlert.value = { key, atMs: leave.atMs, lineNumber: leave.lineNumber, vary };
+    startAlertWatch();
+    void requestNotify();
+  };
+
+  const badge = <span translate={false}>{leave.lineNumber}</span>;
+  let line;
+  if (leave.kind === 'live')
+    line = due ? (
+      <>Saia agora para pegar o {badge}</>
+    ) : (
+      <>
+        Saia em {leaveMin(leave.inS)}
+        {NBSP}min para pegar o {badge}
+      </>
+    );
+  else if (leave.kind === 'planned')
+    line = (
+      <>
+        Saia {leave.tomorrow ? 'amanhã ' : ''}às{' '}
+        <Planned secOfDay={localTime(leave.atMs).secOfDay} compact /> para pegar o {badge}
+      </>
+    );
+  else
+    line = (
+      <>
+        Saia por volta de {clockText(leave.atMs)} para pegar o {badge}
+      </>
+    );
+  const tag =
+    leave.kind === 'planned'
+      ? 'programado'
+      : leave.kind === 'provavel'
+        ? 'linha provável'
+        : trust && trust.level !== 'alta'
+          ? 'previsão aproximada, pode variar'
+          : 'ao vivo';
+
+  return (
+    <div class="leave">
+      <p class="leave-line num">
+        {line} <span class="muted leave-tag">· {tag}</span>
+      </p>
+      <div class="leave-actions">
+        {(can || (on && !fired)) && (
+          <button
+            type="button"
+            class="btn leave-alert"
+            aria-pressed={on}
+            aria-label="Me avise na hora de sair"
+            aria-describedby={on ? 'leave-note' : undefined}
+            onClick={turn}
+          >
+            Me avise
+          </button>
+        )}
+        {extra}
+      </div>
+      {on && fired && <p class="hint">Aviso de saída enviado.</p>}
+      {on && !fired && (
+        <p class="hint" id="leave-note">
+          O aviso funciona com o Parada aberto e visível, em qualquer tela do app; em segundo plano
+          ele não chega.
+          {perm === 'granted'
+            ? ''
+            : perm === 'default'
+              ? ' Permita as notificações para receber o aviso.'
+              : ' Sem permissão de notificação: o celular vibra e o aviso aparece na tela.'}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -411,6 +582,8 @@ function WaitStep({
   const eng = getEngine();
   const liveItems: LiveDeparture[] = departures?.kind === 'ao-vivo' ? departures.items : [];
   const planned: PlannedDeparture[] = departures?.kind === 'programado' ? departures.items : [];
+  const probable: ProbableDeparture[] =
+    departures?.kind === 'provavel' ? departures.items.filter((d) => d.catchable).slice(0, 3) : [];
   const missed = liveItems.filter((d) => !d.catchable).length;
   const liveShown = liveItems.filter((d) => d.catchable).slice(0, 3);
   const plannedShown = planned.filter((d) => d.catchable).slice(0, 3);
@@ -418,8 +591,13 @@ function WaitStep({
     <li class={`${cls} step-ride ${dirClass(leg.sentido)}`} aria-current={cur}>
       <h3>
         <button type="button" class="step-btn" onClick={onFrame}>
-          Pegue a linha <LineBadge numero={leg.lineNumber} sentido={leg.sentido} /> para{' '}
-          <span translate={false}>{leg.headsign}</span>
+          Pegue a linha{' '}
+          <LineBadge
+            numero={leg.lineNumber}
+            sentido={leg.sentido}
+            probable={leg.afterTimetable === 'linha-provavel'}
+          />{' '}
+          para <span translate={false}>{leg.headsign}</span>
         </button>
       </h3>
       <DirTag sentido={leg.sentido} />
@@ -431,12 +609,22 @@ function WaitStep({
           <Planned secOfDay={localTime(departures.nextAtMs).secOfDay} compact />
         </p>
       )}
-      {liveShown.length === 0 && departures?.kind !== 'fora-de-hora' && (
+      {leg.afterTimetable && departures?.kind !== 'fora-de-hora' && (
         <p class="hint">
-          Nenhum ônibus desta linha ao vivo agora. Parte da frota circula sem linha informada, então
-          o horário programado é a referência.
+          {leg.afterTimetable === 'linha-provavel'
+            ? 'Depois do último horário: um ônibus com linha provável ainda está na rua. Confira o letreiro.'
+            : 'Depois do último horário: um ônibus desta linha ainda está na rua.'}
         </p>
       )}
+      {liveShown.length === 0 &&
+        probable.length === 0 &&
+        !leg.afterTimetable &&
+        departures?.kind !== 'fora-de-hora' && (
+          <p class="hint">
+            Nenhum ônibus desta linha ao vivo agora. Parte da frota circula sem linha informada,
+            então o horário programado é a referência.
+          </p>
+        )}
       <ul class="list">
         {liveShown.map((d) => {
           const view = eng?.view(d.vehicleId, now);
@@ -464,6 +652,27 @@ function WaitStep({
             </li>
           );
         })}
+        {liveShown.length === 0 &&
+          probable.map((d) => (
+            <li key={d.vehicleId}>
+              <RouteLink
+                to={{ view: 'vehicle', vehicleId: d.vehicleId }}
+                class="row arrival"
+                aria-label={`Carro ${d.prefixo}, linha provável ${leg.lineNumber}, em cerca de ${Math.max(1, Math.round(d.approxS / 60))} minutos. Seguir no mapa.`}
+              >
+                <LineBadge numero={leg.lineNumber} sentido={leg.sentido} probable />
+                <span class="row-main">
+                  <span class="muted small meta">
+                    <Fleet prefixo={d.prefixo} />
+                    <span>linha provável</span>
+                  </span>
+                </span>
+                <span class="trip-approx num" aria-hidden="true">
+                  {approxMin(d.approxS)}
+                </span>
+              </RouteLink>
+            </li>
+          ))}
         {liveShown.length === 0 &&
           plannedShown.map((d) => (
             <li key={d.atMs} class="row">
@@ -612,6 +821,10 @@ function useFollow(it: Itinerary, dest: Point, destName: string): Follow {
           const leg = ridesOf(it)[next.ride]!;
           tripAnnounce.value = `Desça no próximo ponto: ${stopRest(net.stopById.get(leg.alightStopId)?.nome ?? '')}`;
           navigator.vibrate?.(200);
+          if (notifyPermission.peek() === 'granted')
+            notify('Desça no próximo ponto', net.stopById.get(leg.alightStopId)?.nome ?? '', {
+              tag: 'parada-desca',
+            });
         }
         if (next.kind === 'arrived' && !cued.current.has('arrived')) {
           cued.current.add('arrived');

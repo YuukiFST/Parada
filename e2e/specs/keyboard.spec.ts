@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import {
   expandSheet,
   expect,
@@ -5,7 +6,9 @@ import {
   networkReady,
   openApp,
   openLine,
+  openTab,
   panel,
+  searchBox,
   tabWalk,
   test,
   type FocusStop,
@@ -22,6 +25,11 @@ function expectRingsAndOrder(stops: FocusStop[]) {
     expect(pass[i]!.domIndex).toBeGreaterThan(pass[i - 1]!.domIndex);
 }
 
+const firstInLine = (page: Page) =>
+  isPhone(page)
+    ? panel(page).getByRole('group', { name: 'Sentido' }).getByRole('button').first()
+    : panel(page).getByRole('button', { name: 'Voltar', exact: true });
+
 test('focus is visible and follows document order on home and in a line', async ({ page }) => {
   await openApp(page);
   await networkReady(page);
@@ -35,7 +43,9 @@ test('focus is visible and follows document order on home and in a line', async 
     .locator('body')
     .click({ position: { x: 1, y: 1 }, force: true })
     .catch(() => {});
-  await panel(page).getByRole('button', { name: 'Voltar', exact: true }).focus();
+  // Desktop: the card's back button opens the panel's order; phones have no back arrow in the line
+  // card (owner, 2026-12-06), so the walk starts on the direction selector.
+  await firstInLine(page).focus();
   const stops = await tabWalk(page, 10);
   expect(stops.every((s) => s.inPanel)).toBe(true);
   expectRingsAndOrder(stops);
@@ -50,7 +60,7 @@ test('the panel is no keyboard trap: Tab and Shift+Tab both leave it', async ({ 
     .locator('button, a[href], input')
     .filter({ visible: true })
     .count();
-  const back = panel(page).getByRole('button', { name: 'Voltar', exact: true });
+  const back = firstInLine(page);
 
   await back.focus();
   const forward = await tabWalk(page, inside + 8);
@@ -77,4 +87,36 @@ test('the panel is no keyboard trap: Tab and Shift+Tab both leave it', async ({ 
     await page.keyboard.press('Tab');
     await expect(grab).not.toBeFocused();
   }
+});
+
+test('"/" focuses the open tab\'s search field and Esc goes back', async ({ page }) => {
+  await openApp(page);
+  await networkReady(page);
+  await openTab(page, 'Linhas');
+  const field = searchBox(page);
+  await page.locator('body').click({ position: { x: 1, y: 1 }, force: true });
+  await expect(field).not.toBeFocused();
+  await page.keyboard.press('/');
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue(''); // the "/" is not typed
+  await page.keyboard.type('407');
+  await panel(page)
+    .getByRole('list', { name: 'Resultados da busca' })
+    .getByRole('link')
+    .first()
+    .click();
+  await expect(page).toHaveURL(/linha=/);
+
+  await page.keyboard.press('Escape'); // → Linhas, with the query
+  await expect(page).toHaveURL(/aba=linhas/);
+  await expect(field).toHaveValue('407');
+  // In a field with text, Esc belongs to the field: no navigation.
+  await field.focus();
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/aba=linhas/);
+  // On a tab's first entry, Esc does not leave the tab.
+  await field.fill('');
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/aba=linhas/);
+  await expect(field).toBeVisible();
 });

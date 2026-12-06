@@ -5,8 +5,14 @@ dev-dist
 *.local
 .cache
 e2e/.dist
-e2e/.dist-sub
+e2e/.dist-*
 e2e/.results
+e2e/.results-*
+# Scratch left by parallel engineers' runs
+e2e/.pw-*.config.ts
+e2e/specs/zz-*
+scripts/eval/.tmp/
+test-results/
 .perf/.dist
 .perf/.dist-fakes
 .perf/runs

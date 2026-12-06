@@ -3,12 +3,15 @@
  * (docs/DESIGN-COMO-CHEGAR.md, sections 3 and 4).
  */
 import { Fragment, type ComponentChildren } from 'preact';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   clock,
   ensureSchedules,
+  lastFixAt,
   network,
   offlineNow,
+  online,
+  liveUnavailable,
   schedules,
   schedulesError,
 } from '../../state/app';
@@ -45,9 +48,11 @@ import { TripDetail } from './TripDetail';
 import {
   DEFAULT_WALK_M,
   insideNetworkArea,
+  liveBuses,
   noRouteOf,
   optionsAt,
   planOnce,
+  planTrajetos,
   useEndpoint,
   useOrder,
   type OptionLive,
@@ -61,6 +66,8 @@ import {
   IconWalk,
   arrivalOf,
   departureSpoken,
+  clockText,
+  isProvavel,
   rowDeparture,
   metres,
   nameOf,
@@ -68,6 +75,9 @@ import {
   tripTo,
   type TripRoute,
 } from './shared';
+
+/** A bus reaching the plan's lines this soon after a night plan re-plans it once. */
+const LATE_BUS_REPLAN_MS = 60_000;
 
 /** "Você já está perto": the destination is this close to the origin (straight line). */
 const ALREADY_CLOSE_M = 150;
@@ -128,6 +138,9 @@ export function TripView({ r }: { r: TripRoute }) {
     addRecent({ lat, lng, name, token: toKey, ...(detail ? { detail } : {}) });
   }, [toKey, toRes.state]);
   const plan = usePlan(r, fromRes, toRes, nonce);
+  useLateBusReplan(r.option ? null : plan, `${tokenOf(from)}|${toKey}|${r.walkM ?? ''}`, () =>
+    setNonce((n) => n + 1),
+  );
   if (r.option && plan) {
     const it = plan.planned.result.itineraries.find((i) => keyOf(i) === r.option);
     if (it) return <TripDetail r={r} plan={plan} it={it} toName={nameOf(toRes)} />;
@@ -141,6 +154,33 @@ export function TripView({ r }: { r: TripRoute }) {
       onRefresh={() => setNonce((n) => n + 1)}
     />
   );
+}
+
+/**
+ * Past the timetable the plan rests on the buses on the road, but the feed is asked only for the
+ * lines the trip lists (data economy), so they usually land after the first plan. A night plan
+ * (next service, or a ride after the last departure) is re-planned once when a bus the plan did
+ * not see is drawn on one of its trajetos within a minute: the list may then gain a same-night
+ * option. Never later, so rows do not jump under a thumb.
+ */
+function useLateBusReplan(plan: PlanState | null, trip: string, replan: () => void) {
+  // The trip (endpoints and walking limit) already re-planned: at most once per trip.
+  const done = useRef<string | null>(null);
+  const now = clock.value;
+  const fixAt = lastFixAt.value;
+  useEffect(() => {
+    if (!plan || done.current === trip) return;
+    const p = plan.planned;
+    if (now - p.at > LATE_BUS_REPLAN_MS) return;
+    const night =
+      p.tomorrow || p.result.itineraries.some((it) => ridesOf(it).some((x) => x.afterTimetable));
+    if (!night) return;
+    const on = planTrajetos(p);
+    if (liveBuses(now).some((b) => on.has(b.trajetoId) && !p.liveIds.has(b.vehicleId))) {
+      done.current = trip;
+      replan();
+    }
+  }, [plan, trip, now, fixAt]);
 }
 
 // ---------------------------------------------------------------- list
@@ -405,15 +445,12 @@ function TripList({
           Esta opção não está mais disponível. Veja as opções de agora.
         </p>
       )}
-      {plan?.planned.tomorrow && list.length > 0 && (
-        <p class="notice trip-note">
-          Fim dos horários de hoje. Os horários abaixo são de amanhã, estimados pela tabela.
-        </p>
-      )}
+      {plan && <NightLead plan={plan} list={list} />}
       {offlineNow() && list.length > 0 && (
         <p class="notice trip-note">
-          Sem conexão: as opções usam os horários programados. As previsões ao vivo voltam com a
-          internet.
+          {online.value && liveUnavailable.value
+            ? 'As posições ao vivo estão indisponíveis agora: as opções usam os horários programados.'
+            : 'Sem conexão: as opções usam os horários programados. As previsões ao vivo voltam com a internet.'}
         </p>
       )}
       {close && list[0] && (
@@ -442,6 +479,27 @@ function TripList({
         </p>
       )}
     </>
+  );
+}
+
+/**
+ * The list's lead line when nothing runs tonight: when the first bus option leaves on the next
+ * service. A walk listed above it is the faster answer and needs no lead.
+ */
+function NightLead({ plan, list }: { plan: PlanState; list: OptionLive[] }) {
+  const next = plan.planned.result.nextService;
+  const buses = list.filter((o) => !o.walkOnly);
+  if (!next || !buses.length || buses.some((o) => !o.live.startsLater)) return null;
+  // The rows' own first departures (`planOnce` sets `firstDepartureMs` to the same at plan time;
+  // the rows are recomputed every tick, so they stay the source).
+  const first = Math.min(...buses.map((o) => o.live.startsLater!.departureMs));
+  const tomorrow = buses.some((o) => o.live.startsLater!.tomorrow);
+  return (
+    <p class="notice trip-note num">
+      {tomorrow
+        ? `Sem ônibus hoje para esse trajeto. A primeira opção amanhã sai às ${clockText(first)}.`
+        : `Sem ônibus agora para esse trajeto. A primeira opção sai às ${clockText(first)}.`}
+    </p>
   );
 }
 
@@ -556,14 +614,17 @@ function TripOptionRow({ o, n, r }: { o: OptionLive; n: number; r: TripRoute }) 
   const first = rides[0]!;
   const board = net.stopById.get(first.boardStopId);
   const firstWalk = o.it.legs[0]?.kind === 'walk' ? o.it.legs[0].durationS : 0;
-  const dep = rowDeparture(o.live.rides[0]?.departures);
+  const dep = rowDeparture(o.live);
   const arrival = arrivalOf(o.live, clock.peek());
+  const provavel = isProvavel(o.live);
   const transfers = o.transfers;
   const label =
     `Opção ${n}: linha ${first.lineNumber} para ${first.headsign}, do ponto ${stopRest(board?.nome ?? first.boardStopId)}` +
-    `${dep ? `, ${departureSpoken(dep)}` : ''}. ` +
+    `${dep ? `, ${departureSpoken(dep)}` : ''}${arrival.startSpoken ? `; ${arrival.startSpoken}` : ''}. ` +
     `${firstWalk < 60 ? 'Você está no ponto' : `${walkMin(firstWalk)} minutos a pé até o ponto`}. ` +
-    arrival.spoken +
+    (arrival.startSpoken
+      ? `${arrival.spoken[0]!.toUpperCase()}${arrival.spoken.slice(1)}`
+      : arrival.spoken) +
     (transfers
       ? `, com ${transfers} baldeação para a linha ${rides
           .slice(1)
@@ -582,13 +643,22 @@ function TripOptionRow({ o, n, r }: { o: OptionLive; n: number; r: TripRoute }) 
                     <IconChevron size={14} />
                   </span>
                 )}
-                <LineBadge numero={x.lineNumber} sentido={x.sentido} />
+                <LineBadge
+                  numero={x.lineNumber}
+                  sentido={x.sentido}
+                  probable={x.afterTimetable === 'linha-provavel'}
+                />
               </Fragment>
             ))}
           </span>
           <span class="trip-board clamp-2" translate={false}>
             Ponto {stopRest(board?.nome ?? first.boardStopId)}
           </span>
+          {arrival.start && (
+            <span class="small trip-start num">
+              {arrival.start} <span class="muted trip-start-tag">· programado</span>
+            </span>
+          )}
           <span class="muted small meta">
             <span>{walkText(firstWalk)}</span>
             <span aria-hidden="true">·</span>
@@ -607,11 +677,19 @@ function TripOptionRow({ o, n, r }: { o: OptionLive; n: number; r: TripRoute }) 
                 <span>programado</span>
               </>
             )}
+            {provavel && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>linha provável</span>
+              </>
+            )}
           </span>
         </span>
-        <span class="row-end trip-dep">
-          <DepartureMark f={dep} />
-        </span>
+        {dep && (
+          <span class="row-end trip-dep">
+            <DepartureMark f={dep} />
+          </span>
+        )}
       </RouteLink>
     </li>
   );

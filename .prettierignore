@@ -5,8 +5,14 @@ dev-dist/
 public/data/
 pnpm-lock.yaml
 e2e/.dist/
-e2e/.dist-sub/
+e2e/.dist-*/
 e2e/.results/
+e2e/.results-*/
+e2e/.pw-*.config.ts
+e2e/specs/zz-*
+scripts/eval/.tmp/
+.wrangler/
+.cache/
 # Playwright run artifact (.last-run.json): generated, never hand-formatted.
 test-results/
 e2e/snapshots/

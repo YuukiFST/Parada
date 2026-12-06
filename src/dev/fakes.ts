@@ -481,7 +481,7 @@ export const createFakeFeed =
     let first = true;
     const inScope = (v: SimVehicle) => {
       if (subset && !subset.all) {
-        if (subset.ids.includes(v.id)) return true;
+        if (subset.ids.includes(v.id) || subset.ids.includes(v.prefixo)) return true;
         // Buses with no line come with any line request (the real feed sends those in its boxes).
         if (v.scenario === 'unassigned' || v.scenario === 'inferred')
           return subset.lines.length > 0;

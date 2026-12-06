@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
@@ -32,11 +33,32 @@ process.env.VITE_DATA_VERSION ??= dataVersion();
 // The places index of "Como chegar" has its own version: fetched on the first search, once per change.
 process.env.VITE_PLACES_VERSION ??= dataVersion(['places.json']);
 
+/** "0.0.0 (ff1712a)": package.json's version and the short commit, shown in Ajustes → "Versão". */
+function appVersion(): string {
+  const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as {
+    version?: string;
+  };
+  let sha = '';
+  try {
+    sha = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim();
+  } catch {
+    // not a git checkout (a source archive): the version alone
+  }
+  return sha ? `${pkg.version ?? '0.0.0'} (${sha})` : (pkg.version ?? '0.0.0');
+}
+process.env.VITE_APP_VERSION ??= appVersion();
+
 /**
  * Lazy "Como chegar" chunks (planner and trip views; places search): not precached, so a rider who
  * never plans a trip never downloads them; kept by a runtime route after their first use.
  */
-const TRIP_CHUNKS = ['assets/plan-*.js', 'assets/plan-*.css', 'assets/places-*.js'];
+const TRIP_CHUNKS = [
+  'assets/plan-*.js',
+  'assets/plan-*.css',
+  'assets/places-*.js',
+  // Walking legs (src/plan/walk.ts), loaded by the trip detail only.
+  'assets/walk-*.js',
+];
 
 /**
  * The rider's location beyond its entry-side state, and the hidden ?diag=loc view: fetched on the
@@ -98,7 +120,7 @@ export default defineConfig({
           {
             // The lazy trip chunks: hashed names, so immutable once fetched (planning works offline).
             urlPattern: ({ url, sameOrigin }) =>
-              sameOrigin && /\/assets\/(?:plan|places)-[\w-]+\.(?:js|css)$/.test(url.pathname),
+              sameOrigin && /\/assets\/(?:plan|places|walk)-[\w-]+\.(?:js|css)$/.test(url.pathname),
             handler: 'CacheFirst',
             options: {
               cacheName: 'parada-trip',

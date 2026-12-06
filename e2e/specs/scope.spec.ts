@@ -1,5 +1,4 @@
 import {
-  backButton,
   expect,
   networkReady,
   openApp,
@@ -27,7 +26,8 @@ test('no favourites: no bus on the map, the guidance text, and an idle status', 
   await networkReady(page);
   await openTab(page, 'Favoritos');
   await expect(
-    panel(page).getByText(/^O mapa mostra os ônibus de uma linha ou ponto que você abrir\./),
+    // Favoritos' guidance (track 1F words it): with nothing saved, how to save a line or stop.
+    panel(page).getByText(/^(Toque na estrela|O mapa mostra os ônibus)/),
   ).toBeVisible();
   await expect(
     page.locator('.chip-status').filter({ hasText: 'Nenhuma linha no mapa' }),
@@ -49,7 +49,7 @@ test('a favourite line: only its buses on Favoritos; opening another line swaps 
 
   await openLine(page, '306');
   await expect(mapEl(page)).toHaveAttribute('data-linhas', '9102');
-  await backButton(page).click();
+  await page.goBack();
   await expect(mapEl(page)).toHaveAttribute('data-linhas', '9101');
 });
 
@@ -72,21 +72,23 @@ test.describe('production feed', () => {
 
     // Line 605 of the recorded frame (public/data/network.json).
     await page.goto('/?linha=40761');
-    await expect(page.locator('.chip-status').filter({ hasText: 'Ao vivo' })).toBeVisible({
-      timeout: 20_000,
-    });
-    expect(asked.length).toBeGreaterThan(0);
+    // The line's card replaces the status chip on phones: wait for the request itself.
+    await expect.poll(() => asked.length, { timeout: 20_000 }).toBeGreaterThan(0);
     for (const q of asked) expect(q).toMatch(/^\?linhas=40761&bbox=[-0-9.,]+&amostra=2$/);
     await expect(mapEl(page)).toHaveAttribute('data-linhas', '40761');
 
-    // Regression (moved from interest.test.ts): a digit typed in Linhas can be a fleet number, so
-    // the feed carries the whole fleet while it is there; a name in Pontos never does.
+    // Regression: the whole fleet never travels. A name in Pontos and a short number in Linhas
+    // ("60", a line's start) ask for nothing; a fleet number asks for that bus alone by `ids`.
     asked.length = 0;
     await page.goto('/?aba=pontos&busca=centro');
     await expect(searchBox(page)).toHaveValue('centro');
     await page.waitForTimeout(1500);
-    expect(asked.filter((q) => q.includes('todos=1'))).toEqual([]);
+    await page.goto('/?aba=linhas&busca=60');
+    await expect(searchBox(page)).toHaveValue('60');
+    await page.waitForTimeout(1500);
+    expect(asked, 'no live request for a name or a line number').toEqual([]);
     await page.goto('/?aba=linhas&busca=1116');
-    await expect.poll(() => asked.some((q) => q === '?todos=1'), { timeout: 20_000 }).toBe(true);
+    await expect.poll(() => asked.length, { timeout: 20_000 }).toBeGreaterThan(0);
+    for (const q of asked) expect(q).toBe('?ids=1116');
   });
 });

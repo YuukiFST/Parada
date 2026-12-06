@@ -1,8 +1,20 @@
 import '../styles/stop.css';
 import { useEffect, useState } from 'preact/hooks';
-import { clock, following, getEngine, motion, network, offlineNow } from '../../state/app';
-import { ageAgo, formatAge } from '../../state/format';
+import type { Network, Trajeto, VehicleView as View } from '../../core/types';
 import {
+  clock,
+  feedStale,
+  following,
+  getEngine,
+  motion,
+  network,
+  offlineNow,
+  liveUnavailable,
+  online,
+} from '../../state/app';
+import { NBSP, ageAgo, formatAge, formatDistance } from '../../state/format';
+import {
+  CONFIDENCE_SR,
   directionCorrected,
   displayStateOf,
   predictionTrust,
@@ -12,6 +24,7 @@ import {
 } from '../../state/vehicles';
 import { lineName } from '../../state/lines';
 import {
+  ConfidenceBars,
   DirTag,
   Empty,
   Eta,
@@ -25,10 +38,22 @@ import {
   positionNote,
   RouteLink,
 } from '../common';
-import { IconLocate } from '../icons';
+import { MapCard } from '../MapCard';
+import { IconLocate, IconStop } from '../icons';
 
 /** How long to wait for a vehicle from a shared link before saying it is not transmitting. */
 const SEARCH_GRACE_MS = 20_000;
+
+/** The last stop behind the bus on its trajeto, and how far back along the shape. */
+function lastStop(net: Network, t: Trajeto, distM: number) {
+  let best: { name: string; backM: number } | null = null;
+  for (const s of t.stops) {
+    if (s.distM > distM) break;
+    const stop = net.stopById.get(s.stopId);
+    if (stop) best = { name: stop.nome, backM: distM - s.distM };
+  }
+  return best;
+}
 
 export function VehicleView({ vehicleId }: { vehicleId: string }) {
   const [openedAt] = useState(() => Date.now());
@@ -45,8 +70,13 @@ export function VehicleView({ vehicleId }: { vehicleId: string }) {
     return (
       <>
         <ViewHeader title="Ônibus" />
-        {offline ? (
-          <Empty>Sem conexão: a posição deste ônibus aparece quando a internet voltar</Empty>
+        {online.value && liveUnavailable.value ? (
+          <Empty>
+            As posições ao vivo estão indisponíveis agora. A posição deste ônibus volta a aparecer
+            quando o serviço responder.
+          </Empty>
+        ) : offline ? (
+          <Empty>Sem conexão: a posição deste ônibus aparece quando a internet voltar.</Empty>
         ) : waiting ? (
           <Loading>Procurando este ônibus…</Loading>
         ) : (
@@ -58,7 +88,11 @@ export function VehicleView({ vehicleId }: { vehicleId: string }) {
       </>
     );
   }
+  return <Found net={net} v={v} now={now} />;
+}
 
+function Found({ net, v, now }: { net: Network; v: View; now: number }) {
+  const eng = getEngine();
   const state = displayStateOf(v);
   const t = v.match ? net.trajetoById.get(v.match.trajetoId) : undefined;
   const vl = vehicleLine(net, v);
@@ -74,6 +108,7 @@ export function VehicleView({ vehicleId }: { vehicleId: string }) {
       : vehicleSentido(net, v);
   const corrected = vl.kind === 'reported' && directionCorrected(net, v);
   const note = positionNote(net, v);
+  const offline = offlineNow();
   const upcoming =
     t && v.match && eng
       ? t.stops
@@ -84,12 +119,40 @@ export function VehicleView({ vehicleId }: { vehicleId: string }) {
             eta: eng.arrivals(s.stopId, now).find((a) => a.vehicleId === v.fix.id),
           }))
       : [];
-  // The headsign names a direction: shown only when that direction is confirmed.
-  const title = t && sentido ? `Para ${t.headsign}` : line ? lineName(line) : 'Sem linha informada';
+  const predictable = !!t && state !== 'uncertain';
+  const next = predictable ? upcoming.find((u) => u.stop) : undefined;
+  const nextTrust = next?.eta ? predictionTrust(next.eta.confidence, v) : null;
+  const behind = t && v.match && predictable ? lastStop(net, t, v.match.distM) : null;
+  const headsign = t && sentido ? t.headsign : null;
+
+  // Card row 2: what the line is and how fresh the feed is (the status chip hides under the card).
+  const facts = (
+    <>
+      {online.value && liveUnavailable.value ? (
+        <span>posições indisponíveis: posição da última atualização</span>
+      ) : offline ? (
+        <span>sem conexão: posição da última atualização</span>
+      ) : feedStale.value ? (
+        <span class="warn-text">posições atrasadas</span>
+      ) : v.stale ? (
+        <span class="warn-text">
+          sem sinal há{NBSP}
+          {formatAge(v.ageSec)}
+        </span>
+      ) : (
+        <span>
+          <span class="live-dot" aria-hidden="true" />
+          ao vivo
+        </span>
+      )}
+      {probable && <span class="tag-probable">linha provável</span>}
+      {vl.kind === 'none' && <span>sem linha informada</span>}
+    </>
+  );
 
   return (
     <>
-      <ViewHeader
+      <MapCard
         badge={
           numero ? (
             <LineBadge numero={numero} big probable={probable} sentido={sentido} />
@@ -97,16 +160,79 @@ export function VehicleView({ vehicleId }: { vehicleId: string }) {
             <NoLineBadge big />
           )
         }
-        title={title}
+        title={line ? lineName(line) : `Carro ${v.fix.prefixo}`}
         translateTitle={false}
-        subtitle={
-          <span class="meta">
-            {sentido && <DirTag sentido={sentido} />}
-            <Fleet prefixo={v.fix.prefixo} />
-            {probable && <span class="tag-probable">linha provável</span>}
-          </span>
-        }
+        facts={facts}
       />
+      {/* At rest: the bus, its direction, the next stop with its trust, and the stop it passed. */}
+      <section class="veh-rest" aria-label="Este ônibus" data-peek-end>
+        {/* The sheet's own heading: this bus (the card above names its line). */}
+        <h2 class="veh-id">
+          {/* Spaces between the parts, so the heading reads "Carro 4114 Ida para Centro". */}
+          <Fleet prefixo={v.fix.prefixo} /> {sentido && <DirTag sentido={sentido} />}{' '}
+          {headsign && (
+            <span class="veh-to">
+              para <span translate={false}>{headsign}</span>
+            </span>
+          )}
+        </h2>
+        {next?.stop ? (
+          <RouteLink
+            to={{ view: 'stop', stopId: next.stop.id }}
+            class="row veh-next"
+            aria-label={`Próximo ponto: ${next.stop.nome}${next.eta && nextTrust ? `, ${CONFIDENCE_SR[nextTrust.level]}` : ', sem previsão'}. Abrir ponto.`}
+          >
+            <span class="row-icon" aria-hidden="true">
+              <IconStop size={20} />
+            </span>
+            <span class="row-main">
+              <span translate={false}>{next.stop.nome}</span>
+              <span class="muted small meta">
+                <span>próximo ponto</span>
+                {nextTrust && (
+                  <span class="meta-group">
+                    <ConfidenceBars c={nextTrust.level} />
+                    {CONFIDENCE_SR[nextTrust.level]}
+                  </span>
+                )}
+                {nextTrust?.reason === 'old' && <span>posição antiga</span>}
+              </span>
+            </span>
+            {next.eta && nextTrust ? (
+              <Eta sec={next.eta.etaSec} trust={nextTrust} />
+            ) : (
+              <span class="muted small">sem previsão</span>
+            )}
+          </RouteLink>
+        ) : (
+          <p class={`veh-note${note?.warn ? ' warn-text' : ''}`}>
+            {state === 'uncertain'
+              ? 'Os próximos pontos aparecem quando o sentido for confirmado.'
+              : t
+                ? 'Chegando ao ponto final.'
+                : (note?.long ??
+                  'A posição deste ônibus não bate com o trajeto cadastrado, então não há previsão de chegada.')}
+          </p>
+        )}
+        <p class="veh-facts muted small">
+          {behind && (
+            <span>
+              Passou por <span translate={false}>{behind.name}</span>
+              {behind.backM >= 20 ? `, ${formatDistance(behind.backM)} atrás` : ''}
+            </span>
+          )}
+          <span class={v.stale ? 'warn-text' : undefined}>
+            {v.stale ? `sem sinal há${NBSP}${formatAge(v.ageSec)}` : `posição ${ageAgo(v.ageSec)}`}
+          </span>
+        </p>
+      </section>
+      {/* One pull away: speed and passengers. Always present, so the controls below sit a steady
+          distance under the resting block (the half snap needs 40 px past the peek). */}
+      <p class="veh-facts veh-more muted small">
+        {/* A silent bus's last speed is not its speed now. */}
+        <span>Velocidade {v.stale ? 'desconhecida' : speed.text}</span>
+        <Passengers p={v.fix.passengers} />
+      </p>
       {probable && (
         <p class="hint">
           A MTU não informou a linha deste ônibus. A linha mostrada é estimada pela rota que ele
@@ -115,55 +241,23 @@ export function VehicleView({ vehicleId }: { vehicleId: string }) {
       )}
       {corrected && <p class="state-note">Sentido corrigido pelo movimento do ônibus.</p>}
       {note && t && <p class={`state-note${note.warn ? ' warn-text' : ''}`}>{note.long}</p>}
-      <FollowBar />
-      <dl class="facts">
-        <div>
-          <dt>Posição</dt>
-          <dd class={`num${v.stale ? ' warn-text' : ''}`}>
-            {v.stale ? `sem sinal há ${formatAge(v.ageSec)}` : ageAgo(v.ageSec)}
-          </dd>
-        </div>
-        <div>
-          <dt>Velocidade</dt>
-          {/* A silent bus's last speed is not its speed now: say so instead of a number. */}
-          {v.stale ? (
-            <dd class="muted">desconhecida</dd>
-          ) : (
-            <dd class={speed.known ? 'num' : 'muted'}>{speed.text}</dd>
-          )}
-        </div>
-        {v.fix.passengers !== null && (
-          <div>
-            <dt>Lotação</dt>
-            <dd>
-              <Passengers p={v.fix.passengers} />
-            </dd>
-          </div>
+      <div class="veh-actions">
+        <FollowBar />
+        {line && (
+          <RouteLink
+            to={{ view: 'line', lineId: line.id, ...(t ? { trajetoId: t.id } : {}) }}
+            class="link-btn"
+          >
+            Ver linha {line.numero}
+            {probable ? ' (provável)' : ''}
+          </RouteLink>
         )}
-      </dl>
-      {line && (
-        <RouteLink
-          to={{ view: 'line', lineId: line.id, ...(t ? { trajetoId: t.id } : {}) }}
-          class="link-btn"
-        >
-          Ver linha {line.numero}
-          {probable ? ' (provável)' : ''}
-        </RouteLink>
-      )}
-      <section aria-labelledby="h-next">
-        <h3 id="h-next" class="section-title">
-          Próximos pontos
-        </h3>
-        {!t ? (
-          <p class="hint">
-            {note?.long ??
-              'A posição deste ônibus não bate com o trajeto cadastrado, então não há previsão de chegada.'}
-          </p>
-        ) : state === 'uncertain' ? (
-          <p class="hint">Os próximos pontos aparecem quando o sentido for confirmado.</p>
-        ) : upcoming.length === 0 ? (
-          <p class="hint">Chegando ao ponto final</p>
-        ) : (
+      </div>
+      {predictable && upcoming.length > 0 && (
+        <section aria-labelledby="h-next">
+          <h3 id="h-next" class="section-title">
+            Próximos pontos
+          </h3>
           <ol class={`list timeline ${dirClass(sentido)}`}>
             {upcoming.map(({ stop, eta }) =>
               stop ? (
@@ -186,8 +280,8 @@ export function VehicleView({ vehicleId }: { vehicleId: string }) {
               ) : null,
             )}
           </ol>
-        )}
-      </section>
+        </section>
+      )}
     </>
   );
 }
@@ -206,7 +300,7 @@ function FollowBar() {
         onClick={() => (following.value = !on)}
       >
         <IconLocate size={20} />
-        {on ? 'Seguindo no mapa' : 'Seguir no mapa'}
+        Seguir no mapa
       </button>
       <span class="sr-only" aria-live="polite">
         {msg}

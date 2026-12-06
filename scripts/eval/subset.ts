@@ -142,7 +142,7 @@ function keepFor(lineId: string, margin: number, probe: number): (f: VehicleFix)
   const raw = shapeBox(net, lineId);
   const box = raw ? growBox(raw, margin) : null;
   const m = subsetMatcher({ lines: [lineId], boxes: box ? [box] : [], ids: [], probe });
-  return (f) => m({ i: f.id, r: f.lineId, a: f.lat, o: f.lng });
+  return (f) => m({ i: f.id, l: f.prefixo, r: f.lineId, a: f.lat, o: f.lng });
 }
 
 function evaluate(file: string) {

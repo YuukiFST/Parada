@@ -100,8 +100,72 @@ export const VIEWS: AlignView[] = [
     name: 'linha',
     query: 'linha=9100',
     ready: async (p) => {
-      await panel(p).locator('.view-head .badge').waitFor();
+      // The plate is in the map card (on phones over the map, outside the panel).
+      await p.locator('.map-card .badge').first().waitFor();
       await panel(p).locator('.segmented').waitFor();
+    },
+  },
+  {
+    name: 'linha-horarios',
+    query: 'linha=9100&horarios=uteis',
+    ready: async (p) => {
+      await p.locator('.map-card .badge').first().waitFor();
+      await heading(p, 'Horários').waitFor();
+      await p.waitForTimeout(800);
+    },
+  },
+  {
+    name: 'linhas',
+    query: 'aba=linhas',
+    favs: true,
+    ready: async (p) => {
+      await settled(p);
+      await panel(p)
+        .getByRole('heading', { name: /^Todas as linhas/ })
+        .waitFor();
+    },
+  },
+  {
+    name: 'pontos',
+    query: 'aba=pontos',
+    location: true,
+    ready: async (p) => {
+      // The tab's root asks for the location only on the rider's tap.
+      await panel(p).getByRole('button', { name: 'Ver pontos perto de mim' }).click();
+      await panel(p).getByRole('list', { name: 'Pontos perto de você' }).waitFor();
+      await panel(p).locator('.line-chips-row').first().waitFor();
+    },
+  },
+  {
+    name: 'pontos-categoria',
+    query: 'aba=pontos&categoria=shopping',
+    location: true,
+    ready: async (p) => {
+      await heading(p, 'Shoppings').waitFor();
+      await panel(p).locator('.row').first().waitFor();
+    },
+  },
+  {
+    name: 'lugar',
+    query: `lugar=${SHOPPING.slice('lugar:'.length)}`,
+    ready: async (p) => {
+      await heading(p).waitFor();
+      await panel(p).locator('.stop-row').first().waitFor({ timeout: 20_000 });
+    },
+  },
+  {
+    name: 'ir-para',
+    query: 'aba=ir',
+    ready: async (p) => {
+      await settled(p);
+      await heading(p).waitFor();
+    },
+  },
+  {
+    name: 'ajustes',
+    query: 'aba=ajustes',
+    ready: async (p) => {
+      await heading(p, 'Ajustes').waitFor();
     },
   },
   {
@@ -116,7 +180,7 @@ export const VIEWS: AlignView[] = [
     name: 'linha-so-horario',
     query: 'linha=9105',
     ready: async (p) => {
-      await panel(p).locator('.view-head .badge').waitFor();
+      await p.locator('.map-card .badge').first().waitFor();
       await panel(p).getByRole('heading', { name: 'Em operação' }).waitFor();
       await p.waitForTimeout(1200);
     },
@@ -125,14 +189,16 @@ export const VIEWS: AlignView[] = [
     name: 'veiculo-posicao-antiga',
     query: 'veiculo=v1013',
     ready: async (p) => {
-      await panel(p).locator('.facts').waitFor();
+      await panel(p).locator('.veh-rest').waitFor();
+      await p.locator('.map-card').first().waitFor();
     },
   },
   {
     name: 'veiculo-linha-provavel',
     query: 'veiculo=v1015',
     ready: async (p) => {
-      await panel(p).locator('.facts').waitFor();
+      await panel(p).locator('.veh-rest').waitFor();
+      await p.locator('.map-card').first().waitFor();
     },
   },
   {
@@ -146,8 +212,8 @@ export const VIEWS: AlignView[] = [
     name: 'veiculo',
     query: 'veiculo=v1000',
     ready: async (p) => {
-      await panel(p).locator('.view-head').waitFor();
-      await panel(p).locator('.facts').waitFor();
+      await panel(p).locator('.veh-rest').waitFor();
+      await p.locator('.map-card').first().waitFor();
     },
   },
   {

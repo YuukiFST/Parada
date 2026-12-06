@@ -3,8 +3,8 @@
  * (docs/design/r4/LACUNAS-PONTOOS.md, 3.a and 3.e). Owner decisions, 2026-12-05:
  *
  * - The permission is asked only when the rider turns an alert on (`requestNotify`), never before.
- * - There is no push server: alerts work only while Parada is open (or in a background tab), and
- *   the UI says so. Without permission, `notify` falls back to vibration and an on-screen notice.
+ * - There is no push server: alerts work only while Parada is open and visible (the feed and the
+ *   clock pause in a hidden tab), on any screen of the app (src/state/alertWatch.ts); the UI says so. Without permission, `notify` falls back to vibration and an on-screen notice.
  * - Alerts live for the session only (sessionStorage `parada:avisos`), and end when the bus
  *   arrives (the caller cancels them) or after `ALERT_TTL_MS`.
  *
@@ -37,6 +37,21 @@ export interface StopAlert {
   /** Set once it fired, so it fires once. */
   firedAt?: number;
 }
+
+/**
+ * The trip's leave-time alert ("Me avise" in the trip detail): one at a time, for the session's
+ * memory only. The trip detail keeps `atMs` current while it is open; the app-wide watch fires it.
+ */
+export interface LeaveAlert {
+  /** The trip it belongs to (its URL), so another trip does not show it as set. */
+  key: string;
+  atMs: number;
+  lineNumber: string;
+  /** The prediction is not "confiável": the notice says it may vary. */
+  vary: boolean;
+  firedAt?: number;
+}
+export const leaveAlert = signal<LeaveAlert | null>(null);
 
 /** What `notify` did. */
 export type NotifyChannel = 'notification' | 'vibrate' | 'screen';

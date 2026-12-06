@@ -10,5 +10,10 @@ import app from '../vite.config.ts';
 export default mergeConfig(app, {
   cacheDir: 'node_modules/.vite-e2e',
   clearScreen: false,
-  server: { warmup: { clientFiles: ['./src/ui/trip/plan.tsx', './src/ui/trip/places.ts'] } },
+  server: {
+    warmup: { clientFiles: ['./src/ui/trip/plan.tsx', './src/ui/trip/places.ts'] },
+    // Test output and builds written while the suite runs (several runs can share one checkout,
+    // each with its own results folder): watching them reloaded every open page mid-test.
+    watch: { ignored: ['**/e2e/.results*/**', '**/e2e/.dist*/**', '**/.perf/**'] },
+  },
 });

@@ -210,6 +210,61 @@ export function measureAlignment(tol: number): Report {
         eq('header-centre', `${label(head)} action`, cy, lastInk.top + lastInk.height / 2);
     }
   }
+  // ---------------------------------------------------------------- map card (line and bus)
+  // Phone: over the map, on the sheet's edges, so its content shares the panel's content grid;
+  // desktop: inline at the panel's top. The back ink (or the plate) starts on the leading edge, the
+  // last action's ink ends on the trailing one, facts start on the leading edge, and back, plate
+  // and actions share one centre line.
+  for (const card of [...document.querySelectorAll('.map-card')].filter(visible)) {
+    const row = card.querySelector(':scope > .map-card-row');
+    const kids = row ? [...row.children].filter(visible) : [];
+    const first = kids[0];
+    const backSvg = first?.matches('.icon-btn') ? first.querySelector('svg') : null;
+    const backInk = backSvg ? ink(backSvg) : null;
+    if (backInk) eq('card-back-ink', label(card), L, backInk.left);
+    else if (first) eq('card-start', label(card), L, rect(first).left);
+    const acts = row
+      ? [...row.querySelectorAll(':scope > .map-card-actions > .icon-btn')].filter(visible)
+      : [];
+    const lastSvg = acts[acts.length - 1]?.querySelector('svg');
+    const lastInk = lastSvg ? ink(lastSvg) : null;
+    if (lastInk) eq('card-action-ink-end', label(card), R, lastInk.right);
+    const plate = row?.querySelector(':scope > .badge');
+    if (plate && visible(plate)) {
+      const cy = rect(plate).top + rect(plate).height / 2;
+      if (backInk) eq('card-centre', `${label(card)} back`, cy, backInk.top + backInk.height / 2);
+      for (const a of acts) {
+        const svg = a.querySelector('svg');
+        const i = svg ? ink(svg) : null;
+        if (i) eq('card-centre', `${label(card)} ${label(a)}`, cy, i.top + i.height / 2);
+      }
+    }
+    const facts = card.querySelector(':scope > .map-card-facts');
+    if (facts && visible(facts)) {
+      const pl = parseFloat(getComputedStyle(facts).paddingLeft) || 0;
+      eq('card-facts-start', label(card), L, rect(facts).left + pl);
+    }
+  }
+  // Direction selector: equal segments.
+  for (const sel of [...body.querySelectorAll('.segmented.line-dirs')].filter(visible)) {
+    const segs = [...sel.children].filter(visible);
+    for (const s of segs.slice(1))
+      eq('selector-equal', label(s), rect(segs[0]!).width, rect(s).width);
+  }
+  // Line chips: on a row they start on the text column, in a header on the leading edge.
+  for (const chips of [...body.querySelectorAll('.line-chips-row')].filter(visible)) {
+    const main = chips.closest('.row-main');
+    if (main) eq('chips-text-column', label(chips), rect(main).left, rect(chips).left);
+    else if (chips.closest('.view-title, .view-head'))
+      eq('chips-start', label(chips), L, rect(chips).left);
+  }
+  // Stop row: the star's ink ends on the trailing edge.
+  for (const b of [...body.querySelectorAll('.stop-row > .icon-btn')].filter(visible)) {
+    const svg = b.querySelector('svg');
+    const i = svg ? ink(svg) : null;
+    if (i) eq('stop-row-star-end', label(b.parentElement!), R, i.right);
+  }
+
   // ---------------------------------------------------------------- trailing content edge
   const END = ['.search', '.segmented', '.notices', '.seg-switch', '.endpoints', '.dest-bar'];
   for (const e of inPanel(END.join(','))) eq('edge-end', label(e), R, rect(e).right);

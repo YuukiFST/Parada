@@ -70,6 +70,7 @@ const KIND_WORDS: Partial<Record<PlaceKind, string[]>> = {
   banco: ['banco'],
   bairro: ['bairro'],
   terminal: ['terminal'],
+  farmacia: ['farmacia', 'drogaria'],
 };
 
 export function tokenize(s: string): string[] {

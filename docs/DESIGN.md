@@ -152,9 +152,12 @@ Tokens in `tokens.css` → "Panel content grid"; `node scripts/align-check.ts` m
 - **Snaps end on content boundaries** (owner, 2026-12-06: at 360 px the peek cut the "Favoritos" title in half).
   A snap height never cuts a text line or a control: what lies below the fold is hidden whole behind it.
   Peek is measured from the open view, never a fixed value: the handle plus the view's header block, which ends at the last element marked `data-peek-end` (the tab's search field, the hint on Favoritos, the line view's direction selector), else at its `ViewHeader`, plus that block's bottom margin.
-  Half is 50 % of the viewport moved up to the top of the first text line or control it would cut; full shows the panel to 64 px under the top, and its content scrolls.
+  Half is 50 % of the viewport moved up to the top of the first text line or control it would cut (or, when that would bring it within 40 px of the peek, down past it); full shows the panel to 64 px under the top, and its content scrolls.
   Notices above the view (offline, data saver) lengthen the peek, so they never push the view's header under the fold.
   The measure runs on every content change and reflow (`src/ui/Panel.tsx`, `measureSnaps`), and `e2e/specs/regression-dobra-recolhida.spec.ts` checks it at 320, 360 and 390 px wide.
+- **The snap a view opens at** (`openingSnap`, `src/ui/Panel.tsx`): Linhas, Ajustes and the endpoint chooser at full; the line view at peek from any entry, so the map shows the line under its card; the stop at half; other views lift a collapsed sheet to half; the opening tab stays at peek.
+  Back (and Forward) restores the snap the rider left that entry at; another direction or day type of the same view keeps the snap.
+- **Keyboard**: "/" focuses the open view's search field, Esc goes back (never from a tab's first entry, never while a field has text); Ajustes lists both on desktop only (`SHORTCUTS`, `src/ui/shortcuts.ts`).
 - **Desktop** (≥ 900 px): floating side panel 400 px wide, 12 px from three edges, with the same five tabs as a segmented row at its top.
 - The view header puts back, plate and favourite on the first row and the title across the full width under them, so a 78-character line name wraps in two or three lines at 320 px.
   Under the title, the facts flow as prose: the live dot (only when live), the bus count, "~48 min de viagem", the destination for single-direction lines.

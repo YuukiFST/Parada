@@ -19,6 +19,13 @@
 //   longtasks_count / longtasks_ms   long tasks (> 50 ms) during the 10 s and their total duration
 //   frame_gap_p95_ms                 p95 of the gaps between animation frames during the 10 s
 //   heap_load_mb / heap_journey_mb   used JS heap after a forced GC, after load and after the 10 s
+// Time to usable (track 1A, LACUNAS-PONTOOS.md §4), CPU 4x and slow 4G (the `1_6mbit` profile, the
+// values of Chrome's "Slow 4G" preset), 390x844, no favourite (a first visit opens on Linhas):
+//   first_panel_ms  first frame with the panel's content laid out (a view heading or the search
+//                   field), not the "Carregando…" placeholder of a view chunk still downloading
+//   search_ms       first interactive search: "604" is typed into Linhas' field the frame it
+//                   appears, and this is the frame its first result row is drawn
+// Recorded only (`record: true` in metrics.mjs): phase 2 sets the ratchet.
 import { chromium } from '@playwright/test';
 import { isolateNetwork } from '../../e2e/support/network.ts';
 
@@ -112,6 +119,50 @@ export async function measureLoad(browser, baseUrl, profile) {
         requests_to_shell: requests,
       };
     }, MARKS);
+  } finally {
+    await context.close();
+  }
+}
+
+// Runs in the page before any app code: stamps the time-to-usable frames.
+function ttuProbe() {
+  const m = (window.__ttu = { panel: null, typed: null, search: null });
+  const panelReady = (p) =>
+    !!p.querySelector('h2, [data-view-heading], input[type="search"]') &&
+    !p.querySelector('.appear-late');
+  const frame = (t) => {
+    const p = document.getElementById('painel');
+    if (p && m.panel === null && panelReady(p)) m.panel = t;
+    const field = p?.querySelector('input[type="search"]');
+    if (field && m.typed === null) {
+      field.value = '604';
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      m.typed = t;
+    }
+    if (
+      m.typed !== null &&
+      m.search === null &&
+      p?.querySelector('[aria-label="Resultados da busca"] a')
+    )
+      m.search = t;
+    if (m.panel === null || m.search === null) requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
+export async function measureTimeToUsable(browser, baseUrl) {
+  const { context, page, cdp } = await newPage(browser, { width: 390, height: 844 }, []);
+  try {
+    await context.addInitScript(ttuProbe);
+    await cdp.send('Network.enable');
+    await cdp.send('Network.emulateNetworkConditions', { offline: false, ...PROFILES['1_6mbit'] });
+    await page.goto(`${baseUrl}/`, { waitUntil: 'commit' });
+    await page.waitForFunction(() => window.__ttu?.search != null, null, {
+      timeout: 120_000,
+      polling: 100,
+    });
+    const t = await page.evaluate(() => window.__ttu);
+    return { first_panel_ms: t.panel, search_ms: t.search };
   } finally {
     await context.close();
   }

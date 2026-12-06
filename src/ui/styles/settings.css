@@ -1,1 +1,258 @@
 /* Track 1F (Ajustes, Favoritos, Ir para) stylesheet (docs/design/r4/CONTRATOS.md): only that track writes here. Values from tokens.css. */
+
+/* ---------------------------------------------------------------- Ajustes */
+
+.settings-section > .section-title {
+  margin-top: var(--space-6);
+}
+.settings-field {
+  margin-top: var(--space-3);
+}
+.settings-label {
+  font-size: var(--size-label-14);
+  line-height: var(--lh-label-14);
+  font-weight: var(--weight-medium);
+  color: var(--color-text-primary);
+}
+legend.settings-label {
+  margin: 0 var(--pad-x);
+}
+.settings-seg3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.hint.settings-hint {
+  margin: var(--space-2) var(--pad-x) 0;
+}
+
+/* A row-wide switch: the label on the text edge, the track's end on the trailing edge. */
+.settings-switches {
+  margin-top: var(--space-1);
+}
+.settings-switch {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: calc(100% - 2 * var(--row-bleed));
+  min-height: 56px;
+  margin: 0 var(--row-bleed);
+  padding: var(--space-2) calc(var(--pad-x) - var(--row-bleed));
+  border: 0;
+  border-radius: var(--radius-surface);
+  background: transparent;
+  color: inherit;
+  font-size: var(--size-label-16);
+  line-height: var(--lh-label-16);
+  font-weight: var(--weight-medium);
+  text-align: start;
+  cursor: pointer;
+}
+.settings-switch:active {
+  background: var(--color-bg-selected);
+}
+.settings-switch:focus-visible {
+  outline-offset: -3px;
+}
+.settings-switch-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.settings-switch-text .small {
+  font-weight: var(--weight-regular);
+}
+.settings-switch-track {
+  flex: none;
+  position: relative;
+  width: 40px;
+  height: var(--space-6);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--space-3);
+  background: var(--color-bg-sunken);
+  transition: background-color var(--dur-press-out) var(--ease-out);
+}
+.settings-switch-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--color-text-secondary);
+  transition: translate var(--dur-press-out) var(--ease-out);
+}
+.settings-switch[aria-pressed='true'] .settings-switch-track {
+  border-color: var(--color-accent-solid);
+  background: var(--color-accent-solid);
+}
+.settings-switch[aria-pressed='true'] .settings-switch-knob {
+  translate: 16px 0;
+  background: var(--color-text-on-accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-switch-track,
+  .settings-switch-knob {
+    transition: none;
+  }
+}
+
+/* A fact as label and value on one line: "Permissão  Permitida". */
+.settings-state {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-2) var(--pad-x) 0;
+}
+.settings-state > .settings-label {
+  font-weight: var(--weight-regular);
+  color: var(--color-text-secondary);
+}
+.settings-value {
+  font-size: var(--size-label-14);
+  line-height: var(--lh-label-14);
+  font-weight: var(--weight-medium);
+  text-align: end;
+}
+.settings-mono {
+  font-family: var(--font-mono);
+  font-weight: var(--weight-regular);
+}
+.btn.settings-btn {
+  margin: var(--space-3) var(--pad-x) 0;
+}
+.settings-facts {
+  margin: var(--space-2) var(--pad-x) 0;
+}
+.settings-facts > div + div {
+  margin-top: var(--space-3);
+}
+.settings-facts dt {
+  font-size: var(--size-label-14);
+  line-height: var(--lh-label-14);
+  font-weight: var(--weight-medium);
+}
+.settings-facts dd {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--size-copy-14);
+  line-height: var(--lh-copy-14);
+  text-wrap: pretty;
+}
+.settings-link {
+  color: var(--color-text-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.link-btn.settings-ext {
+  margin: var(--space-1) var(--pad-x) 0;
+}
+
+/* A row with one text action at its end ("Alterar", "Remover"): the action's text ends on the
+   trailing edge, its hit area reaches the row's height. */
+.settings-pair {
+  display: flex;
+  align-items: center;
+}
+.settings-pair > .row {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  margin-inline-end: 0;
+  padding-inline-end: var(--space-2);
+}
+.settings-pair > .link-btn {
+  flex: none;
+  margin: 0 var(--pad-x) 0 0;
+  padding-inline-start: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--size-label-14);
+  line-height: var(--lh-label-14);
+  font-weight: var(--weight-regular);
+  text-decoration: none;
+}
+
+/* ---------------------------------------------------------------- Favoritos */
+
+.settings-empty {
+  margin: var(--space-2) var(--pad-x) 0;
+  color: var(--color-text-secondary);
+  font-size: var(--size-copy-14);
+  line-height: var(--lh-copy-14);
+}
+.settings-empty p {
+  margin: 0 0 var(--space-3);
+  text-wrap: pretty;
+}
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.settings-actions > .btn.settings-btn {
+  margin: 0;
+}
+.settings-undo-slot:empty {
+  display: none;
+}
+.settings-undo-slot {
+  margin: 0 var(--pad-x) var(--space-2);
+}
+.notice.settings-undo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-1);
+  padding-block: var(--space-1);
+}
+.settings-undo > span:first-child {
+  font-weight: var(--weight-medium);
+}
+.link-btn.settings-undo-btn {
+  margin: 0 0 0 auto;
+}
+.settings-head {
+  display: flex;
+  align-items: center;
+  margin-top: var(--space-4);
+}
+.settings-head > .section-title {
+  flex: 1;
+  margin: 0 0 0 var(--pad-x);
+}
+.link-btn.settings-clear {
+  margin: calc((var(--lh-heading-16) - var(--hit)) / 2) var(--pad-x)
+    calc((var(--lh-heading-16) - var(--hit)) / 2 + var(--space-1)) var(--space-2);
+  font-size: var(--size-label-14);
+}
+
+/* ---------------------------------------------------------------- Ir para */
+
+/* The destination field is a link to the chooser, drawn as the search field. */
+.settings-go-wrap {
+  display: flow-root;
+}
+a.settings-go-field {
+  color: inherit;
+  text-decoration: none;
+}
+a.settings-go-field:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.settings-go-placeholder {
+  flex: 1;
+  min-width: 0;
+  margin-inline-start: var(--slot-gap);
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: var(--size-copy-16);
+  line-height: 46px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.settings-warn {
+  color: var(--color-warn-text);
+}

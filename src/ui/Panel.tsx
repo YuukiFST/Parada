@@ -14,7 +14,7 @@ import {
   viewportH,
   type Snap,
 } from '../state/layout';
-import { openingRoute, route, type Route } from '../state/router';
+import { lastNav, navDepth, openingRoute, queryOf, route, type Route } from '../state/router';
 import {
   clampRubber,
   nearest,
@@ -38,18 +38,49 @@ const OVERSCAN = 160;
 const DRAG_SLOP = 6;
 
 /**
- * Opening a view sets the sheet: long lists to browse (Linhas, Ajustes, the endpoint chooser) at
- * full, other views lift a collapsed sheet to half. The opening tab stays at peek, so the map shows
- * the rider's lines.
+ * The snap a view opens at (LACUNAS-PONTOOS.md 3.a and 3.b): long lists to browse (Linhas,
+ * Ajustes, the endpoint chooser) at full; the line and vehicle views at peek from any entry, so the
+ * map shows the line or the bus under its card; the stop at half, its answer being a list; other views lift a collapsed sheet
+ * to half. The opening tab stays at peek, so the map shows the rider's lines.
+ */
+export function openingSnap(view: Route['view'], current: Snap): Snap {
+  if (view === 'lines' || view === 'settings' || view === 'choose') return 'full';
+  if (view === 'line' || view === 'vehicle') return 'peek';
+  if (view === 'stop') return 'half';
+  return current === 'peek' ? 'half' : current;
+}
+
+/**
+ * Sets the snap on every view change: `openingSnap` going forward, and on Back (or Forward) the snap
+ * the rider left that history entry at. A change of the same view (another direction, a day type)
+ * keeps the snap.
  */
 export function startSheetBehavior(): void {
   let last: Route['view'] = openingRoute().view; // a view restored at startup also lifts the sheet
+  let lastDepth = 0; // the opening tab is the first entry
+  /** History depth → the snap that entry was left at (entries above a push are dropped). */
+  const left = new Map<number, Snap>();
+  // A list opened by the URL or as the first visit's tab never starts at peek, where it showed
+  // the field and no row: Linhas at half (rows, and the map with its controls; the first visit has
+  // nothing on the map yet), at full with a shared query (`?aba=linhas&busca=…`); Ajustes and the
+  // chooser at full.
+  const v0 = route.peek().view;
+  if (v0 === 'lines') sheetSnap.value = queryOf('lines') ? 'full' : 'half';
+  else if (v0 === 'settings' || v0 === 'choose') sheetSnap.value = 'full';
   effect(() => {
     const v = route.value.view;
-    if (v === last) return;
+    const depth = navDepth();
+    const kind = lastNav.peek().kind;
+    const prevView = last;
+    const prevDepth = lastDepth;
     last = v;
-    if (v === 'lines' || v === 'settings' || v === 'choose') sheetSnap.value = 'full';
-    else if (sheetSnap.peek() === 'peek') sheetSnap.value = 'half';
+    lastDepth = depth;
+    if (v === prevView && depth === prevDepth) return;
+    left.set(prevDepth, sheetSnap.peek());
+    if (kind === 'push') for (const d of left.keys()) if (d >= depth) left.delete(d);
+    const back = kind === 'pop' ? left.get(depth) : undefined;
+    if (back) sheetSnap.value = back;
+    else if (v !== prevView) sheetSnap.value = openingSnap(v, sheetSnap.peek());
   });
 }
 
@@ -99,10 +130,30 @@ function firstCut(root: Element, fold: number, origin: number): number | null {
   return best;
 }
 
+/** The content-space bottom of the lowest text line or control a fold at `fold` cuts, or null. */
+function lastCutBottom(root: Element, fold: number, origin: number): number | null {
+  let best: number | null = null;
+  for (const el of root.children) {
+    const r = el.getBoundingClientRect();
+    if (r.height === 0 || r.width === 0) continue;
+    const top = r.top - origin;
+    const bottom = r.bottom - origin;
+    if (bottom <= fold + 0.5 || top >= fold - 0.5) continue;
+    const atomic = el.matches(CONTROL) || hasOwnText(el);
+    const b = atomic ? bottom : lastCutBottom(el, fold, origin);
+    if (b !== null && (best === null || b > best)) best = b;
+  }
+  return best;
+}
+
+/** Half and peek closer than this are one snap: half then moves down past what it cut instead. */
+const MIN_SNAP_GAP = 40;
+
 /**
  * Peek and half for the open view, in px of sheet content above the bar. Peek: the handle plus the
  * view's header block, the last `[data-peek-end]` (a view marks it), else its `ViewHeader`, else its
- * first block; half: the nominal 50 % moved up to the first line or control it would cut. Both are
+ * first block; half: the nominal 50 % moved up to the first line or control it would cut, or down
+ * past it when moving up would bring it within `MIN_SNAP_GAP` of the peek. Both are
  * then checked against the content so no line is cut, whatever the view marked.
  */
 function measureSnaps(
@@ -127,9 +178,21 @@ function measureSnaps(
     const r = end.getBoundingClientRect();
     fold = r.bottom - origin + (parseFloat(getComputedStyle(end).marginBottom) || 0);
   }
+  const nominal = nominalHalfPx() - offset;
+  // A header block taller than half the screen: the peek stops at half, on a content boundary.
+  if (fold > nominal) fold = nominal;
   fold = firstCut(body, fold, origin) ?? fold;
-  let halfFold = nominalHalfPx() - offset;
-  halfFold = firstCut(body, halfFold, origin) ?? halfFold;
+  let halfFold = firstCut(body, nominal, origin) ?? nominal;
+  // Moved up into the peek (a tall control near the fold on a short screen): take the next content
+  // boundary below, from the nominal half or from MIN_SNAP_GAP under the peek, whichever is lower.
+  if (halfFold < fold + MIN_SNAP_GAP) {
+    halfFold = Math.max(nominal, fold + MIN_SNAP_GAP);
+    for (let i = 0; i < 4; i++) {
+      const b = lastCutBottom(body, halfFold, origin);
+      if (b === null) break;
+      halfFold = Math.ceil(b);
+    }
+  }
   return { peek: Math.ceil(offset + fold), half: Math.floor(offset + halfFold) };
 }
 

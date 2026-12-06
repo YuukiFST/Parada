@@ -4,6 +4,16 @@ Shared contracts of track 1A, landed before tracks 1B to 1H branch, so each trac
 The specification is `docs/design/r4/LACUNAS-PONTOOS.md` (sections 3.a to 3.e; section 4 names each track's files).
 Owner decisions applied (2026-12-05): five tabs "Linhas, Pontos, Ir para, Favoritos, Ajustes"; the theme control lives only in Ajustes; buses with an inferred line are counted apart as "N com linha provável", never as live; the notification permission is asked only when a rider turns an alert on, and the UI says alerts work only while the app is open; "Fale com a gente" links to `https://github.com/YuukiFST/Parada/issues`.
 
+## Changes since the contracts commit
+
+2026-12-06 (1A, shell step), all additions; no existing signature changed:
+- `src/state/app.ts`: `lineCounts(lineId)` returns `{ reported, probable, byTrajeto }`, the buses on a line split into reported by the feed and inferred by the engine ("N com linha provável"), per trajeto by the engine's direction; reads `clock`, call it in render. 1B may use it in place of its own count.
+- `src/state/app.ts`: `liveUnavailable` (signal) is true while `/api/vehicles` answers 429 or 5xx; `offlineNow()` and `feedStale` include it, so views fall back to the timetable as when offline. A view that words the offline case ("voltam com a internet") checks `liveUnavailable.value` first and says the live positions are unavailable instead; the chip, the live region and the notice already do.
+- `src/state/router.ts`: `navDepth()` and `isTabRoot(r)` exported.
+- `src/ui/Panel.tsx`: `openingSnap(view, current)`: Linhas, Ajustes and the chooser open at full, the line at peek, the stop at half, the rest lift peek to half; Back restores the snap an entry was left at. 1B and 1C set no snap.
+- `src/ui/shortcuts.ts` (new, 1A): "/" and Esc, and `SHORTCUTS` for 1F's "Atalhos de teclado" (desktop only).
+- The engine and the feed load as their own chunk (`loadRealtime` in `src/state/deps.ts`); `getEngine()` is still non-null whenever `network.value` is.
+
 ## Rules for every track
 
 Only track 1A edits `src/ui/App.tsx`, `src/ui/Panel.tsx`, `src/state/router.ts`, `src/state/url.ts`, `src/state/layout.ts`, `src/state/recents.ts`, `src/state/prefs.ts`, `src/state/notify.ts`, `src/ui/MapCard.tsx`, `src/ui/StopRow.tsx`, `src/ui/LineChips.tsx`, `src/ui/views/shared/Search.tsx`, `src/ui/icons.tsx` and `src/ui/styles/app.css`.
@@ -244,4 +254,4 @@ Must not touch `src/ui/trip/Choose.tsx` (1A changed it for the per-field query),
 ## Track 1A (shell): what stays with it
 
 Owns the files in "Rules for every track", the e2e specs `shell.spec.ts`, `url.spec.ts`, `back.spec.ts`, `keyboard.spec.ts`, `alignment.spec.ts`, `scope.spec.ts`, `trip.spec.ts`, `subpath.spec.ts`, `regression-busca-fria.spec.ts`, `regression-estilo-vidro.spec.ts`, `regression-viagem-localizacao-aproximada.spec.ts`, `regression-dobra-recolhida.spec.ts` and `regression-campo-proprio.spec.ts`, and `e2e/support/`.
-Still to land in the shell step: the line view opening at peek and Back restoring the snap, the keyboard shortcuts ("/" and Esc), and the time-to-usable measurement in `.perf/`.
+Also owns `src/state/deps.ts`, `src/state/realtimeDeps.ts`, `src/ui/shortcuts.ts`, `e2e/specs/regression-feed-indisponivel.spec.ts` and the `ttu` group of `.perf/` (recorded, not ratcheted).

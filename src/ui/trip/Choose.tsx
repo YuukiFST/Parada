@@ -111,7 +111,7 @@ export function ChooseView({ r }: { r: ChooseRoute }) {
           enterKeyHint="search"
           autoComplete="off"
           spellcheck={false}
-          placeholder="Ex.: Alencastro ou Shopping…"
+          placeholder="Ex.: UFMT ou Shopping…"
           aria-label="Buscar ponto ou lugar"
           value={q}
           onFocus={ensurePlaces}
@@ -127,8 +127,11 @@ export function ChooseView({ r }: { r: ChooseRoute }) {
               type="button"
               class="row"
               onClick={() => {
+                // The origin is the rider's position: with no destination yet, nothing to plan;
+                // back to where the chooser was opened from.
                 if (r.end === 'de') {
                   if (r.to) returnTo(tripTo(r.to, null, r.walkM));
+                  else goBack();
                 } else returnTo(tripTo({ kind: 'aqui' }, r.from, r.walkM));
               }}
             >

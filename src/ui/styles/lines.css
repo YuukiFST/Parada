@@ -1,1 +1,120 @@
 /* Track 1D (Linhas) stylesheet (docs/design/r4/CONTRATOS.md): only that track writes here. Values from tokens.css. */
+
+/* A line row: the link spans the row; the star sits over the reserved space at its end, its ink on
+   the trailing edge (DESIGN → Alignment, "Icon buttons at an edge"). */
+.lines-row {
+  position: relative;
+}
+/* Plate and star sit on the name's first line, so a long name wrapping to four lines does not
+   leave them floating between rows. The star's 44 px hit box starts at the row's top (never above
+   it, or the sheet's half snap would cut it); its glyph and press fill move up onto the line's
+   centre: 8 px row padding + 12 px half line - 22 px half hit box = -2 px. */
+.lines-row > .icon-btn.edge-end {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+.lines-row > .icon-btn.edge-end > svg,
+.lines-row > .icon-btn.edge-end::before {
+  translate: 0 calc(var(--space-2) + var(--lh-label-16) / 2 - var(--hit) / 2);
+}
+.lines-row .row {
+  align-items: flex-start;
+}
+.lines-star-space {
+  flex: none;
+  width: var(--glyph);
+  height: 1px;
+}
+/* The plate fills the leading slot, so every name starts on the text column; four-character
+   numbers (7599, A22C) fit inside 52 px with the tighter inline padding. */
+.lines-row .row > .badge {
+  max-width: var(--slot);
+  padding-inline: var(--space-1);
+  margin-block: calc((var(--lh-label-16) - 28px) / 2);
+}
+
+/* Meta line: today's span, directions, and the live count of a favourite, as prose wrapping at a
+   word. The dashed timetable box keeps the 13/18 line: 1 px border inside the 18 px line box. */
+.lines-meta {
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+.lines-meta .planned-time {
+  padding: 0 var(--space-1);
+  font-size: var(--size-label-13);
+  line-height: calc(var(--lh-label-13) - 2px);
+  white-space: nowrap;
+}
+.lines-sep {
+  padding-inline: var(--space-1);
+}
+.lines-live {
+  color: var(--color-text-primary);
+  white-space: nowrap;
+}
+
+/* Every line, in number order: rows past the first 50 skip layout and paint until scrolled near.
+   One-line name + meta: 8 + 24 + 4 + 18 + 8 = 62 px. */
+.lines-all > li:nth-child(n + 51) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 62px;
+}
+
+/* Section title with "Limpar" on the trailing edge; the 44 px hit area reaches past the 24 px
+   title line without moving it. */
+.lines-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: var(--space-4) var(--pad-x) var(--space-1);
+}
+.lines-head > .section-title {
+  margin: 0;
+}
+.lines-head > .link-btn {
+  margin: calc((var(--lh-heading-16) - var(--hit)) / 2) 0;
+  font-size: var(--size-label-14);
+}
+
+/* "Buscar … em Pontos": on the content edge after the results; inside an empty state, on its own. */
+.lines-cross {
+  margin-block: var(--space-2);
+}
+.empty > .lines-cross {
+  margin: 0;
+}
+
+/* Loading: eight rows of the final list's shape (plate in the slot, two text lines). */
+.lines-skeleton li {
+  display: flex;
+  align-items: center;
+  gap: var(--slot-gap);
+  min-height: 62px;
+  padding: 0 var(--pad-x);
+}
+.lines-skel-plate {
+  flex: none;
+  width: var(--slot);
+  height: 28px;
+  border-radius: var(--radius-plate);
+  background: var(--color-bg-sunken);
+}
+.lines-skel-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.lines-skel-text > span {
+  height: 12px;
+  border-radius: var(--radius-control);
+  background: var(--color-bg-sunken);
+}
+.lines-skel-text > span:first-child {
+  width: 70%;
+}
+.lines-skel-text > span:last-child {
+  width: 45%;
+}

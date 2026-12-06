@@ -4,7 +4,8 @@
  */
 import type { DayType, DaySchedule, Schedules } from '../data';
 import type { Network } from '../core/types';
-import { pacePriorFromSchedules } from '../engine';
+// The module itself, not the engine's index: the engine is a lazy chunk (src/state/deps.ts).
+import { pacePriorFromSchedules } from '../engine/prior';
 import { dayTypeOfYmd } from './schedule';
 import { localTime } from './time';
 

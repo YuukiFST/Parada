@@ -30,13 +30,14 @@ test('search by stop name ignores accents and case', async ({ page }) => {
   for (const q of ['Getúlio', 'getulio', 'GETULIO VARGAS']) {
     const list = await search(page, q);
     await expect(
-      list.getByRole('link', { name: /^Av\. Getúlio Vargas, \d+$/ }).first(),
+      // A stop row's name carries its lines ("Av. Getúlio Vargas, 500 Linhas 101 e 205").
+      list.getByRole('link', { name: /^Av\. Getúlio Vargas, \d+ Linhas? / }).first(),
     ).toBeVisible();
   }
   const list = await search(page, 'Escolástico');
   await expect(list.getByRole('link', { name: /Av\. Coronel Escolástico/ }).first()).toBeVisible();
   await searchBox(page).fill('zzzz');
   await expect(
-    panel(page).getByText(/^Nenhuma linha, ponto, lugar ou carro encontrado para “zzzz”/),
+    panel(page).getByText(/^Nenhum ponto, rua ou lugar encontrado para “zzzz”/),
   ).toBeVisible();
 });

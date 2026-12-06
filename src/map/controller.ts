@@ -11,6 +11,7 @@ import {
   mapCommand,
   mapVisible,
   isWide,
+  mapCardPx,
   navSpacePx,
   mapPadding,
   reducedMotion,
@@ -19,6 +20,7 @@ import {
 } from '../state/layout';
 import { adjusting, locPhase, userPos } from '../state/location';
 import { MARK, markOnce } from '../state/marks';
+import { otherDirection, stopsOnMap } from '../state/prefs';
 import { navigate, route, type Route } from '../state/router';
 import { mapBridge, pressedAt, tripDraw, tripFrame, type TripDraw } from '../state/trip';
 import { mapStyleUrl } from '../state/theme';
@@ -30,6 +32,7 @@ import {
   lineBounds,
   routeFC,
   routeStopsFC,
+  routeStopsMinZoom,
   stopsFC,
   trajetoOf,
   vehiclesFC,
@@ -51,6 +54,7 @@ const L = {
   route: 'parada-route-line',
   routeArrows: 'parada-route-arrows',
   routeStops: 'parada-route-stops',
+  routeEnds: 'parada-route-ends',
   stops: 'parada-stops',
   stopLabels: 'parada-stop-labels',
   stopSelHalo: 'parada-stop-sel-halo',
@@ -114,7 +118,30 @@ const RING = 'parada-ring';
 const FLAG = 'parada-flag';
 /** Room around a framed trip; the trailing side clears the zoom and location controls. */
 const TRIP_FIT_PAD = { top: 40, bottom: 40, left: 40, right: 72 };
+/**
+ * Room around a framed line, inside the map padding (which already clears the map card, the
+ * sheet and the tab bar): a bus marker or terminal dot at the route's end stays whole.
+ */
+const LINE_FIT_PAD = 28;
+/** Ordinary stops from this zoom; terminals (`t` 1, TERMINAL_LINES or more lines) from 11. */
+const STOPS_ZOOM = 14;
+const TERMINALS_ZOOM = 11;
 
+/**
+ * Which stops the stops layer and its labels draw. Tab views: terminals early, every stop from
+ * `fromZoom` ("Pontos no mapa" on) or terminals only (off). A view about one line, bus or trip
+ * keeps other lines' terminals out until `fromZoom` too: 125 of the network's 3 022 stops have
+ * 8+ lines, and at city zoom they crowded the open line.
+ */
+function stopsFilter(all: boolean, fromZoom: number, early: boolean): ml.FilterSpecification {
+  const t: ml.FilterSpecification = ['==', ['get', 't'], 1];
+  const z: ml.FilterSpecification = ['>=', ['zoom'], fromZoom];
+  if (early) return all ? ['any', t, z] : t;
+  return all ? z : ['all', t, z];
+}
+/** Views about one subject, where other lines' terminals wait for STOPS_ZOOM. */
+const isFocused = (r: Route): boolean =>
+  r.view === 'line' || r.view === 'vehicle' || r.view === 'trip' || r.view === 'place';
 /** The destination's ink flag on a casing outline. */
 function drawFlag(ink: string, casing: string, ratio: number): ImageData {
   const size = Math.round(24 * ratio);
@@ -179,6 +206,8 @@ export function mountMap(container: HTMLElement): () => void {
     // Greyscale basemap: the route, the stops and the buses are the only saturated things.
     transformStyle: (_prev, next) => muteStyle(next),
   });
+  // Dev builds only (the e2e suite runs on them): the map, so a spec can project what it draws.
+  if (import.meta.env.DEV) (globalThis as { __paradaMap?: unknown }).__paradaMap = map;
   map.touchZoomRotate.disableRotation();
   map.keyboard.disableRotation();
   map.addControl(new ml.AttributionControl({ compact: true }), 'top-right');
@@ -247,7 +276,11 @@ export function mountMap(container: HTMLElement): () => void {
       type: 'line',
       source: SRC.route,
       filter: ['==', ['get', 'active'], 0],
-      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      layout: {
+        'line-cap': 'round',
+        'line-join': 'round',
+        visibility: otherDirection.peek() ? 'visible' : 'none',
+      },
       paint: {
         'line-color': p.dir.none,
         'line-opacity': 0.55,
@@ -279,35 +312,74 @@ export function mountMap(container: HTMLElement): () => void {
         'icon-ignore-placement': true,
       },
     });
+    // Every stop from STOPS_ZOOM (Ajustes "Pontos no mapa"); terminals bigger and from zoom 11,
+    // whatever the switch says (owner: "terminals always").
+    const term = (on: number, off: number): ml.ExpressionSpecification => [
+      'case',
+      ['==', ['get', 't'], 1],
+      on,
+      off,
+    ];
     add({
       id: L.stops,
       type: 'circle',
       source: SRC.stops,
-      minzoom: 14,
+      // In a focused view the layer starts at STOPS_ZOOM, so its source is not tiled below it
+      // (measured: from zoom 11 there, panning a line doubled the long tasks).
+      minzoom: isFocused(route.peek()) ? STOPS_ZOOM : TERMINALS_ZOOM,
+      filter: stopsFilter(stopsOnMap.peek(), STOPS_ZOOM, !isFocused(route.peek())),
       paint: {
-        'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 3, 17, 6],
+        'circle-radius': [
+          'interpolate',
+          ['linear'],
+          ['zoom'],
+          TERMINALS_ZOOM,
+          term(3, 2),
+          STOPS_ZOOM,
+          term(5, 3),
+          17,
+          term(8, 6),
+        ],
         'circle-color': p.stopFill,
         'circle-stroke-color': p.stopStroke,
-        'circle-stroke-width': 1.5,
+        'circle-stroke-width': term(2, 1.5),
       },
     });
+    // The open line's stops: the middle ones only from the zoom where they leave the route
+    // readable (routeStopsMinZoom, set per trajeto in syncStatic), the first and last always.
     add({
       id: L.routeStops,
       type: 'circle',
       source: SRC.routeStops,
-      minzoom: 11,
+      minzoom: 12,
+      filter: ['!=', ['get', 'end'], 1],
       paint: {
-        'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 2.5, 16, 6],
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2.5, 16, 6],
         'circle-color': p.casing,
         'circle-stroke-color': byDir(p, 'dir'),
-        'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 11, 1.5, 16, 2.5],
+        'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 12, 1.5, 16, 2.5],
+      },
+    });
+    // The selected direction's terminals: 1.6x a route stop with a thicker ring, at every zoom.
+    add({
+      id: L.routeEnds,
+      type: 'circle',
+      source: SRC.routeStops,
+      filter: ['==', ['get', 'end'], 1],
+      paint: {
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 4, 16, 9.6],
+        'circle-color': p.casing,
+        'circle-stroke-color': byDir(p, 'dir'),
+        'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 10, 2.5, 16, 4],
       },
     });
     add({
       id: L.stopLabels,
       type: 'symbol',
       source: SRC.stops,
-      minzoom: 16,
+      // Terminal names from zoom 14, every name from 16.
+      minzoom: STOPS_ZOOM,
+      filter: stopsFilter(stopsOnMap.peek(), 16, true),
       layout: {
         'text-field': ['get', 'nome'],
         'text-font': FONT,
@@ -634,11 +706,13 @@ export function mountMap(container: HTMLElement): () => void {
         r.view === 'line' ? activeTrajetoId(net, lineId, r.trajetoId) : fv ? trajetoOf(fv) : null;
       put(SRC.route, routeFC(net, lineId, tId));
       put(SRC.routeStops, routeStopsFC(net, tId));
+      map.setLayerZoomRange(L.routeStops, routeStopsMinZoom(net, tId), 24);
     } else {
       put(SRC.route, emptyFC());
       put(SRC.routeStops, emptyFC());
     }
-    const trip = tripFC(r.view === 'trip' ? tripDraw.peek() : null);
+    // The trip views and the place view (its pin and the stops around it) draw `tripDraw`.
+    const trip = tripFC(r.view === 'trip' || r.view === 'place' ? tripDraw.peek() : null);
     put(SRC.trip, trip.lines);
     put(SRC.tripPts, trip.pts);
     const selStop: ml.FilterSpecification = [
@@ -668,6 +742,8 @@ export function mountMap(container: HTMLElement): () => void {
   let timeout: ReturnType<typeof setTimeout> | null = null;
   let easingToVehicle = false;
   let followedId = '';
+  /** The bus brought into view once with follow off; reset when no bus is open. */
+  let shownOnceId = '';
 
   // The first non-empty fleet: once the worker has it, the first frame rendered with the vehicle
   // source loaded sets the "vehicles drawn" mark (src/state/marks.ts). Later frames use put().
@@ -747,10 +823,26 @@ export function mountMap(container: HTMLElement): () => void {
       });
       noteShown(net, shown, now);
       const fc = vehiclesFC(net, shown, selectedLineId.peek(), selId, stopId, emphasisFor(net, r));
+      // "Mostrar o outro sentido" off: the other direction's buses go with its line.
+      if (!otherDirection.peek()) fc.features = fc.features.filter((f) => f.properties.dim !== 1);
       if (vehiclesDrawn || fc.features.length === 0) put(SRC.veh, fc);
       else markVehiclesDrawn(fc);
     }
 
+    // Follow off when the bus opens (Ajustes "Seguir o ônibus ao abrir"): bring it into the
+    // visible area once, then leave the camera to the rider.
+    if (selId && !following.peek() && shownOnceId !== selId && !easingToVehicle) {
+      const v = views.find((x) => x.fix.id === selId);
+      if (v) {
+        shownOnceId = selId;
+        followedId = selId;
+        map.easeTo({
+          center: [v.lng, v.lat],
+          zoom: Math.max(map.getZoom(), 15),
+          duration: dur(600),
+        });
+      }
+    }
     if (selId && following.peek() && !easingToVehicle) {
       const v = views.find((x) => x.fix.id === selId);
       if (v) {
@@ -771,7 +863,10 @@ export function mountMap(container: HTMLElement): () => void {
         }
       }
     }
-    if (!selId) followedId = '';
+    if (!selId) {
+      followedId = '';
+      shownOnceId = '';
+    }
   }
 
   /** True when the point is inside the middle half (each axis) of the padded, visible map. */
@@ -842,6 +937,29 @@ export function mountMap(container: HTMLElement): () => void {
     }),
   );
 
+  // Ajustes map switches (src/state/prefs.ts). The layers also read them when a style loads.
+  const focusedView = computed(() => isFocused(route.value));
+  disposers.push(
+    effect(() => {
+      const all = stopsOnMap.value;
+      const early = !focusedView.value;
+      if (!styleReady) return;
+      map.setFilter(L.stops, stopsFilter(all, STOPS_ZOOM, early));
+      map.setLayerZoomRange(L.stops, early ? TERMINALS_ZOOM : STOPS_ZOOM, 24);
+      map.setFilter(L.stopLabels, stopsFilter(all, 16, true));
+    }),
+    effect(() => {
+      const on = otherDirection.value;
+      if (!styleReady) return;
+      map.setLayoutProperty(L.routeOther, 'visibility', on ? 'visible' : 'none');
+      draw();
+    }),
+    // Follow turned on (the toggle, or "Centralizar"): ease to the bus first, then keep it centred.
+    effect(() => {
+      if (following.value) followedId = '';
+    }),
+  );
+
   // The sheet's snap, a resize or the switch to the wide layout changes the padding. Applied
   // alone, MapLibre would move the centre to the middle of the new padded area in one frame (the
   // whole map jumps ~130 px), so the map is kept still: the new centre is whatever already sits at
@@ -864,6 +982,7 @@ export function mountMap(container: HTMLElement): () => void {
         sheetPx: sheetVisiblePx.value,
         navPx: navSpacePx.value,
         safeTop: safeTop.value,
+        cardPx: mapCardPx.value,
       });
       if (!padded) {
         padded = true;
@@ -894,8 +1013,10 @@ export function mountMap(container: HTMLElement): () => void {
     const net = network.peek();
     if (!net) return;
     if (r.view === 'line') {
-      const b = lineBounds(net, r.lineId);
-      if (b) map.fitBounds(b, { padding: 32, maxZoom: 15, duration: dur(700) });
+      // The drawn trajetos: the selected one, plus the other when "Mostrar o outro sentido" is on.
+      const tId = activeTrajetoId(net, r.lineId, r.trajetoId);
+      const b = lineBounds(net, r.lineId, otherDirection.peek() || !tId ? undefined : [tId]);
+      if (b) map.fitBounds(b, { padding: LINE_FIT_PAD, maxZoom: 15, duration: dur(700) });
       reframe = frameSelection;
     } else if (r.view === 'stop') {
       const s = net.stopById.get(r.stopId);
@@ -919,7 +1040,13 @@ export function mountMap(container: HTMLElement): () => void {
       const r = route.value;
       const net = network.value;
       if (!net) return;
-      const key = r.view === 'line' ? `l:${r.lineId}` : r.view === 'stop' ? `s:${r.stopId}` : '';
+      // With the other direction hidden, only the selected one is framed: a new direction reframes.
+      const key =
+        r.view === 'line'
+          ? `l:${r.lineId}${otherDirection.value ? '' : `:${activeTrajetoId(net, r.lineId, r.trajetoId) ?? ''}`}`
+          : r.view === 'stop'
+            ? `s:${r.stopId}`
+            : '';
       // A view with no framed subject leaves the camera where the rider puts it.
       if (r.view !== 'line' && r.view !== 'stop' && r.view !== 'trip') reframe = null;
       if (key === lastCamKey) return;
@@ -999,7 +1126,15 @@ export function mountMap(container: HTMLElement): () => void {
     if (route.peek().view === 'vehicle') following.value = false;
   });
 
-  const tappable = [L.veh, L.routeStops, L.stops, L.tripStops, L.tripBoard, L.tripAlight];
+  const tappable = [
+    L.veh,
+    L.routeEnds,
+    L.routeStops,
+    L.stops,
+    L.tripStops,
+    L.tripBoard,
+    L.tripAlight,
+  ];
   map.on('click', (e) => {
     if (!styleReady) return;
     const { x, y } = e.point;

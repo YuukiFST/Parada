@@ -48,7 +48,8 @@ test('the trip origin and destination fields each start empty and keep the main 
   await searchBox(page).fill('shopping barao');
   await panel(page)
     .getByRole('link', { name: /^Shopping Barão, lugar/ })
-    .click();
+    .click(); // the place view (track 1E), then its "Como chegar"
+  await panel(page).getByRole('link', { name: 'Como chegar', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`para=${encodeURIComponent(SHOPPING)}`));
   await panel(page)
     .getByRole('button', { name: /Alterar partida\.$/ })
@@ -73,7 +74,8 @@ test('the trip origin and destination fields each start empty and keep the main 
 
   // Destination field → back to the main search: it still holds its own text, none of theirs.
   await placeField(page).fill('alencastro');
-  await page.goBack();
-  await page.goBack();
+  await page.goBack(); // the trip
+  await page.goBack(); // the place
+  await page.goBack(); // Pontos
   await expect(searchBox(page)).toHaveValue('shopping barao');
 });

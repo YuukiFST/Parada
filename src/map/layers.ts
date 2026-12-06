@@ -28,13 +28,27 @@ export function shapeCoords(t: Trajeto): [number, number][] {
   return out;
 }
 
+/** A stop served by this many lines or more is a terminal or corridor stop: bigger, from zoom 11. */
+export const TERMINAL_LINES = 8;
+
+/** Distinct lines serving a stop, counted from its trajetos (network.json, no request). */
+export function linesAt(net: Network, stopId: string): number {
+  const lines = new Set<string>();
+  for (const t of net.stopById.get(stopId)?.trajetoIds ?? []) {
+    const l = net.trajetoById.get(t)?.lineId;
+    if (l) lines.add(l);
+  }
+  return lines.size;
+}
+
+/** Every stop; `t` 1 marks a terminal (TERMINAL_LINES or more lines), drawn bigger and earlier. */
 export function stopsFC(net: Network): FC<Point> {
   return {
     type: 'FeatureCollection',
     features: net.stops.map((s) => ({
       type: 'Feature',
       geometry: { type: 'Point', coordinates: [s.lng, s.lat] },
-      properties: { id: s.id, nome: s.nome },
+      properties: { id: s.id, nome: s.nome, t: linesAt(net, s.id) >= TERMINAL_LINES ? 1 : 0 },
     })),
   };
 }
@@ -197,31 +211,67 @@ export function routeFC(
   return { type: 'FeatureCollection', features };
 }
 
+/**
+ * The stops of one trajeto in travel order; `end` 1 marks its first and last stop (the selected
+ * direction's terminals), which the map draws bigger and at every zoom.
+ */
 export function routeStopsFC(net: Network, trajetoId: string | null): FC<Point> {
   const t = trajetoId ? net.trajetoById.get(trajetoId) : undefined;
   const dir = dirKey(t?.sentido);
   const features: Feature<Point, Record<string, unknown>>[] = [];
-  for (const ts of t?.stops ?? []) {
+  const last = (t?.stops.length ?? 0) - 1;
+  t?.stops.forEach((ts, i) => {
     const s = net.stopById.get(ts.stopId);
     if (s)
       features.push({
         type: 'Feature',
         geometry: { type: 'Point', coordinates: [s.lng, s.lat] },
-        properties: { id: s.id, nome: s.nome, dir },
+        properties: { id: s.id, nome: s.nome, dir, end: i === 0 || i === last ? 1 : 0 },
       });
-  }
+  });
   return { type: 'FeatureCollection', features };
 }
 
+/** Centre-to-centre room a line's stop dots need so the route still reads between them. */
+const STOP_GAP_PX = 22;
+/** Route stops never start later than this zoom, nor earlier than ROUTE_STOPS_MIN. */
+export const ROUTE_STOPS_MAX = 15;
+export const ROUTE_STOPS_MIN = 12;
+
+/**
+ * Zoom from which a trajeto's intermediate stops are drawn: where its median gap between
+ * consecutive stops reaches STOP_GAP_PX on screen (Web Mercator metres per pixel at the line's
+ * latitude), clamped to [ROUTE_STOPS_MIN, ROUTE_STOPS_MAX]. A dense urban line (stops every
+ * ~250 m) starts near zoom 13.7; a sparse one earlier. The first and last stop ignore it.
+ */
+export function routeStopsMinZoom(net: Network, trajetoId: string | null): number {
+  const t = trajetoId ? net.trajetoById.get(trajetoId) : undefined;
+  if (!t || t.stops.length < 2) return ROUTE_STOPS_MIN;
+  const gaps: number[] = [];
+  for (let i = 1; i < t.stops.length; i++) {
+    const g = t.stops[i]!.distM - t.stops[i - 1]!.distM;
+    if (g > 0) gaps.push(g);
+  }
+  if (gaps.length === 0) return ROUTE_STOPS_MAX;
+  gaps.sort((a, b) => a - b);
+  const median = gaps[gaps.length >> 1]!;
+  const lat = t.shape[1] ?? 0;
+  const metresPerPxZ0 = 156_543.03 * Math.cos((lat * Math.PI) / 180);
+  const z = Math.log2((STOP_GAP_PX * metresPerPxZ0) / median);
+  return Math.min(ROUTE_STOPS_MAX, Math.max(ROUTE_STOPS_MIN, Math.round(z * 10) / 10));
+}
+
+/** Bounds of a line's trajetos, or only of `only` when given (the drawn ones). */
 export function lineBounds(
   net: Network,
   lineId: string,
+  only?: readonly string[],
 ): [[number, number], [number, number]] | null {
   let w = Infinity,
     s = Infinity,
     e = -Infinity,
     n = -Infinity;
-  for (const id of net.lineById.get(lineId)?.trajetoIds ?? []) {
+  for (const id of only ?? net.lineById.get(lineId)?.trajetoIds ?? []) {
     const t = net.trajetoById.get(id);
     if (!t) continue;
     for (let i = 0; i + 1 < t.shape.length; i += 2) {

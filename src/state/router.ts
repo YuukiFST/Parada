@@ -120,6 +120,8 @@ export const lastNav = signal<{ kind: NavKind; restore: string | null }>({
 });
 
 let depth = 0;
+/** Our history entries under the current one (0: the first entry, Back would leave the app). */
+export const navDepth = (): number => depth;
 let net: Network | null = null;
 /** Deep-link resolution (line numbers, legacy links) is pending until the network arrives. */
 let pendingUrl: UrlRoute | null = null;
@@ -334,7 +336,7 @@ export function openTab(t: Tab): void {
 }
 
 /** A tab's own root view (not a detail opened inside it, such as a trip or a place). */
-const isTabRoot = (r: Route): boolean =>
+export const isTabRoot = (r: Route): boolean =>
   r.view === 'lines' ||
   r.view === 'stops' ||
   r.view === 'near' ||

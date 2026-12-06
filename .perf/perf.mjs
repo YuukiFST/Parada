@@ -5,7 +5,7 @@
 //   pnpm perf --check    measure and compare with .perf/baselines.json; exit 1 on a regression
 //   pnpm perf --update   measure and rewrite .perf/baselines.json with this run
 //   --rounds N           rounds per metric group (default 5)
-//   --only build,load,runtime,engine,data   restrict the groups (a partial --update keeps the others)
+//   --only build,load,ttu,runtime,engine,data   restrict the groups (a partial --update keeps the others)
 //
 // One round = a fresh production build, its sizes, the load at three network profiles, a fresh
 // measurement-only build with the fakes and the runtime journey on 450 fake buses, and the engine
@@ -22,6 +22,7 @@ import {
   launch,
   measureLoad,
   measureRuntime,
+  measureTimeToUsable,
   PROFILES,
   RUNTIME_SCENARIOS,
 } from './measure/browser.mjs';
@@ -34,9 +35,9 @@ import { METRICS } from './metrics.mjs';
 
 const BASELINE = path.join(PERF, 'baselines.json');
 const LATEST = path.join(PERF, 'runs', 'latest.json');
-const GROUPS = ['build', 'load', 'runtime', 'engine', 'data'];
+const GROUPS = ['build', 'load', 'ttu', 'runtime', 'engine', 'data'];
 // Timing depends on the machine; bytes and engine precision do not.
-const MACHINE_BOUND = new Set(['load', 'runtime']);
+const MACHINE_BOUND = new Set(['load', 'ttu', 'runtime']);
 
 function args(argv) {
   const o = { mode: 'measure', rounds: 5, only: GROUPS };
@@ -85,7 +86,8 @@ async function measure(opts) {
   const push = (prefix, obj) => {
     for (const [k, v] of Object.entries(obj)) (samples[`${prefix}.${k}`] ??= []).push(v);
   };
-  const needBuild = opts.only.includes('build') || opts.only.includes('load');
+  const needBuild = ['build', 'load', 'ttu'].some((g) => opts.only.includes(g));
+  const needServer = opts.only.includes('load') || opts.only.includes('ttu');
   for (let r = 1; r <= opts.rounds; r++) {
     const log = (what) => process.stderr.write(`round ${r}/${opts.rounds}: ${what}\n`);
     if (needBuild) {
@@ -97,8 +99,8 @@ async function measure(opts) {
       log('build (fakes)');
       buildFakes();
     }
-    if (opts.only.includes('load') || opts.only.includes('runtime')) {
-      const server = opts.only.includes('load') ? await startServer(DIST) : null;
+    if (needServer || opts.only.includes('runtime')) {
+      const server = needServer ? await startServer(DIST) : null;
       const fakes = opts.only.includes('runtime') ? await startServer(DIST_FAKES) : null;
       const browser = await launch();
       try {
@@ -109,6 +111,10 @@ async function measure(opts) {
             push(`load.${p}`, t);
             if (p === 'unthrottled') push('load', { requests_to_shell });
           }
+        }
+        if (opts.only.includes('ttu')) {
+          log('time to usable (slow 4G)');
+          push('ttu', await measureTimeToUsable(browser, server.url));
         }
         if (opts.only.includes('runtime')) {
           log('runtime');
@@ -130,7 +136,7 @@ async function measure(opts) {
     }
   }
   if (opts.only.includes('data')) {
-    process.stderr.write('data: eight five-minute sessions side by side (about 5.5 min)\n');
+    process.stderr.write('data: twelve five-minute sessions side by side (about 5.5 min)\n');
     buildData();
     const server = await startServer(DIST_DATA, { vehicles: 'replay' });
     const browser = await launchData();
@@ -179,7 +185,8 @@ function compare(base, current, env) {
     const delta = m.better === 'lower' ? cur.median - b.median : b.median - cur.median; // > 0 is worse
     const gated = sameMachine || !(m.machine || MACHINE_BOUND.has(groupOf(m.id)));
     let verdict = 'ok';
-    if (delta > b.tolerance) verdict = gated ? 'REGRESSION' : 'worse (not gated)';
+    if (m.record) verdict = 'recorded';
+    else if (delta > b.tolerance) verdict = gated ? 'REGRESSION' : 'worse (not gated)';
     else if (delta < -b.tolerance) verdict = 'better';
     if (verdict === 'REGRESSION') regressions++;
     const pct = b.median

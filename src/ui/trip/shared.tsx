@@ -1,6 +1,12 @@
 /** Pieces the trip views share: routes, the destination bar, departures, small icons. */
 import type { Network } from '../../core/types';
-import type { Departures, LiveDeparture, LiveItinerary, PlannedDeparture } from '../../plan';
+import type {
+  Departures,
+  LiveDeparture,
+  LiveItinerary,
+  PlannedDeparture,
+  ProbableDeparture,
+} from '../../plan';
 import { TABLE_PACE_BIAS } from '../../plan/router-time';
 import { clock, getEngine } from '../../state/app';
 import { NBSP } from '../../state/format';
@@ -12,7 +18,7 @@ import { formatEndpoint, type Endpoint } from '../../state/url';
 import { predictionTrust } from '../../state/vehicles';
 import { Eta, Planned, RouteLink, etaLabel } from '../common';
 import { IconClose, IconFlag, Svg, type P } from '../icons';
-import { paceNow, useEndpoint, type Resolution } from './planner';
+import { paceNow, tripRange, useEndpoint, type Resolution } from './planner';
 
 export type TripRoute = Extract<Route, { view: 'trip' }>;
 export const AQUI: Endpoint = { kind: 'aqui' };
@@ -61,9 +67,12 @@ export const IconCrosshair = (p: P) => (
 // ---------------------------------------------------------------- departures
 
 export type FirstDeparture =
-  { kind: 'live'; d: LiveDeparture } | { kind: 'planned'; d: PlannedDeparture } | null;
+  | { kind: 'live'; d: LiveDeparture }
+  | { kind: 'planned'; d: PlannedDeparture }
+  | { kind: 'provavel'; d: ProbableDeparture }
+  | null;
 
-/** The next departure the rider can catch, live first. */
+/** The next departure the rider can catch: live, planned, or a bus on an inferred line. */
 export function firstCatchable(dep: Departures | undefined): FirstDeparture {
   if (!dep) return null;
   if (dep.kind === 'ao-vivo') {
@@ -74,46 +83,79 @@ export function firstCatchable(dep: Departures | undefined): FirstDeparture {
     const d = dep.items.find((x) => x.catchable);
     return d ? { kind: 'planned', d } : null;
   }
+  if (dep.kind === 'provavel') {
+    const d = dep.items.find((x) => x.catchable);
+    return d ? { kind: 'provavel', d } : null;
+  }
   return null;
 }
 
 export const trustOf = (d: LiveDeparture) =>
   predictionTrust(d.confidence, getEngine()?.view(d.vehicleId, clock.peek()));
 
+/** "~12 min", the approximate minutes of a bus on an inferred line (never `Eta`). */
+export const approxMin = (s: number): string => `~${Math.max(1, Math.round(s / 60))}${NBSP}min`;
+
+/** The option rests on a bus whose line the engine inferred. */
+export const isProvavel = (live: LiveItinerary): boolean =>
+  live.itinerary.provavel || live.basis === 'provavel';
+
+/** "amanhã às 05:50" / "às 05:50" (after midnight, the next service is the same day). */
+export const laterText = (s: { departureMs: number; tomorrow: boolean }): string =>
+  `${s.tomorrow ? 'amanhã ' : ''}às ${clockText(s.departureMs)}`;
+
 /**
- * When an option arrives. Live: the duration range. On the timetable: the arrival clock with "~",
- * anchored on the next planned bus (its range is only the ride-time error). A first line with no
- * planned bus in the next hours: when it next leaves. Never a bare number.
+ * When an option arrives, and how long the trip itself takes. Never a bare number:
+ * - starting on a later service: when it leaves and the trip's own range (the wait is not in it);
+ * - on an inferred line: the range with "~" and "linha provável";
+ * - on the timetable: the arrival clock with "~" (the range is only the ride-time error);
+ * - live or estimated: the duration range.
  */
-export function arrivalOf(live: LiveItinerary, nowMs: number): { text: string; spoken: string } {
-  const off = live.rides[0]?.departures;
-  if (off?.kind === 'fora-de-hora') {
-    const when = `${off.tomorrow ? 'amanhã ' : ''}às ${clockText(off.nextAtMs)}`;
+export function arrivalOf(
+  live: LiveItinerary,
+  nowMs: number,
+): { text: string; spoken: string; start?: string; startSpoken?: string } {
+  const { lo, hi } = tripRange(live, nowMs);
+  if (live.startsLater) {
+    const when = laterText(live.startsLater);
     return {
-      text: `não está rodando agora · próxima saída ${when}`,
-      spoken: `a linha não está rodando agora; a próxima saída é ${when}`,
+      start: `Primeira saída ${when}`,
+      startSpoken: `a primeira saída é ${when}`,
+      text: `${durationText(lo, hi)} de viagem`,
+      spoken: `a viagem leva ${durationSpoken(lo, hi)}`,
+    };
+  }
+  if (isProvavel(live)) {
+    const d = durationText(lo, hi);
+    return {
+      text: d.startsWith('~') ? d : `~${d}`,
+      spoken: `Total ${durationSpoken(lo, hi)}, linha provável`,
     };
   }
   if (live.basis === 'programado') {
     const at = clockText(live.arriveEstMs);
     return { text: `chegada ~${at}`, spoken: `chegada por volta de ${at}` };
   }
-  const lo = (live.arriveAt.earliestMs - nowMs) / 1000;
-  const hi = (live.arriveAt.latestMs - nowMs) / 1000;
   return { text: durationText(lo, hi), spoken: `Total ${durationSpoken(lo, hi)}` };
 }
 
-/** The first ride's departure for the row's end: the next catchable bus, or the next planned pass. */
-export function rowDeparture(dep: Departures | undefined): FirstDeparture {
-  if (dep?.kind === 'fora-de-hora')
-    return { kind: 'planned', d: { atMs: dep.nextAtMs, atFirstStop: false, catchable: false } };
-  return firstCatchable(dep);
+/** The first ride's departure for the row's end; none when the trip starts on a later service. */
+export function rowDeparture(live: LiveItinerary): FirstDeparture {
+  if (live.startsLater) return null;
+  return firstCatchable(live.rides[0]?.departures);
 }
 
-/** The trailing answer of a row: `Eta` (live) or `Planned` (compact). */
+/** The trailing answer of a row: `Eta` (live), `Planned` (compact) or "~12 min" (linha provável). */
 export function DepartureMark({ f }: { f: FirstDeparture }) {
   if (!f) return null;
   if (f.kind === 'live') return <Eta sec={f.d.etaS} trust={trustOf(f.d)} />;
+  if (f.kind === 'provavel')
+    return (
+      <span class="trip-approx num">
+        <span class="sr-only">cerca de {Math.max(1, Math.round(f.d.approxS / 60))} minutos</span>
+        <span aria-hidden="true">{approxMin(f.d.approxS)}</span>
+      </span>
+    );
   return <Planned secOfDay={localTime(f.d.atMs).secOfDay} compact />;
 }
 
@@ -121,6 +163,8 @@ export function DepartureMark({ f }: { f: FirstDeparture }) {
 export function departureSpoken(f: FirstDeparture): string {
   if (!f) return '';
   if (f.kind === 'live') return etaLabel(f.d.etaS, trustOf(f.d));
+  if (f.kind === 'provavel')
+    return `ônibus em cerca de ${Math.max(1, Math.round(f.d.approxS / 60))} minutos, linha provável`;
   return `programado para ${clockText(f.d.atMs)}`;
 }
 

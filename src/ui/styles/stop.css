@@ -1,1 +1,242 @@
 /* Track 1C (stop and vehicle views) stylesheet (docs/design/r4/CONTRATOS.md): only that track writes here. Values from tokens.css. */
+
+/* ---------------------------------------------------------------- stop header */
+
+/* "Ponto 5003 · 2 a caminho · 6 linhas", then the line plates on their own line. */
+.stop-summary {
+  display: block;
+}
+/* Each fact wraps whole, its dot trailing it: "1 com linha provável" never splits. */
+.stop-fact {
+  white-space: nowrap;
+}
+.stop-head-chips {
+  display: block;
+  margin-top: var(--space-2);
+}
+/* The header block's end for the sheet's peek (src/ui/Panel.tsx reads [data-peek-end]). */
+.stop-peek-end {
+  height: 0;
+}
+
+/* "Como chegar aqui" and "Me avise": text buttons with a glyph, each on the leading edge. */
+.stop-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 0 var(--pad-x);
+}
+.stop-actions .stop-action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+.stop-action > svg {
+  flex: none;
+  margin-top: var(--cap-nudge);
+}
+
+/* ---------------------------------------------------------------- arrivals grouped by line */
+
+/* "depois 12 min, 25 min": the later buses as small live minutes in the meta line. */
+.stop-after {
+  display: inline;
+}
+.stop-after .eta {
+  min-width: 0;
+  gap: 2px;
+}
+.stop-after .eta-value,
+.stop-after .eta-word,
+.stop-after .eta-approx {
+  font-size: var(--size-label-13);
+  line-height: var(--lh-label-13);
+  font-weight: var(--weight-strong);
+  color: var(--color-text-primary);
+}
+.stop-after .eta-low .eta-value {
+  color: var(--color-text-secondary);
+}
+
+/* ---------------------------------------------------------------- "Mais tarde" and segmented picks */
+
+.stop-later {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--pad-x) var(--space-2);
+}
+/* One sunken track of equal segments (the "Economia de dados" component); --n segments. */
+.stop-seg {
+  display: grid;
+  grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr));
+  gap: var(--space-1);
+  padding: var(--space-1);
+  background: var(--color-bg-sunken);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+}
+.stop-seg > a,
+.stop-seg > label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: var(--hit);
+  border: 1px solid transparent;
+  border-radius: calc(var(--radius-control) - var(--space-1) - 1px);
+  color: var(--color-text-secondary);
+  font-size: var(--size-label-14);
+  line-height: var(--lh-label-14);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+}
+.stop-seg > a:active,
+.stop-seg > label:active {
+  background: var(--color-bg-selected);
+}
+.stop-seg > a[aria-current='true'],
+.stop-seg > label:has(:checked) {
+  background: var(--color-bg-surface);
+  border-color: var(--color-border);
+  color: var(--color-text-primary);
+}
+.stop-seg > a:focus-visible,
+.stop-seg > label:has(:focus-visible) {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -3px;
+}
+.stop-seg input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* "Escolher hora": label on the leading edge, the time field ending on the trailing one. */
+.stop-later-pick {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--hit);
+  color: var(--color-text-secondary);
+  font-size: var(--size-label-14);
+  line-height: var(--lh-label-14);
+  font-weight: var(--weight-medium);
+}
+.stop-later-pick input {
+  min-height: var(--hit);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  color-scheme: inherit;
+  font-family: var(--font-mono);
+  font-size: var(--size-copy-16);
+  font-variant-numeric: tabular-nums;
+}
+.stop-later-pick input:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 0;
+}
+
+/* ---------------------------------------------------------------- "Me avise" */
+
+.stop-fieldset {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.stop-fieldset > legend {
+  padding: 0;
+  /* A legend shrinks to its text; the section title spans the content like every other one. */
+  width: calc(100% - 2 * var(--pad-x));
+}
+.stop-alert-form .stop-seg {
+  margin: var(--space-1) var(--pad-x) 0;
+}
+/* A line and direction to pick: plate in the slot, the radio's ink on the trailing edge. */
+.stop-opt input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--color-accent-solid);
+  cursor: pointer;
+}
+.stop-opt:has(:focus-visible) {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -3px;
+}
+.stop-opt input:focus-visible {
+  outline: none;
+}
+.stop-alert-form .stop-alert-go {
+  margin-top: var(--space-4);
+}
+
+/* An active alert: bell in the slot, the sentence on the text column, "Cancelar" at the end. */
+.stop-alert {
+  display: flex;
+  align-items: center;
+  gap: var(--slot-gap);
+  min-height: 56px;
+  padding: var(--space-2) var(--pad-x);
+  font-size: var(--size-label-16);
+  line-height: var(--lh-label-16);
+  font-weight: var(--weight-medium);
+}
+.stop-alert .stop-alert-cancel {
+  flex: none;
+  margin: 0;
+}
+
+/* ---------------------------------------------------------------- vehicle at rest */
+
+/* The block the sheet shows at peek: the bus, its next stop and the stop it passed. */
+.veh-rest {
+  padding-bottom: var(--space-3);
+}
+.veh-id {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  padding: var(--space-1) var(--pad-x) var(--space-1);
+  font-size: var(--size-label-16);
+  line-height: var(--lh-label-16);
+  font-weight: var(--weight-strong);
+  overflow-wrap: anywhere;
+}
+.veh-to {
+  font-weight: var(--weight-medium);
+}
+.veh-note {
+  margin: var(--space-2) var(--pad-x) var(--space-1);
+  color: var(--color-text-secondary);
+  font-size: var(--size-copy-14);
+  line-height: var(--lh-copy-14);
+  text-wrap: pretty;
+}
+/* "Passou por … · posição há 12 s · 32 km/h": prose with a dot between facts. */
+.veh-facts {
+  margin: var(--space-1) 0 0;
+  padding: 0 var(--pad-x);
+}
+/* The dot trails a fact, so a wrapped line never starts with one. */
+.veh-facts > :not(:last-child)::after {
+  content: '·';
+  padding-inline: var(--space-1);
+  color: var(--color-text-secondary);
+}
+.veh-more {
+  margin: var(--space-3) 0 var(--space-2);
+}

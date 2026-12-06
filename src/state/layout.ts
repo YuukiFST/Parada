@@ -51,9 +51,21 @@ export const mapCardPx = signal(0);
 /** The bar's band at the screen foot: bar, its --edge gaps and the bottom safe area under it. */
 export const navSpacePx = computed(() => NAV_SPACE + safeBottom.value);
 
-/** The sheet runs from SHEET_TOP_GAP (below the top safe area) to the screen bottom. */
+/** Room kept between the map card's foot and a fully expanded sheet (--edge, 8 px, twice). */
+const CARD_GAP = 16;
+/**
+ * Space above a fully expanded sheet, under the top safe area: SHEET_TOP_GAP, or the map card and
+ * its gaps while one is shown, so the sheet never covers the card's facts row.
+ */
+export const sheetTopGap = (cardPx: number): number =>
+  Math.max(SHEET_TOP_GAP, cardPx ? cardPx + CARD_GAP : 0);
+
+/** The sheet runs from its top gap (below the top safe area) to the screen bottom. */
 export const sheetHeightPx = computed(() =>
-  Math.max(PEEK_PX + navSpacePx.value + 40, viewportH.value - SHEET_TOP_GAP - safeTop.value),
+  Math.max(
+    PEEK_PX + navSpacePx.value + 40,
+    viewportH.value - sheetTopGap(mapCardPx.value) - safeTop.value,
+  ),
 );
 
 /** Sheet content visible above the navigation bar at snap `s`. */
@@ -65,15 +77,22 @@ export function snapPx(
     peek: measuredPeek.value,
     half: measuredHalf.value,
   },
+  cardPx = mapCardPx.value,
 ): number {
-  const full = Math.max(PEEK_PX + 40, vh - SHEET_TOP_GAP - inset.top - NAV_SPACE - inset.bottom);
+  const full = Math.max(
+    PEEK_PX + 40,
+    vh - sheetTopGap(cardPx) - inset.top - NAV_SPACE - inset.bottom,
+  );
   if (s === 'full') return full;
   const half = Math.min(full, Math.max(PEEK_PX + 40, Math.round(vh * 0.5)));
   // A measured peek never reaches past half: the view's header is taller than half the screen.
   const peek = Math.min(measured.peek ?? PEEK_PX, half);
   if (s === 'half') {
     const h = measured.half;
-    return h !== null && h >= peek + 40 && h <= half ? h : half;
+    // Measured: moved up to a content boundary, or down to the next one when up would meet the
+    // peek (src/ui/Panel.tsx, `measureSnaps`); never the nominal 50 %, which may cut a line.
+    if (h === null) return half;
+    return Math.min(full, Math.max(h, peek + 1));
   }
   return peek;
 }
@@ -83,7 +102,7 @@ export function nominalHalfPx(
   vh = viewportH.value,
   inset: { top: number; bottom: number } = { top: safeTop.value, bottom: safeBottom.value },
 ): number {
-  return snapPx('half', vh, inset, { peek: 0, half: null });
+  return snapPx('half', vh, inset, { peek: 0, half: null }, mapCardPx.value);
 }
 
 /** Visible sheet content in px above the bar (0 on wide layouts, where the panel sits beside the map). */
@@ -110,7 +129,7 @@ export function mapPadding(l: {
   cardPx?: number;
 }): MapPadding {
   // The card's top sits where the status chip's does (--edge 8 px below the safe area).
-  const top = Math.max(SHEET_TOP_GAP, l.cardPx ? l.cardPx + 16 : 0) + l.safeTop;
+  const top = sheetTopGap(l.cardPx ?? 0) + l.safeTop;
   return l.wide
     ? { top: 16, bottom: 16, left: PANEL_WIDTH + 24, right: 0 }
     : { top, bottom: l.sheetPx + l.navPx, left: 0, right: 0 };

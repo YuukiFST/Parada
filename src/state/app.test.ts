@@ -13,7 +13,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock('./deps', () => {
   const tracked = new Map<string, VehicleFix>();
-  return {
+  const deps = {
     usingFakes: false,
     loadNetwork: async () => ({
       ...testNet(),
@@ -50,6 +50,8 @@ vi.mock('./deps', () => {
       };
     },
   };
+  // The engine and feed load as their own chunk (src/state/deps.ts `loadRealtime`).
+  return { ...deps, loadRealtime: async () => deps };
 });
 
 const { clock, getEngine, loadNetworkOnce, network, selectedLineId, trackedCount } =

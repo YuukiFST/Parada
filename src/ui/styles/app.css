@@ -256,28 +256,34 @@ svg[stroke='currentColor'] :is(path, circle, rect) {
 /* In the panel the press fill is a 32 px square centred on the glyph, inside the 44 px hit area, so
    an icon button can put its glyph's ink on the content edge (docs/DESIGN.md → "Alignment") while
    its hit area reaches outward. `--shift` moves glyph, fill and ring together when the hit area
-   would otherwise cross the panel's edge. */
-.panel .icon-btn {
+   would otherwise cross the panel's edge. The map card over the map (phone) shares the rule. */
+.panel .icon-btn,
+.map-card .icon-btn {
   position: relative;
 }
-.panel .icon-btn > svg {
+.panel .icon-btn > svg,
+.map-card .icon-btn > svg {
   position: relative;
   translate: var(--shift, 0px) 0;
 }
-.panel .icon-btn::before {
+.panel .icon-btn::before,
+.map-card .icon-btn::before {
   content: '';
   position: absolute;
   inset: calc((var(--hit) - var(--press-fill)) / 2);
   border-radius: var(--radius-control);
   translate: var(--shift, 0px) 0;
 }
-.panel .icon-btn:active::before {
+.panel .icon-btn:active::before,
+.map-card .icon-btn:active::before {
   background: var(--color-bg-selected);
 }
-.panel .icon-btn:focus-visible {
+.panel .icon-btn:focus-visible,
+.map-card .icon-btn:focus-visible {
   outline: none;
 }
-.panel .icon-btn:focus-visible::before {
+.panel .icon-btn:focus-visible::before,
+.map-card .icon-btn:focus-visible::before {
   outline: 3px solid var(--color-focus);
   outline-offset: 2px;
 }
@@ -1207,7 +1213,8 @@ body > #app > .nav {
   .icon-btn:not(.panel .icon-btn):hover {
     background: var(--color-bg-hover);
   }
-  .panel .icon-btn:hover::before {
+  .panel .icon-btn:hover::before,
+  .map-card .icon-btn:hover::before {
     background: var(--color-bg-hover);
   }
   .panel .icon-btn:active::before {
@@ -1499,6 +1506,7 @@ body > #app > .nav {
   box-shadow: var(--shadow-menu);
 }
 .map-card.is-inline {
+  border-width: 0;
   box-shadow: none;
   border-radius: 0;
   padding-top: 0;
@@ -1525,7 +1533,8 @@ body > #app > .nav {
   line-height: var(--lh-label-16);
   font-weight: var(--weight-strong);
 }
-.map-card-row > :last-child:not(.map-card-title) {
+/* The actions end with an edge button (the star), whose own margin puts its ink on the edge. */
+.map-card-row > :last-child:not(.map-card-title, .map-card-actions) {
   margin-inline-end: var(--space-1);
 }
 .map-card-row > .map-card-title:last-child {

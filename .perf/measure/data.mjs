@@ -3,7 +3,7 @@
 // Each scenario is a five-minute session in its own browser context against the production build
 // in .perf/.dist, served by server.mjs with the cache headers and 304s of public/_headers and
 // /api/vehicles answered by the app's own proxy handler replaying a recording of the real fleet
-// (~310 buses, fixtures/live) in real time. The eight sessions run side by side, so the whole group
+// (~310 buses, fixtures/live) in real time. The twelve sessions run side by side, so the whole group
 // takes about 5.5 minutes; they are counted apart by a cookie (`parada_perf=<scenario>`) that the
 // server reads on every request, the service worker's included.
 //
@@ -41,16 +41,29 @@ const LINE_605 = '40761';
 const STOP = '204354275';
 /** "Como chegar" from the rider's location to the UFMT law school stop. */
 const TRIP = '/?para=ponto:204353348';
+/** Shopping Barão (public/data/places.json): a place with stops around it. */
+const PLACE = 's2vk66ejwne';
 /** The rider, in Centro by R. Treze de Junho, 71. */
 const TRIP_AT = { latitude: -15.59866, longitude: -56.09603, accuracy: 15 };
 
 export const DATA_SCENARIOS = {
-  /** First visit ever, no favourites, left open on Início. */
+  /**
+   * First visit ever, no favourites, left open where the app opens. Since the five tabs (r4) that is
+   * Linhas, which loads the timetable for each row's span; before, Início (no timetable).
+   */
   cold_nofav: { warm: false, favs: [], path: '/' },
-  /** Returning rider, no favourites, left open on Início. */
+  /** Returning rider, no favourites, left open where the app opens (Linhas). */
   warm_nofav: { warm: true, favs: [], path: '/' },
-  /** Returning rider with two favourite lines (711, 609B), left open on Início. */
+  /** Returning rider with two favourite lines (711, 609B), left open on Favoritos. */
   warm_2fav: { warm: true, favs: [LINE_711, LINE_609B], path: '/' },
+  /** Returning rider browsing Linhas (the timetable once per version, no bus). */
+  tab_lines: { warm: true, favs: [], path: '/?aba=linhas' },
+  /** Returning rider on Pontos, no location granted (no bus, no places file). */
+  tab_stops: { warm: true, favs: [], path: '/?aba=pontos' },
+  /** Returning rider who tapped "Saúde" in Pontos (the places file once per version). */
+  category: { warm: true, favs: [], path: '/?aba=pontos&categoria=saude' },
+  /** Returning rider on a place and the stops around it (no bus until a stop opens). */
+  place: { warm: true, favs: [], path: `/?lugar=${PLACE}` },
   /** Returning rider following one line (605). */
   line: { warm: true, favs: [], path: `/?linha=${LINE_605}` },
   /** Returning rider watching one stop. */

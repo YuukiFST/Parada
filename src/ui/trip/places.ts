@@ -8,7 +8,7 @@ import { normalizeText } from '../../core/geo';
 import type { SearchResult } from '../../state/search';
 import { createPlaces, GOOD_MATCH, type Place } from '../../plan/places';
 import { PLACE_KIND_LABEL } from '../../plan/places-codec';
-import { searchIndex, toPlace } from '../../plan/places-search';
+import { searchIndex, toPlace, type PlaceIndex } from '../../plan/places-search';
 
 export type { Place } from '../../plan/places';
 export { OSM_ATTRIBUTION } from '../../plan/places-codec';
@@ -24,8 +24,8 @@ const places = createPlaces({
   },
 });
 
-/** Starts the index download (on focus); later calls share it. */
-export const preload = (): Promise<unknown> => places.load();
+/** Starts the index download (on focus); later calls share it. Resolves to the decoded index. */
+export const preload = (): Promise<PlaceIndex> => places.load();
 /** True once the index is decoded (search answers synchronously after that). */
 let ready = false;
 export const isReady = (): boolean => ready;

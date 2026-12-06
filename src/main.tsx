@@ -3,11 +3,13 @@ import { startApp } from './state/app';
 import { MARK, markOnce } from './state/marks';
 import { App } from './ui/App';
 import { startSheetBehavior } from './ui/Panel';
+import { startShortcuts } from './ui/shortcuts';
 import './ui/styles/tokens.css';
 import './ui/styles/app.css';
 
 startApp();
 startSheetBehavior();
+startShortcuts();
 
 const root = document.getElementById('app');
 if (root) {

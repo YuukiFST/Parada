@@ -13,6 +13,7 @@ import {
   networkError,
   networkExpired,
   online,
+  liveUnavailable,
   searchIndex,
   trackedCount,
   liveIdle,
@@ -92,7 +93,7 @@ const placeView = lazyView(() => import('./views/Place'));
 const linesView = lazyView(() => withRecents(import('./views/Lines')));
 const stopsView = lazyView(() => withRecents(import('./views/Stops')));
 const goView = lazyView(() => import('./views/Go'));
-const favsView = lazyView(() => import('./views/Favs'));
+const favsView = lazyView(() => withRecents(import('./views/Favs')));
 const settingsView = lazyView(() => import('./views/Settings'));
 /** Route parameter of a link → the view chunk it opens. */
 const VIEW_PARAMS = [
@@ -110,7 +111,7 @@ const TAB_PARAMS = {
   ajustes: settingsView,
 } as const;
 /** The chunk that draws a route, null for views from the trip chunk. */
-function chunkOf(r: Route): { mod: { value: unknown } } | null {
+function chunkOf(r: Route): { mod: { value: unknown }; fetch: () => Promise<unknown> } | null {
   switch (r.view) {
     case 'line':
       return lineView;
@@ -182,10 +183,23 @@ const updatedAgo = (age: number) => {
 
 /** Chip text with nothing to show: the feed is not polled at all (src/state/interest.ts). */
 const IDLE_TEXT = 'Nenhuma linha no mapa';
+/**
+ * Chip text while the live endpoint answers 429 or 5xx (`liveUnavailable`): no position is coming,
+ * and the views show the timetable. Device offline wins: "Sem conexão" says what the rider can fix.
+ */
+const UNAVAILABLE_TEXT = 'Ao vivo fora do ar: mostrando horários';
 
 function StatusChip() {
   const idle = liveIdle.value;
   const s = online.value ? (idle ? 'paused' : feedStatus.value) : 'offline';
+  if (online.value && !idle && liveUnavailable.value) {
+    return (
+      <div class="chip-status st-offline" data-tracked={trackedCount.value} data-unavailable>
+        <span class="dot" aria-hidden="true" />
+        <span>{UNAVAILABLE_TEXT}</span>
+      </div>
+    );
+  }
   const age = idle ? null : feedAgeSec.value;
   const old = s === 'live' && age !== null && age > FEED_STALE_SEC;
   const n = trackedCount.value;
@@ -229,6 +243,8 @@ const statusMessage = computed(() => {
   }
   const said = tripAnnounce.value;
   if (said && route.value.view === 'trip') return said;
+  if (online.value && liveUnavailable.value && !liveIdle.value)
+    return 'Posições ao vivo indisponíveis agora. Mostrando os horários programados.';
   const s = online.value ? feedStatus.value : 'offline';
   if (s === 'offline') return 'Sem conexão. Horários programados continuam disponíveis.';
   if (liveIdle.value) return IDLE_TEXT;
@@ -246,36 +262,41 @@ function StatusRegion() {
 
 /** Plain-language notices about data that cannot be trusted right now. */
 function Notices() {
-  const off = !online.value || feedStatus.value === 'offline';
+  const unavailable = online.value && liveUnavailable.value && !liveIdle.value;
+  // The feed counts the guard's refusals as failures and reports offline: not the device's fault.
+  const off = !unavailable && (!online.value || feedStatus.value === 'offline');
   const stale = feedStale.value;
   const age = feedAgeSec.value;
   const expired = networkExpired.value;
   const f = feedInfo.value;
   // Data saver lowers freshness: say so wherever live positions are on screen.
-  const saver = saverOn.value && !liveIdle.value && !off;
+  const saver = saverOn.value && !liveIdle.value && !off && !unavailable;
   const told = screenNotice.value;
-  if (!off && !stale && !expired && !saver && !told) return null;
+  // Phone line and bus views: the map card's facts row carries the feed's state (offline, late,
+  // unavailable, the saver), so the sheet at rest holds only the view (owner, 2026-12-06).
+  const v = route.value.view;
+  if (!isWide.value && (v === 'line' || v === 'vehicle')) {
+    if (!told && !expired) return null;
+    return (
+      <div class="notices">
+        {told && <ToldNotice told={told} />}
+        {expired && f && <ExpiredNotice end={f.end} />}
+      </div>
+    );
+  }
+  if (!off && !stale && !expired && !saver && !told && !unavailable) return null;
   return (
     <div class="notices">
-      {told && (
-        <p class="notice notice-told">
-          <span>
-            <strong>{told.title}</strong> {told.body}
-          </span>
-          <button
-            type="button"
-            class="icon-btn"
-            aria-label="Fechar aviso"
-            onClick={() => (screenNotice.value = null)}
-          >
-            <IconClose size={20} />
-          </button>
-        </p>
-      )}
+      {told && <ToldNotice told={told} />}
       {saver && (
         <p class="notice">Economia de dados ligada: as posições ao vivo chegam a cada 1 min.</p>
       )}
-      {off ? (
+      {unavailable ? (
+        <p class="notice notice-warn">
+          As posições ao vivo estão fora do ar agora. Linhas, pontos e horários programados
+          continuam funcionando; tentamos de novo a cada minuto.
+        </p>
+      ) : off ? (
         <p class="notice notice-warn">
           Sem conexão. Linhas, pontos e horários programados funcionam offline; as posições ao vivo
           precisam de internet.
@@ -290,13 +311,36 @@ function Notices() {
           </p>
         )
       )}
-      {expired && f && (
-        <p class="notice">
-          Os dados de linhas e horários valiam até {formatYmd(f.end)}. Trajetos e horários podem ter
-          mudado.
-        </p>
-      )}
+      {expired && f && <ExpiredNotice end={f.end} />}
     </div>
+  );
+}
+
+/** A notification shown on screen (no permission; src/state/notify.ts), until closed. */
+function ToldNotice({ told }: { told: { title: string; body: string } }) {
+  return (
+    <p class="notice notice-told">
+      <span>
+        <strong>{told.title}</strong> {told.body}
+      </span>
+      <button
+        type="button"
+        class="icon-btn"
+        aria-label="Fechar aviso"
+        onClick={() => (screenNotice.value = null)}
+      >
+        <IconClose size={20} />
+      </button>
+    </p>
+  );
+}
+
+function ExpiredNotice({ end }: { end: string }) {
+  return (
+    <p class="notice">
+      Os dados de linhas e horários valiam até {formatYmd(end)}. Trajetos e horários podem ter
+      mudado.
+    </p>
   );
 }
 
@@ -472,6 +516,10 @@ function PanelContent() {
   }, [loaded]);
   useEffect(prefetchViews, []);
   useViewFocus(r);
+  // The open view's chunk downloads alongside the network, not after it: one round trip less to
+  // the first screen (Favoritos, a deep-linked line or stop). Started in render: waiting for the
+  // first paint cost 110 ms of interactive at 1.6 Mbit/s (pnpm perf --only load, 2026-12-06).
+  if (!loaded) void chunkOf(r)?.fetch();
   if (networkError.value) {
     return (
       <Empty
@@ -490,10 +538,11 @@ function PanelContent() {
     <>
       {pressedAt.value && <Trip>{(m) => <m.MapPressCard />}</Trip>}
       <Notices />
-      {!network.value ? (
-        <Loading>Carregando linhas…</Loading>
-      ) : r.view === 'lines' ? (
+      {r.view === 'lines' ? (
+        // Linhas draws its field and skeleton rows while the network loads.
         linesView.render((m) => <m.LinesView />)
+      ) : !network.value ? (
+        <Loading>Carregando linhas…</Loading>
       ) : r.view === 'stops' ? (
         stopsView.render((m) => <m.StopsView categoria={r.categoria} />)
       ) : r.view === 'near' ? (

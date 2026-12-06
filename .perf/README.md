@@ -7,17 +7,17 @@ métricas deste produto: bytes do build, carregamento em celular lento, fluidez 
 
 ## Comandos
 
-| comando                                 | o que faz                                                                                            |
-| --------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `pnpm perf`                             | mede 5 rodadas e imprime mediana [mín–máx] de cada métrica; não compara nada                         |
-| `pnpm perf --check`                     | mede 5 rodadas e compara com `baselines.json`; sai com 1 se alguma métrica piorou além da tolerância |
-| `pnpm perf --update`                    | mede 5 rodadas e reescreve `baselines.json` com elas (mediana, faixa e tolerância de cada métrica)   |
-| `--rounds N`                            | outro número de rodadas (a linha de base commitada usa 5)                                            |
-| `--only build,load,runtime,engine,data` | só esses grupos; um `--update` parcial mantém os outros na linha de base                             |
+| comando                                     | o que faz                                                                                            |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `pnpm perf`                                 | mede 5 rodadas e imprime mediana [mín–máx] de cada métrica; não compara nada                         |
+| `pnpm perf --check`                         | mede 5 rodadas e compara com `baselines.json`; sai com 1 se alguma métrica piorou além da tolerância |
+| `pnpm perf --update`                        | mede 5 rodadas e reescreve `baselines.json` com elas (mediana, faixa e tolerância de cada métrica)   |
+| `--rounds N`                                | outro número de rodadas (a linha de base commitada usa 5)                                            |
+| `--only build,load,ttu,runtime,engine,data` | só esses grupos; um `--update` parcial mantém os outros na linha de base                             |
 
 Saídas: 0 passou, 1 regressão, 2 erro de medida ou de uso. As amostras da última execução ficam em
 `.perf/runs/latest.json` (fora do git). Uma execução completa leva cerca de 8 minutos: as rodadas,
-e depois o grupo `data` uma vez, com seis sessões de 5 minutos lado a lado.
+e depois o grupo `data` uma vez, com doze sessões de 5 minutos lado a lado.
 
 ## Quando rodar
 
@@ -28,26 +28,27 @@ e depois o grupo `data` uma vez, com seis sessões de 5 minutos lado a lado.
 
 ## Métricas
 
-| grupo   | métrica                                               | como é medida                                                                                                    |
-| ------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| build   | `entry_js_bytes`, `entry_js_gzip_bytes`               | o chunk de entrada que o `index.html` carrega, cru e em gzip -9                                                  |
-| build   | `app_js_gzip_bytes`                                   | todo JS do app fora do chunk do mapa (controller + MapLibre e o worker dele)                                     |
-| build   | `map_js_gzip_bytes`                                   | o chunk do mapa, que só carrega quando o mapa monta                                                              |
-| build   | `css_gzip_bytes`, `network_json_gzip_bytes`           | todo CSS; `data/network.json`                                                                                    |
-| build   | `precache_bytes`, `precache_entries`                  | o que o service worker baixa na instalação (manifesto do `sw.js`)                                                |
-| load    | `<perfil>.shell_ms`                                   | marca `parada:shell-visible`: primeiro quadro depois de o app desenhar o painel                                  |
-| load    | `<perfil>.interactive_ms`                             | marca `parada:panel-interactive`: primeira renderização do painel com a rede de linhas carregada                 |
-| load    | `<perfil>.vehicles_ms`                                | marca `parada:vehicles-drawn`: primeiro quadro desenhado com a frota (não vazia) carregada na fonte `parada-veh` |
-| load    | `requests_to_shell`                                   | requisições iniciadas até o painel aparecer, o documento incluído                                                |
-| runtime | `longtasks_count`, `longtasks_ms`                     | tarefas longas (> 50 ms) durante 10 s de arrastar e dar zoom no mapa com 450 ônibus das fakes                    |
-| runtime | `frame_gap_p95_ms`                                    | p95 do intervalo entre quadros nesses 10 s                                                                       |
-| runtime | `heap_load_mb`, `heap_journey_mb`                     | heap JS usado depois de um GC forçado, ao fim do carregamento e ao fim dos 10 s                                  |
-| engine  | `position_p50_m`, `position_p90_m`                    | erro de posição na hora de desenhar, ônibus com trajeto, terço final da gravação (`scripts/eval/replay.ts`)      |
-| engine  | `eta_2min_p90_s`, `eta_5min_p90_s`, `eta_10min_p90_s` | erro absoluto do ETA p90, terço final da gravação                                                                |
-| engine  | `sim_*`                                               | as mesmas medidas no simulador determinístico (`vitest run src/engine`)                                          |
-| engine  | `vitest_failed`, `views_450_ms`                       | testes do motor que falham; `views()` com 450 ônibus                                                             |
-| engine  | `inv_<a\|b>.*`                                        | invariantes que o passageiro vê, em cada gravação de `fixtures/live/` (tabela abaixo)                            |
-| data    | `<sessão>.bytes`, `<sessão>.requests`                 | bytes e requisições para a origem do app numa sessão de 5 minutos (seção "Grupo data")                           |
+| grupo   | métrica                                               | como é medida                                                                                                                                                                                                                                                        |
+| ------- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| build   | `entry_js_bytes`, `entry_js_gzip_bytes`               | o chunk de entrada que o `index.html` carrega, cru e em gzip -9                                                                                                                                                                                                      |
+| build   | `app_js_gzip_bytes`                                   | todo JS do app fora do chunk do mapa (controller + MapLibre e o worker dele)                                                                                                                                                                                         |
+| build   | `map_js_gzip_bytes`                                   | o chunk do mapa, que só carrega quando o mapa monta                                                                                                                                                                                                                  |
+| build   | `css_gzip_bytes`, `network_json_gzip_bytes`           | todo CSS; `data/network.json`                                                                                                                                                                                                                                        |
+| build   | `precache_bytes`, `precache_entries`                  | o que o service worker baixa na instalação (manifesto do `sw.js`)                                                                                                                                                                                                    |
+| load    | `<perfil>.shell_ms`                                   | marca `parada:shell-visible`: primeiro quadro depois de o app desenhar o painel                                                                                                                                                                                      |
+| load    | `<perfil>.interactive_ms`                             | marca `parada:panel-interactive`: primeira renderização do painel com a rede de linhas carregada                                                                                                                                                                     |
+| load    | `<perfil>.vehicles_ms`                                | marca `parada:vehicles-drawn`: primeiro quadro desenhado com a frota (não vazia) carregada na fonte `parada-veh`                                                                                                                                                     |
+| load    | `requests_to_shell`                                   | requisições iniciadas até o painel aparecer, o documento incluído                                                                                                                                                                                                    |
+| ttu     | `first_panel_ms`, `search_ms`                         | tempo até usar, CPU 4× e 4G lento, primeira visita sem favoritas: primeiro quadro com o conteúdo do painel; "604" digitado em Linhas no quadro em que o campo aparece, até o primeiro resultado desenhado. Só registradas (`record: true`), sem catraca até a fase 2 |
+| runtime | `longtasks_count`, `longtasks_ms`                     | tarefas longas (> 50 ms) durante 10 s de arrastar e dar zoom no mapa com 450 ônibus das fakes                                                                                                                                                                        |
+| runtime | `frame_gap_p95_ms`                                    | p95 do intervalo entre quadros nesses 10 s                                                                                                                                                                                                                           |
+| runtime | `heap_load_mb`, `heap_journey_mb`                     | heap JS usado depois de um GC forçado, ao fim do carregamento e ao fim dos 10 s                                                                                                                                                                                      |
+| engine  | `position_p50_m`, `position_p90_m`                    | erro de posição na hora de desenhar, ônibus com trajeto, terço final da gravação (`scripts/eval/replay.ts`)                                                                                                                                                          |
+| engine  | `eta_2min_p90_s`, `eta_5min_p90_s`, `eta_10min_p90_s` | erro absoluto do ETA p90, terço final da gravação                                                                                                                                                                                                                    |
+| engine  | `sim_*`                                               | as mesmas medidas no simulador determinístico (`vitest run src/engine`)                                                                                                                                                                                              |
+| engine  | `vitest_failed`, `views_450_ms`                       | testes do motor que falham; `views()` com 450 ônibus                                                                                                                                                                                                                 |
+| engine  | `inv_<a\|b>.*`                                        | invariantes que o passageiro vê, em cada gravação de `fixtures/live/` (tabela abaixo)                                                                                                                                                                                |
+| data    | `<sessão>.bytes`, `<sessão>.requests`                 | bytes e requisições para a origem do app numa sessão de 5 minutos (seção "Grupo data")                                                                                                                                                                               |
 
 ### Invariantes de precisão (`engine.inv_*`)
 
@@ -112,9 +113,11 @@ Quanto um passageiro baixa (`measure/data.mjs`; desenho e números em `docs/dado
   frota real (`fixtures/live`, cerca de 310 ônibus), quadro a quadro pelo `updatedAt` e no tempo
   real: o subconjunto, o formato compacto e o ETag são os de produção.
   `PARADA_PERF_PROXY=<arquivo>` troca o módulo do handler, para medir uma versão antiga dele.
-- Seis sessões de 5 minutos em contextos próprios, lado a lado: fria sem favoritas, quente sem
-  favoritas, quente com 2 favoritas (711 e 609B), uma linha (605), um ponto (Av. Gen. Mello, 66) e
-  a linha com "Economia de dados". "Quente" abre o app uma vez antes, deixa o service worker instalar
+- Doze sessões de 5 minutos em contextos próprios, lado a lado: fria sem favoritas, quente sem
+  favoritas (as duas abrem em Linhas desde as cinco abas), quente com 2 favoritas (711 e 609B, abre
+  em Favoritos), a aba Linhas, a aba Pontos, a categoria "Saúde", um lugar (Shopping Barão), uma
+  linha (605), um ponto (Av. Gen. Mello, 66), a linha com "Economia de dados" e as duas de "Como
+  chegar". "Quente" abre o app uma vez antes, deixa o service worker instalar
   e guardar a rede, fecha a página e só então conta.
 - Cada requisição é contada pelo servidor, separada por um cookie (`parada_perf=<sessão>`) que o
   service worker também manda: linha de pedido e cabeçalhos, linha de status, cabeçalhos e corpo

@@ -371,3 +371,63 @@
   filter: drop-shadow(0 0 2px var(--map-casing)) drop-shadow(0 0 2px var(--map-casing));
   pointer-events: none;
 }
+
+/* ---------------------------------------------------------------- night and leave time (r4, 1H) */
+
+/* "Primeira saída amanhã às 05:50 · programado": the start of a later-service option. */
+.trip-start {
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+/* "~12 min" of a bus on an inferred line: no Eta face, no dashed (programado) box. */
+.trip-approx {
+  align-self: flex-start;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+  font-size: var(--size-label-16);
+  line-height: var(--lh-label-16);
+  font-variant-numeric: tabular-nums;
+}
+.leave {
+  margin: 0 var(--space-4) var(--space-3);
+}
+.leave-line {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--size-label-16);
+  line-height: var(--lh-label-16);
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
+}
+.leave-tag {
+  font-weight: var(--weight-regular);
+  white-space: nowrap;
+}
+.trip-start-tag {
+  white-space: nowrap;
+}
+/* "Me avise" and "Acompanhar viagem" in one row; they wrap only on the narrowest phones. */
+.leave-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.leave-actions:empty {
+  display: none;
+}
+.leave-actions .btn {
+  flex: 1 1 auto;
+  min-height: 48px;
+  margin: 0;
+}
+/* Off: outlined, as "Acompanhar viagem"; on: the filled button. */
+.leave-alert[aria-pressed='false'] {
+  background: transparent;
+  border-color: var(--color-border);
+  color: var(--color-text-primary);
+}
+.leave .hint {
+  margin: var(--space-2) 0 0;
+}

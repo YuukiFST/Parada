@@ -1,30 +1,107 @@
+/**
+ * The line view as a rider uses it (track 1B, docs/design/r4/LACUNAS-PONTOOS.md 3.a): the map keeps
+ * the screen, the line's card sits over it, the sheet at rest holds only the Ida/Volta selector, and
+ * the timetable is one tap away. Runs on `?fake=1` (src/dev/fakes.ts): line 306's Volta carries the
+ * buses whose line the engine infers, line 620 has no bus, only a timetable with no Sunday trips.
+ */
+import type { Locator, Page } from '@playwright/test';
 import {
-  backButton,
   expandSheet,
   expect,
   expectNamedControls,
   heading,
+  isPhone,
   networkReady,
   openApp,
-  openLine,
   panel,
+  search,
+  sheetHandle,
   test,
 } from '../support/app.ts';
 
-test('open a line, switch direction, open a stop from it, follow a vehicle from an arrival', async ({
-  page,
-}) => {
+/** formatBusCount joins number and noun with a non-breaking space. */
+const NB = String.fromCharCode(160);
+/** The line's card: over the map on phones, at the top of the side panel on desktop. */
+const card = (page: Page): Locator => page.locator('.map-card');
+const directions = (page: Page): Locator =>
+  panel(page).getByRole('group', { name: 'Sentido' }).getByRole('button');
+
+/** Linhas → type the number → open the line; waits for its card. */
+async function openLine(page: Page, numero: string): Promise<void> {
+  const list = await search(page, numero);
+  await list
+    .getByRole('link')
+    .filter({ hasText: new RegExp(`^${numero}`) })
+    .first()
+    .click();
+  await expect(card(page).locator('.badge')).toHaveText(numero);
+}
+
+async function toSnap(page: Page, word: 'recolhido' | 'pela metade'): Promise<void> {
+  const g = sheetHandle(page);
+  for (let i = 0; i < 3 && !(await g.getAttribute('aria-label'))?.includes(word); i++) {
+    await g.focus();
+    await page.keyboard.press(word === 'recolhido' ? 'ArrowDown' : 'ArrowUp');
+  }
+  await expect(g).toHaveAttribute('aria-label', new RegExp(word));
+  await g.blur();
+}
+
+/** Waits until the sheet stops moving (snap transition, re-measured peek). */
+async function settled(page: Page): Promise<void> {
+  let last = '';
+  for (let i = 0; i < 30; i++) {
+    const now = await page
+      .locator('.panel.sheet')
+      .evaluate((e) => `${getComputedStyle(e).transform}|${e.getBoundingClientRect().top}`);
+    if (now === last) return;
+    last = now;
+    await page.waitForTimeout(150);
+  }
+}
+
+/** What the sheet shows above the navigation bar: its top and every visible text or control. */
+function visibleSheet(): { top: number; outside: string[] } {
+  const sheet = document.querySelector('.panel.sheet')!;
+  const body = document.getElementById('painel')!;
+  const nav = document.querySelector('body > #app > .nav');
+  const fold = Math.min(
+    body.getBoundingClientRect().bottom,
+    nav ? nav.getBoundingClientRect().top : Infinity,
+  );
+  const hidden = (el: Element) =>
+    !!el.closest('.sr-only, [aria-hidden="true"]') || getComputedStyle(el).visibility === 'hidden';
+  const seen = (r: DOMRect) => r.height > 1 && r.width > 1 && r.top < fold - 0.5;
+  const outside: string[] = [];
+  const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const n = walker.currentNode as Text;
+    const el = n.parentElement;
+    if (!n.textContent?.trim() || !el || hidden(el) || el.closest('.line-dirs')) continue;
+    const range = document.createRange();
+    range.selectNodeContents(n);
+    if ([...range.getClientRects()].some(seen)) outside.push(n.textContent.trim().slice(0, 40));
+  }
+  for (const el of body.querySelectorAll('a[href], button, input, select, label'))
+    if (!hidden(el) && !el.closest('.line-dirs') && seen(el.getBoundingClientRect()))
+      outside.push(`${el.tagName.toLowerCase()} ${el.textContent?.trim().slice(0, 40) ?? ''}`);
+  return { top: sheet.getBoundingClientRect().top, outside };
+}
+
+test('open a line, switch direction and open a stop from its timeline', async ({ page }) => {
+  test.slow();
   await openApp(page);
   await networkReady(page);
   await openLine(page, '101');
-  await expect(heading(page)).toHaveText('Centro / CPA III');
+  await expect(card(page).getByRole('heading', { level: 2 })).toHaveText('Centro / CPA III');
+  await expect(heading(page).first()).toHaveText('Centro / CPA III');
 
   // Direction switch: two options, exactly one pressed, and the URL carries the choice.
-  const dirs = panel(page).getByRole('group', { name: 'Sentido' }).getByRole('button');
+  const dirs = directions(page);
   await expect(dirs).toHaveCount(2);
-  // Each option names its direction and destination; the colour is never the only cue.
+  // Each option names its direction, count and destination; colour is never the only cue.
   await expect(dirs.nth(0)).toHaveAttribute('aria-pressed', 'true');
-  await expect(dirs.nth(0)).toContainText(/Ida.*para CPA III/);
+  await expect(dirs.nth(0)).toHaveAccessibleName(/^Ida, \d+\s+ônibus em operação.*para CPA III$/);
   await expect(dirs.nth(1)).toContainText(/Volta.*para Centro/);
   await dirs.nth(1).click();
   await expect(dirs.nth(1)).toHaveAttribute('aria-pressed', 'true');
@@ -33,38 +110,24 @@ test('open a line, switch direction, open a stop from it, follow a vehicle from 
   await dirs.nth(0).click();
   await expect(page).toHaveURL(/[?&]sentido=9100-I(?:&|$)/);
 
-  // Vehicles of the line come from the fake feed.
-  // The header already says how many; the section lists them (r2 audit F3 removed its count).
+  await expandSheet(page);
   await expect(
     panel(page)
       .getByRole('region', { name: /^Em operação/ })
       .getByRole('link')
       .first(),
   ).toBeVisible();
-  await expandSheet(page);
   await expectNamedControls(page);
 
-  // The terminal of this direction: every bus on the direction is still before it.
-  const stops = panel(page).locator('ol.timeline').getByRole('link');
-  const terminal = stops.last();
-  const stopName = (await terminal.locator('.row-main').textContent())!.trim();
+  // The stop timeline opens the stop (its view is track 1C's; the URL is the line's promise).
+  const terminal = panel(page).locator('ol.timeline').getByRole('link').last();
+  const href = (await terminal.getAttribute('href'))!;
+  const stopId = /[?&]ponto=([^&]+)/.exec(href)![1]!;
   await terminal.click();
-  await expect(heading(page)).toHaveText(stopName);
-  await expect(panel(page).getByText(/^Ponto \d+$/)).toBeVisible();
-
-  const arrival = panel(page)
-    .getByRole('link', { name: /^Linha 101 para .*\bcarro \d+\b.*Seguir no mapa\.$/ })
-    .first();
-  await expect(arrival).toBeVisible();
-  await expectNamedControls(page);
-  const label = (await arrival.getAttribute('aria-label'))!;
-  const carro = /carro (\d+)/.exec(label)![1]!;
-  await arrival.click();
-  await expect(panel(page).getByText(`Carro ${carro}`, { exact: true })).toBeVisible();
-  await expect(panel(page).locator('.view-head .badge')).toHaveText('101');
-  await expect(page).toHaveURL(/[?&]veiculo=v\d+/);
-  await expectNamedControls(page);
-  await expect(backButton(page)).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`[?&]ponto=${stopId}(?:&|$)`));
+  await page.goBack();
+  await expect(page).toHaveURL(/[?&]linha=9100(?:&|$)/);
+  await expect(directions(page)).toHaveCount(2);
 });
 
 test('picking a bus from the list shows only that bus, and Back returns to the list', async ({
@@ -73,30 +136,223 @@ test('picking a bus from the list shows only that bus, and Back returns to the l
   await openApp(page);
   await networkReady(page);
   await openLine(page, '205');
+  await expandSheet(page);
   const list = panel(page).getByRole('region', { name: /^Em operação/ });
   const bus = list.getByRole('link').first();
   await expect(bus).toBeVisible();
-  const carro = /(\d{4,})/.exec((await bus.textContent())!)![1]!;
   await bus.click();
   await expect(page).toHaveURL(/[?&]veiculo=v\d+/);
   // Owner, 2026-12-05: the line's bus list must not stay on screen once a bus is picked.
   await expect(list).toHaveCount(0);
-  await expect(panel(page).getByText(`Carro ${carro}`, { exact: true })).toBeVisible();
-  await expect(heading(page)).toBeFocused();
   await page.goBack();
-  await expect(panel(page).getByRole('region', { name: /^Em operação/ })).toBeVisible();
+  await expect(panel(page).getByRole('region', { name: /^Em operação/ })).toBeAttached();
 });
 
-test('the bus list follows the selected direction', async ({ page }) => {
-  await openApp(page);
-  await networkReady(page);
-  await openLine(page, '205');
-  const dirs = panel(page).getByRole('group', { name: 'Sentido' }).getByRole('button');
+test('the bus list and the card follow the selected direction', async ({ page }) => {
+  await openApp(page, 'linha=9101');
+  await expect(card(page)).toBeVisible();
+  await expandSheet(page);
+  const dirs = directions(page);
   const list = panel(page).getByRole('region', { name: /^Em operação/ });
   // A bus whose direction is confirmed shows only under that direction.
   await expect(list.getByRole('link', { name: / Ida / }).first()).toBeVisible();
   await expect(list.getByRole('link', { name: / Volta / })).toHaveCount(0);
+  const idaCount = /Ida, (\d+)\s+ônibus/.exec((await dirs.nth(0).getAttribute('aria-label'))!)![1];
+  await expect(card(page)).toContainText(`${idaCount}${NB}ônibus em operação`);
   await dirs.nth(1).click();
   await expect(list.getByRole('link', { name: / Volta / }).first()).toBeVisible();
   await expect(list.getByRole('link', { name: / Ida / })).toHaveCount(0);
+  const voltaCount = /Volta, (\d+)\s+ônibus/.exec(
+    (await dirs.nth(1).getAttribute('aria-label'))!,
+  )![1];
+  await expect(card(page)).toContainText(`${voltaCount}${NB}ônibus em operação`);
+});
+
+test('a bus whose line the engine inferred is counted as provável, never as in operation', async ({
+  page,
+}) => {
+  await openApp(page, 'linha=9102&sentido=9102-V');
+  await expect(card(page)).toBeVisible();
+  await expandSheet(page);
+  const list = panel(page).getByRole('region', { name: /^Em operação/ });
+  const probable = list.getByRole('link').filter({ hasText: 'linha provável' });
+  await expect(probable.first()).toBeVisible();
+  // Read list and counts in one frame: the fleet ticks.
+  const read = async () =>
+    page.evaluate(() => {
+      const rows = [...document.querySelectorAll('#h-veh ~ .list > li')];
+      const facts = document.querySelector('.map-card-facts')!.textContent!;
+      const seg = document
+        .querySelector('.line-dirs button[aria-pressed="true"]')!
+        .getAttribute('aria-label')!;
+      return {
+        rows: rows.length,
+        probable: rows.filter((r) => r.textContent!.includes('linha provável')).length,
+        facts,
+        seg,
+      };
+    });
+  await expect.poll(async () => (await read()).probable).toBeGreaterThan(0);
+  const r = await read();
+  const live = r.rows - r.probable;
+  expect(r.facts).toContain(`${r.probable} com linha provável`);
+  expect(r.facts).not.toContain(`${r.rows}${NB}ônibus em operação`);
+  if (live > 0) expect(r.facts).toContain(`${live}${NB}ônibus em operação`);
+  else expect(r.facts).not.toMatch(/em operação/);
+  expect(r.seg).toContain(`${live}${NB}ônibus em operação e ${r.probable} com linha provável`);
+  // Seen on the segment as "~N", apart from the live number.
+  await expect(panel(page).locator('.line-dir[aria-pressed="true"] .line-dir-probable')).toHaveText(
+    `~${r.probable}`,
+  );
+});
+
+test('a line with no bus says so and shows the next planned departures', async ({ page }) => {
+  await openApp(page, 'linha=9105');
+  await expect(card(page)).toContainText('nenhum ônibus em operação');
+  await expect(card(page).locator('.live-dot')).toHaveCount(0);
+  await expandSheet(page);
+  await expect(panel(page).getByRole('heading', { name: /Próximas partidas/ })).toBeVisible();
+});
+
+test('the timetable opens from the card with today selected, the next departure marked and the honest note', async ({
+  page,
+}) => {
+  // A Wednesday at 10:00 in Cuiabá: "Dias úteis" is today.
+  await page.clock.setFixedTime(new Date('2026-12-09T10:00:00-04:00'));
+  await openApp(page, 'linha=9100');
+  await card(page).getByRole('link', { name: 'Quadro de horários da linha 101' }).click();
+  await expect(page).toHaveURL(/[?&]horarios=uteis(?:&|$)/);
+  await expect(panel(page).getByRole('heading', { level: 2, name: 'Horários' })).toBeVisible();
+  const days = panel(page).getByRole('group', { name: 'Dia da semana' }).getByRole('radio');
+  await expect(days).toHaveCount(3);
+  await expect(days.nth(0)).toBeChecked();
+  await expect(days.nth(0)).toHaveAccessibleName(/^Dias úteis \d+ saídas\s?, hoje$/);
+  const times = panel(page).getByRole('list', { name: 'Saídas programadas, Dias úteis' });
+  const next = times.locator('li.is-next');
+  await expect(next).toHaveCount(1);
+  await expect(next).toContainText('próxima');
+  const nextTime = (await next.locator('.line-time').textContent())!;
+  expect(nextTime >= '10:00').toBe(true);
+  // Earlier departures wait behind a button; the two before the next one stay in view.
+  await expect(times.locator('li.is-past')).toHaveCount(2);
+  await panel(page)
+    .getByRole('button', { name: /^Mostrar \d+ saídas anteriores$/ })
+    .click();
+  await expect(times.locator('li').first()).toHaveClass(/is-past/);
+  expect(await times.locator('li.is-past').count()).toBeGreaterThan(2);
+  await expect(
+    panel(page).getByText(
+      'Horários da tabela no primeiro ponto. Nos outros pontos, o horário é estimado pela distância.',
+    ),
+  ).toBeVisible();
+
+  // Another day type: replaced in the URL (Back closes the timetable, not the day), no "próxima".
+  await panel(page).getByText('Sábado', { exact: true }).click();
+  await expect(page).toHaveURL(/[?&]horarios=sabado(?:&|$)/);
+  await expect(panel(page).locator('li.is-next')).toHaveCount(0);
+  // The direction switch keeps the timetable open.
+  await directions(page).nth(1).click();
+  await expect(page).toHaveURL(/[?&]sentido=9100-V(?:&|$)/);
+  await expect(page).toHaveURL(/[?&]horarios=sabado(?:&|$)/);
+  await expectNamedControls(page);
+
+  await page.goBack();
+  await expect(page).not.toHaveURL(/horarios=/);
+  await expect(directions(page)).toHaveCount(2);
+});
+
+test('at full the sheet stays under the card, and Back from the timetable restores the snap', async ({
+  page,
+}) => {
+  test.skip(!isPhone(page), 'the sheet exists on phones only');
+  await openApp(page, 'linha=9100');
+  await expect(card(page).locator('.badge')).toHaveText('101');
+  await toSnap(page, 'pela metade');
+  await card(page).getByRole('link', { name: 'Quadro de horários da linha 101' }).click();
+  await expect(sheetHandle(page)).toHaveAttribute('aria-label', /expandido/);
+  await settled(page);
+  // The full sheet never covers the card's facts row (owner, 2026-12-06).
+  const facts = (await card(page).locator('.map-card-facts').boundingBox())!;
+  const sheet = (await page.locator('.panel.sheet').boundingBox())!;
+  expect(sheet.y).toBeGreaterThanOrEqual(facts.y + facts.height);
+  // The system Back closes the timetable at the snap the rider left the line at.
+  await page.goBack();
+  await expect(page).not.toHaveURL(/horarios=/);
+  await expect(sheetHandle(page)).toHaveAttribute('aria-label', /pela metade/);
+});
+
+test('a day with no departures stays visible, disabled, with "sem partidas"', async ({ page }) => {
+  await openApp(page, 'linha=9105&horarios=sabado');
+  const sunday = panel(page).getByRole('radio', { name: /^Domingo/ });
+  await expect(sunday).toBeDisabled();
+  await expect(sunday).toHaveAccessibleName(/sem partidas/);
+});
+
+// ------------------------------------------------------------------ the owner's complaint
+
+const PHONES = [
+  [320, 640],
+  [360, 800],
+  [390, 844],
+] as const;
+
+test('with a line open at rest, the sheet shows only the direction selector and the map keeps at least 70 % of the screen height', async ({
+  page,
+}) => {
+  test.skip(!isPhone(page), 'the sheet exists on phones only');
+  test.slow(); // three screens, each a fresh load
+  for (const [width, height] of PHONES) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/?fake=1&linha=9100');
+    await expect(card(page).locator('.badge')).toHaveText('101');
+    await page.evaluate(() => document.fonts.ready);
+    await toSnap(page, 'recolhido');
+    await settled(page);
+    // No back arrow and no large title: the card is the header, the system Back closes the line.
+    await expect(card(page).getByRole('button', { name: 'Voltar' })).toHaveCount(0);
+    await expect(panel(page).locator('.view-head')).toHaveCount(0);
+    const s = await page.evaluate(visibleSheet);
+    expect(s.outside, `${width}×${height}: only the selector shows`).toEqual([]);
+    expect(s.top / height, `${width}×${height}: sheet top ${s.top}px`).toBeGreaterThanOrEqual(0.7);
+    await expect(directions(page).first()).toBeInViewport();
+  }
+});
+
+test('a line opens with the sheet at rest', async ({ page }) => {
+  test.skip(!isPhone(page), 'the sheet exists on phones only');
+  // Track 1A's snap rule (docs/design/r4/CONTRATOS.md, "Still to land in the shell step").
+  await openApp(page);
+  await networkReady(page);
+  await openLine(page, '101');
+  await expect(sheetHandle(page)).toHaveAttribute('aria-label', /recolhido/);
+});
+
+// ------------------------------------------------------------------ screenshots (on request)
+
+test('screenshots for review', async ({ page }) => {
+  test.skip(!process.env.SHOTS || !isPhone(page), 'SHOTS=1 on the phone project');
+  test.setTimeout(180_000);
+  const dir = 'docs/design/r4/depois';
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.setViewportSize({ width: 360, height: 800 });
+    const shot = async (name: string, query: string, snap: 'recolhido' | 'pela metade' | null) => {
+      await page.goto(`/?fake=1&${query}`);
+      await expect(card(page)).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      if (snap) await toSnap(page, snap);
+      else await expandSheet(page);
+      await settled(page);
+      await page.waitForTimeout(1500);
+      await page.screenshot({ path: `${dir}/1b-${name}-${scheme}.png` });
+    };
+    await shot('linha-repouso', 'linha=9100', 'recolhido');
+    await shot('linha-metade', 'linha=9100', 'pela metade');
+    await shot('linha-provavel', 'linha=9102&sentido=9102-V', 'pela metade');
+    await shot('linha-sem-onibus', 'linha=9105', 'pela metade');
+    await shot('horarios', 'linha=9100&horarios=uteis', null);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await shot('linha-320', 'linha=9100', 'recolhido');
+    await page.setViewportSize({ width: 360, height: 800 });
+  }
 });

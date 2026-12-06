@@ -4,7 +4,8 @@
 // metric when its median is worse than the baseline median by more than that tolerance.
 // Deterministic metrics (build bytes, engine precision on a fixed recording) have range 0, so their
 // floor is the tolerance: 0 bytes, and the precision a report prints (1 m, 1 s).
-// `machine: true` (and every load.* and runtime.* metric) depends on the machine: it is gated only
+// `record: true`: measured, printed and written by --update, never a regression (not ratcheted yet).
+// `machine: true` (and every load.*, runtime.* and ttu.* metric) depends on the machine: it is gated only
 // against a baseline measured on the same machine.
 /**
  * Recordings whose rider-visible invariants (scripts/eval/invariants.ts, the `invariants` block of
@@ -52,6 +53,10 @@ export const METRICS = [
     { id: `load.${p}.vehicles_ms`, unit: 'ms', better: 'lower', floor: 20 },
   ]),
   { id: 'load.requests_to_shell', unit: 'n', better: 'lower', floor: 0 },
+  // ttu — time to usable, CPU 4x and slow 4G, first visit (measure/browser.mjs). Recorded, not
+  // gated (`record: true`): the ratchet comes with phase 2 (LACUNAS-PONTOOS.md §4).
+  { id: 'ttu.first_panel_ms', unit: 'ms', better: 'lower', floor: 50, record: true },
+  { id: 'ttu.search_ms', unit: 'ms', better: 'lower', floor: 50, record: true },
   // runtime — CPU 4x, 450 fake buses (measurement-only build), 10 s of pan and zoom
   { id: 'runtime.longtasks_count', unit: 'n', better: 'lower', floor: 2 },
   { id: 'runtime.longtasks_ms', unit: 'ms', better: 'lower', floor: 100 },
@@ -89,6 +94,10 @@ export const METRICS = [
     'cold_nofav',
     'warm_nofav',
     'warm_2fav',
+    'tab_lines',
+    'tab_stops',
+    'category',
+    'place',
     'line',
     'stop',
     'saver_line',

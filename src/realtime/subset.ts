@@ -2,12 +2,13 @@
  * Subset requests: which buses one rider's screen needs, so the feed carries only those.
  *
  *   GET /api/vehicles?linhas=<routeId,...>&bbox=<w,s,e,n;w,s,e,n...>&ids=<vehicleId,...>&amostra=<k>
- *   GET /api/vehicles?todos=1   the whole fleet in the compact format (fleet-number search)
+ *   GET /api/vehicles?todos=1   the whole fleet in the compact format (no current client asks)
  *
  * A bus is in the subset when its feed line is one of `linhas`, when it has no feed line and its
  * position is inside one of the `bbox` boxes (the client sends one box per requested line, around
  * that line's shapes, so the engine can still infer an unlabelled bus onto it), or when its id is
- * one of `ids` (the bus the rider follows), or when it has a feed line and its id hashes into the
+ * one of `ids` (the bus the rider follows, or a fleet number typed in Linhas: an id also matches the
+ * bus's fleet number without leading zeros), or when it has a feed line and its id hashes into the
  * probe sample (`amostra=k`: one bus in k of the labelled fleet, always the same ones). The probes
  * are never drawn; they keep the engine's fleet-wide pace factor as good as with the whole fleet
  * (docs/dados-moveis.md, "Precisão no subconjunto"). A request with any of these parameters gets the compact
@@ -148,14 +149,16 @@ export function parseSubset(params: URLSearchParams): Subset | null | 'bad' {
 }
 
 /** Membership test with the subset's lists turned into sets once. */
-export function subsetMatcher(s: Subset): (v: Pick<SlimVehicle, 'i' | 'r' | 'a' | 'o'>) => boolean {
+export function subsetMatcher(
+  s: Subset,
+): (v: Pick<SlimVehicle, 'i' | 'l' | 'r' | 'a' | 'o'>) => boolean {
   if (s.all) return () => true;
   const lines = new Set(s.lines);
   const ids = new Set(s.ids);
   const boxes = s.boxes;
   const k = s.probe ?? 0;
   return (v) => {
-    if (ids.has(v.i)) return true;
+    if (ids.has(v.i) || (ids.size > 0 && ids.has(v.l.replace(/^0+(?=\d)/, '')))) return true;
     if (v.r !== null) return lines.has(v.r) || (k > 0 && fnvNum(v.i) % k === 0);
     for (const b of boxes)
       if (v.o >= b[0] && v.o <= b[2] && v.a >= b[1] && v.a <= b[3]) return true;

@@ -37,8 +37,13 @@ export async function openTab(page: Page, name: TabName): Promise<void> {
   await expect(panel(page).getByRole('heading', { level: 2, name, exact: true })).toBeVisible();
 }
 export const heading = (page: Page): Locator => panel(page).getByRole('heading', { level: 2 });
+/** In the panel, or in the card over the map for the line and vehicle views (on phones, the top bar). */
 export const backButton = (page: Page): Locator =>
-  panel(page).getByRole('button', { name: 'Voltar', exact: true });
+  page
+    .locator('#painel, .map-card')
+    .getByRole('button', { name: 'Voltar', exact: true })
+    .filter({ visible: true })
+    .first();
 export const sheetHandle = (page: Page): Locator =>
   page.getByRole('button', { name: /^Painel .*Toque para alternar o tamanho\.$/ });
 
@@ -93,8 +98,9 @@ export async function openLine(page: Page, numero: string): Promise<void> {
     .filter({ hasText: new RegExp(`^${numero}`) })
     .first()
     .click();
-  await expect(heading(page)).toBeVisible();
-  await expect(panel(page).locator('.view-head .badge')).toHaveText(numero);
+  await expect(page).toHaveURL(/linha=/);
+  // The plate is in the card over the map (on phones in the top bar, outside the panel).
+  await expect(page.locator('.map-card .badge').first()).toHaveText(numero);
 }
 
 // ------------------------------------------------------------------ accessibility

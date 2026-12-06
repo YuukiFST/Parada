@@ -6,8 +6,9 @@
  * - A line: its buses. A stop: the buses of the lines serving it. A bus: its line's buses, or
  *   only that bus while it has no line (reported or inferred).
  * - Perto, with the location known: the lines serving the nearby stops listed.
- * - Linhas: the favourite lines on the map; while the query has a digit (it can be a fleet
- *   number), the feed carries the whole fleet so a bus can be found by its number.
+ * - Linhas: the favourite lines on the map; a query of 3 or more digits that is no line number is
+ *   a fleet number, asked for by `ids` (the server matches a bus's id or its fleet number), never
+ *   the whole fleet (docs/dados-moveis.md).
  * - Como chegar (trip list and detail), and Perto with a destination: the lines the trip views
  *   list (`tripLines`: first legs of the shown options, the itinerary's lines, the lines that
  *   reach the destination). The endpoint chooser: the favourite lines.
@@ -37,7 +38,9 @@ export interface Interest {
   lines: string[];
   /** Buses drawn and fetched whatever their line. */
   ids: string[];
-  /** The feed carries the whole fleet (fleet-number search); the map still draws `lines`/`ids`. */
+  /** Lines fetched but not drawn: those of stops with an active "Me avise" alert. */
+  watch: string[];
+  /** The feed carries the whole fleet; no screen asks for it (kept for the wire format). */
   all: boolean;
 }
 
@@ -53,9 +56,24 @@ export interface InterestInput {
   query: string;
   /** Lines the trip views ask for (src/state/trip.ts); empty outside them. */
   tripLines?: readonly string[];
+  /** Lines of stops with an unfired alert (src/state/alertWatch.ts), on every screen. */
+  watchLines?: readonly string[];
 }
 
 const uniq = (xs: Iterable<string>): string[] => [...new Set(xs)];
+const stripZeros = (s: string): string => s.replace(/^0+(?=\d)/, '');
+
+/**
+ * The fleet number a Linhas query asks the feed for: 3 or more digits ("4114", "carro 4114") that
+ * are no line's number nor its start; null otherwise ("60" and "604" ask for nothing).
+ */
+export function fleetQueryId(net: Network | null, query: string): string | null {
+  const m = /^(?:carro\s*)?(\d{3,})$/.exec(query.trim().toLowerCase());
+  if (!m || !net) return null;
+  const digits = stripZeros(m[1]!);
+  for (const l of net.lines) if (stripZeros(l.numero).startsWith(digits)) return null;
+  return digits;
+}
 
 function linesOfStops(net: Network, stopIds: readonly string[]): string[] {
   const out = new Set<string>();
@@ -69,6 +87,15 @@ function linesOfStops(net: Network, stopIds: readonly string[]): string[] {
 }
 
 export function interestOf(i: InterestInput): Interest {
+  const it = screenInterest(i);
+  const net = i.net;
+  const watch = net
+    ? (i.watchLines ?? []).filter((id) => net.lineById.has(id) && !it.lines.includes(id))
+    : [];
+  return { ...it, watch };
+}
+
+function screenInterest(i: InterestInput): Omit<Interest, 'watch'> {
   const r = i.route;
   const net = i.net;
   const known = (ids: readonly string[]) => (net ? ids.filter((id) => net.lineById.has(id)) : []);
@@ -85,8 +112,10 @@ export function interestOf(i: InterestInput): Interest {
       return { lines: net ? linesOfStops(net, i.nearStops) : [], ids: [], all: false };
     case 'trip':
       return { lines: uniq(known(i.tripLines ?? [])), ids: [], all: false };
-    case 'lines':
-      return { lines: uniq(known(i.favLines)), ids: [], all: /\d/.test(i.query) };
+    case 'lines': {
+      const car = fleetQueryId(net, i.query);
+      return { lines: uniq(known(i.favLines)), ids: car ? [car] : [], all: false };
+    }
     default:
       return { lines: uniq(known(i.favLines)), ids: [], all: false };
   }
@@ -116,5 +145,10 @@ export function subsetOf(net: Network | null, it: Interest): Subset {
       if (b) boxes.push(b);
     }
   }
-  return { lines: it.lines, boxes, ids: it.ids, probe: PROBE_EVERY };
+  // Watched lines travel without boxes: an alert never rests on an inferred line. Probes serve the
+  // pace of a line's buses: a bus or fleet number alone travels without them.
+  const lines = [...it.lines, ...it.watch];
+  return lines.length
+    ? { lines, boxes, ids: it.ids, probe: PROBE_EVERY }
+    : { lines: [], boxes, ids: it.ids };
 }

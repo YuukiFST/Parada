@@ -41,11 +41,35 @@ export function setThemePref(pref: ThemePref): void {
   }
 }
 
+/** The browser's deferred install prompt (Chromium's `beforeinstallprompt`). */
+export interface InstallPromptEvent extends Event {
+  prompt(): Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+/**
+ * Ajustes → "Instalar na tela inicial": shown only while the browser offers it. Caught here, at
+ * start, because the event fires once per page load, before the Ajustes chunk may be loaded.
+ */
+export const installPrompt = signal<InstallPromptEvent | null>(null);
+/** Running as the installed app, or installed during this visit. */
+export const appInstalled = signal(false);
+
 /** Keys left by the retired second style (docs/design/arquivo/DESIGN-TEMA-2.md); read by nothing. */
 const RETIRED_KEYS = ['bau:estilo', 'bau:vidro-blur'];
 
 export function startTheme(): void {
   mq?.addEventListener('change', (e) => (systemDark.value = e.matches));
+  addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    installPrompt.value = e as InstallPromptEvent;
+  });
+  addEventListener('appinstalled', () => {
+    installPrompt.value = null;
+    appInstalled.value = true;
+  });
+  appInstalled.value =
+    (typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches) ||
+    (navigator as { standalone?: boolean }).standalone === true;
   try {
     const s = safeLocalStorage();
     for (const k of RETIRED_KEYS) s?.removeItem(k);

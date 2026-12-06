@@ -48,7 +48,8 @@ test('searching a place lists the options, and an option opens its steps', async
   await searchBox(page).fill('shopping barao');
   const place = panel(page).getByRole('link', { name: /^Shopping Barão, lugar, Shopping/ });
   await expect(place).toBeVisible();
-  await place.click();
+  await place.click(); // the place view (track 1E), then its "Como chegar"
+  await panel(page).getByRole('link', { name: 'Como chegar', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`para=lugar%3A${SHOPPING}`));
   await expect(page).not.toHaveURL(/de=/);
   await expect(panel(page).getByRole('heading', { level: 2, name: 'Como chegar' })).toBeVisible();
@@ -140,6 +141,10 @@ test('keyboard only: search a place, open the list and an option, and come back'
   const place = panel(page).getByRole('link', { name: /^Shopping Barão, lugar/ });
   await expect(place).toBeVisible();
   await tabTo(page, place);
+  await page.keyboard.press('Enter'); // the place view (track 1E), then its "Como chegar"
+  const go = panel(page).getByRole('link', { name: 'Como chegar', exact: true });
+  await expect(go).toBeVisible();
+  await tabTo(page, go);
   await page.keyboard.press('Enter');
   const listHeading = panel(page).getByRole('heading', { level: 2, name: 'Como chegar' });
   await expect(listHeading).toBeFocused();

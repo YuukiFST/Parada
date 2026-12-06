@@ -6,6 +6,10 @@
  * network); `&frota=<n>` sets the size of the fake fleet (default 40, at most 2000). Both params
  * survive in-app navigation (src/state/router.ts).
  *
+ * The engine and the feed are a chunk of their own (`loadRealtime`, src/state/realtimeDeps.ts),
+ * fetched next to network.json: neither can run before the network arrives, so the entry does not
+ * carry them.
+ *
  * `FAKES_BUILT` is a compile-time constant: `true` under `vite` (dev) and in the measurement-only
  * build of the perf ratchet (`VITE_PARADA_FAKES=1`, .perf/measure/build.mjs), `false` in every other
  * build, where the fakes module is unreferenced and tree-shaken out of the bundle.
@@ -20,8 +24,8 @@ import {
   type Schedules,
 } from '../data';
 import * as fakes from '../dev/fakes';
-import { createEngine as realCreateEngine, type EngineOptions } from '../engine';
-import { createFeed as realCreateFeed, type Subset } from '../realtime';
+import type { EngineOptions } from '../engine';
+import type { Subset } from '../realtime';
 
 /** Network plus the optional feed metadata and trip-minute table the real data carries. */
 export type AppNetwork = Network & {
@@ -41,6 +45,10 @@ export type AppEngine = Engine & {
     toM: number,
     nowMs: number,
   ): { sec: number; learnedN: number };
+  /** Last reported line per bus from GET /api/memoria, as a prior (docs/precisao-linha-nao-informada.md). */
+  importLineMemory?(json: string): void;
+  /** The timetable, for the inference's departure check; null clears it. */
+  setTimetable?(s: Schedules | null): void;
 };
 
 /**
@@ -50,7 +58,22 @@ export type AppEngine = Engine & {
 export type AppFeed = Feed & {
   setSubset?(subset: Subset | null): void;
   setSaver?(on: boolean): void;
+  /** Listener for the line memory body (at most once per session and hour, never with the saver). */
+  onLineMemory?(fn: ((json: string) => void) | null): void;
 };
+
+export interface FeedOptions {
+  /**
+   * The live endpoint answered with a quota or server error (HTTP 429 or 5xx: over the Worker's
+   * daily request limit, Cloudflare answers with an error page), or answered again after one.
+   */
+  onUnavailable?(unavailable: boolean): void;
+}
+
+export interface RealtimeDeps {
+  createFeed(handlers: FeedHandlers, options?: FeedOptions): AppFeed;
+  createEngine(network: Network, options?: EngineOptions): AppEngine;
+}
 
 const FAKES_BUILT: boolean = import.meta.env.DEV || import.meta.env.VITE_PARADA_FAKES === '1';
 
@@ -72,10 +95,11 @@ export const loadNetwork: () => Promise<AppNetwork> =
 export const loadSchedules: () => Promise<Schedules> =
   FAKES_BUILT && usingFakes ? fakes.loadSchedules : realLoadSchedules;
 
-export const createFeed: (handlers: FeedHandlers) => AppFeed =
+/** The engine and the feed: the fakes in place, the real ones as a chunk of their own. */
+export const loadRealtime = (): Promise<RealtimeDeps> =>
   FAKES_BUILT && usingFakes
-    ? fakes.createFakeFeed(fakeFleetSize(params().toString()))
-    : realCreateFeed;
-
-export const createEngine: (network: Network, options?: EngineOptions) => AppEngine =
-  FAKES_BUILT && usingFakes ? fakes.createEngine : realCreateEngine;
+    ? Promise.resolve({
+        createFeed: fakes.createFakeFeed(fakeFleetSize(params().toString())),
+        createEngine: fakes.createEngine,
+      })
+    : import('./realtimeDeps').then((m) => m.realtimeDeps);

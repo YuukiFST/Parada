@@ -28,7 +28,7 @@ const base = (over: Partial<InterestInput>): InterestInput => ({
 
 describe('interestOf', () => {
   it('Início with no favourites: nothing at all', () => {
-    expect(interestOf(base({}))).toEqual({ lines: [], ids: [], all: false });
+    expect(interestOf(base({}))).toEqual({ lines: [], ids: [], all: false, watch: [] });
   });
 
   it('Início with favourites: those lines only (unknown ids dropped)', () => {
@@ -45,10 +45,11 @@ describe('interestOf', () => {
       lines: [],
       ids: ['v1'],
       all: false,
+      watch: [],
     });
     expect(
       interestOf(base({ route: { view: 'vehicle', vehicleId: 'v1' }, vehicleLine: 'L2' })),
-    ).toEqual({ lines: ['L2'], ids: ['v1'], all: false });
+    ).toEqual({ lines: ['L2'], ids: ['v1'], all: false, watch: [] });
     expect(interestOf(base({ route: { view: 'near' } })).lines).toEqual([]);
     expect(interestOf(base({ route: { view: 'near' }, nearStops: ['S1'] })).lines).toHaveLength(2);
   });
@@ -57,7 +58,7 @@ describe('interestOf', () => {
 describe('subsetOf', () => {
   it('one box per line around its shapes, grown by the margin, and the probe rate', () => {
     const net = netWithStop();
-    const s = subsetOf(net, { lines: ['L1'], ids: [], all: false });
+    const s = subsetOf(net, { lines: ['L1'], ids: [], all: false, watch: [] });
     expect(s.probe).toBe(PROBE_EVERY);
     const b = lineBox(net, 'L1')!;
     expect(s.boxes).toEqual([b]);

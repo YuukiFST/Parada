@@ -14,6 +14,7 @@ import {
   planTrips,
   type Itinerary,
   type LatLng,
+  type LiveBus,
   type LiveItinerary,
   type NoRouteReason,
   type PlanPace,
@@ -28,7 +29,6 @@ import {
   OPTIONS_PLANNED,
   type OptionOrder,
 } from '../../state/plan';
-import { localTime } from '../../state/time';
 import { recents, saved } from '../../state/trip';
 import type { Endpoint } from '../../state/url';
 import { isInferred } from '../../state/vehicles';
@@ -173,14 +173,32 @@ export interface Planned {
   result: PlanResult;
   /** When the plan ran (ms, server-corrected). */
   at: number;
-  /** Planned for tomorrow's first service: nothing runs before then today. */
+  /** Nothing runs tonight: the bus options are for the next service (`result.nextService`). */
   tomorrow: boolean;
+  /** Buses on the road the plan used, by vehicle id (a later bus on these trajetos re-plans). */
+  liveIds: ReadonlySet<string>;
 }
 
-/** Local midnight of the next day + 5 h (first services), ms. */
-function tomorrowMorning(ms: number): number {
-  const lt = localTime(ms);
-  return ms + (86_400 - lt.secOfDay) * 1000 + 5 * 3600 * 1000;
+/**
+ * Buses on the road for trips past the timetable: drawn `on-route` with a match, so the 60 m and
+ * 180 s rules of arrivals hold; none offline (no live answer offline).
+ */
+export function liveBuses(now: number): LiveBus[] {
+  const eng = getEngine();
+  if (!eng || offlineNow()) return [];
+  const out: LiveBus[] = [];
+  for (const v of eng.views(now)) {
+    if (v.displayState !== 'on-route' || !v.match) continue;
+    const trajetoId = v.inferredTrajetoId ?? v.fix.trajetoId;
+    if (!trajetoId) continue;
+    out.push({
+      vehicleId: v.fix.id,
+      trajetoId,
+      distM: v.match.distM,
+      lineReported: !isInferred(v),
+    });
+  }
+  return out;
 }
 
 export function planOnce(
@@ -190,17 +208,40 @@ export function planOnce(
   to: LatLng,
   walkM: number,
 ): Planned {
-  const ix = planIndexFor(net);
   const at = nowMs();
-  const q = { from, to, maxWalkM: walkM, limit: OPTIONS_PLANNED + 1, schedules: sch };
-  const result = planTrips(ix, { ...q, departAtMs: at, pace: paceNow(net, sch, at) });
-  if (result.noRoute === 'sem-servico-no-horario') {
-    const t = tomorrowMorning(at);
-    const next = planTrips(ix, { ...q, departAtMs: t, pace: paceNow(net, sch, t) });
-    if (next.itineraries.some((i) => !i.walkOnly)) return { result: next, at: t, tomorrow: true };
+  const buses = liveBuses(at);
+  const result = planTrips(planIndexFor(net), {
+    from,
+    to,
+    maxWalkM: walkM,
+    limit: OPTIONS_PLANNED + 1,
+    schedules: sch,
+    departAtMs: at,
+    pace: paceNow(net, sch, at),
+    live: { buses },
+    nextDay: true,
+  });
+  // The router's first departure is a ranking estimate; the rows show the timetable's own times,
+  // so the plan states the earliest of those and the lead line and the rows never disagree.
+  const next = result.nextService;
+  if (next) {
+    const starts = result.itineraries
+      .filter((it) => !it.walkOnly)
+      .map((it) => liveOf(it, sch, at).startsLater?.departureMs)
+      .filter((ms): ms is number => ms !== undefined);
+    if (starts.length) next.firstDepartureMs = Math.min(...starts);
   }
-  return { result, at, tomorrow: false };
+  return {
+    result,
+    at,
+    tomorrow: result.nextService !== null,
+    liveIds: new Set(buses.map((b) => b.vehicleId)),
+  };
 }
+
+/** Trajetos the plan's rides run on: a bus arriving on one of them after the plan may matter. */
+export const planTrajetos = (p: Planned): Set<string> =>
+  new Set(p.result.itineraries.flatMap((it) => ridesOf(it).map((r) => r.trajetoId)));
 
 // ---------------------------------------------------------------- live values
 
@@ -236,31 +277,45 @@ export function liveOf(it: Itinerary, sch: Schedules | null, now: number): LiveI
   return enrichWithLive(planIndexFor(net), it, arrivalsFor(first, now), sch, now, inferredBus(now));
 }
 
-/** Options with live values and their order (the order is the caller's to keep fixed). */
+/** The walk-only option's values: leaves now, its 0.9 to 1.3 band of the walking estimate. */
+export function walkLive(it: Itinerary, now: number): LiveItinerary {
+  const s = it.totals.durationS;
+  return {
+    itinerary: it,
+    rides: [],
+    arriveAt: { earliestMs: now + s * 900, latestMs: now + s * 1300 },
+    arriveEstMs: now + s * 1000,
+    basis: 'estimado',
+    startsLater: null,
+    tripS: { lo: s * 0.9, hi: s * 1.3 },
+  };
+}
+
+/** The trip's own duration range in seconds (the overnight wait is not part of it). */
+export const tripRange = (live: LiveItinerary, now: number): { lo: number; hi: number } =>
+  live.tripS ?? {
+    lo: (live.arriveAt.earliestMs - now) / 1000,
+    hi: (live.arriveAt.latestMs - now) / 1000,
+  };
+
+/**
+ * Options with live values and their order (the order is the caller's to keep fixed). Always
+ * enriched at the real now: a next-day option says when it starts (`startsLater`) and keeps the
+ * wait out of its duration.
+ */
 export function optionsAt(planned: Planned, sch: Schedules | null, now: number): OptionLive[] {
-  // Planned for tomorrow: the values are the morning plan's, not now's.
-  const at = planned.tomorrow ? planned.at : now;
   return planned.result.itineraries.map((it) => {
-    const live = it.walkOnly
-      ? {
-          itinerary: it,
-          rides: [],
-          arriveAt: {
-            earliestMs: at + it.totals.durationS * 900,
-            latestMs: at + it.totals.durationS * 1300,
-          },
-          arriveEstMs: at + it.totals.durationS * 1000,
-          basis: 'estimado' as const,
-        }
-      : liveOf(it, sch, at);
+    const live = it.walkOnly ? walkLive(it, now) : liveOf(it, sch, now);
     const first = ridesOf(it)[0];
+    const range = tripRange(live, now);
     return {
       key: optionKey(it),
       walkOnly: it.walkOnly,
       transfers: it.totals.transfers,
       walkM: it.totals.walkM,
-      loS: (live.arriveAt.earliestMs - at) / 1000,
-      hiS: (live.arriveAt.latestMs - at) / 1000,
+      // A later start ranks after tonight's options: what counts for the rider is the arrival.
+      loS: range.lo + startOffsetS(live, now),
+      hiS: range.hi + startOffsetS(live, now),
       firstLine: first?.lineId ?? '',
       boardStopId: first?.boardStopId ?? '',
       it,
@@ -268,6 +323,10 @@ export function optionsAt(planned: Planned, sch: Schedules | null, now: number):
     };
   });
 }
+
+/** Seconds from now until a later-service option leaves (0 when it leaves now). */
+const startOffsetS = (live: LiveItinerary, now: number): number =>
+  live.startsLater ? Math.max(0, (live.startsLater.leaveAtMs - now) / 1000) : 0;
 
 /** The list order, computed once per plan (rows never jump under a thumb). */
 export function useOrder(planned: Planned | null, sch: Schedules | null): string[] {
