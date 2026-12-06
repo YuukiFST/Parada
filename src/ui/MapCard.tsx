@@ -1,8 +1,8 @@
 /**
  * Track 1A (shared). The floating card over the map for the line and vehicle views
- * (docs/design/r4/LACUNAS-PONTOOS.md, 3.a): row 1 back, plate, name (two lines at most) and the
- * trailing actions; row 2 the facts in `label-13`. `stacked` (the line view) gives the name its own
- * row, whole, with the selected direction's destination under it. Phone: at the top of the screen where the
+ * (docs/design/r4/LACUNAS-PONTOOS.md, 3.a): back, plate and the trailing actions (or the bus) on the
+ * first row; the name whole on its own row; the destination; the facts in `label-13`. `folds` (the
+ * line view): plate, destination and actions on one row while the sheet is at full. Phone: at the top of the screen where the
  * status chip sits, which hides while the card is shown (row 2 carries the feed's words). Desktop
  * (≥ 900 px): the same structure inline at the top of the side panel.
  *
@@ -10,16 +10,18 @@
  */
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import { isWide, mapCardPx } from '../state/layout';
+import { isWide, mapCardFolds, mapCardPx, sheetOverCard, sheetSnap } from '../state/layout';
 import { goBack } from '../state/router';
 import { IconBack } from './icons';
 import { mapCardSlot } from './mapCardSlot';
 
 export interface MapCardProps {
-  /** The name; clamped to two lines unless `stacked`, the full text stays in the heading. */
+  /** The name, on its own row and never cut. */
   title: ComponentChildren;
-  /** The name on its own row under the plate and actions, never cut. */
-  stacked?: boolean;
+  /** At the full snap the card is one row: plate, destination (one line) and actions. */
+  folds?: boolean;
+  /** Beside the plate: the bus and its direction (vehicle view). */
+  aside?: ComponentChildren;
   /** "para Centro" under the name; two lines at most, the full text stays in the element. */
   destination?: ComponentChildren;
   /** The plate (`LineBadge big`) or `NoLineBadge big`. */
@@ -36,7 +38,8 @@ export interface MapCardProps {
 
 function Card({
   title,
-  stacked = false,
+  folds = false,
+  aside,
   destination,
   badge,
   actions,
@@ -49,16 +52,31 @@ function Card({
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || wide || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => (mapCardPx.value = Math.round(el.offsetHeight)));
+    // Folded, the last unfolded height stands (the folded one only until there is another).
+    const measure = () => {
+      if (!mapCardPx.peek() || !el.matches('.is-folded'))
+        mapCardPx.value = Math.round(el.offsetHeight);
+    };
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
-    mapCardPx.value = Math.round(el.offsetHeight);
+    measure();
     return () => {
       ro.disconnect();
       mapCardPx.value = 0;
     };
   }, [wide]);
+  const canFold = folds && !wide && !!destination;
+  useLayoutEffect(() => {
+    mapCardFolds.value = canFold;
+    return () => {
+      mapCardFolds.value = false;
+    };
+  }, [canFold]);
+  const folded = canFold && (sheetSnap.value === 'full' || sheetOverCard.value);
+  // Folded, the name and the facts stay for screen readers, and the heading keeps its focus.
+  const dest = destination && <p class="map-card-dest">{destination}</p>;
   return (
-    <header ref={ref} class={`map-card${wide ? ' is-inline' : ''}${stacked ? ' is-stacked' : ''}`}>
+    <header ref={ref} class={`map-card${wide ? ' is-inline' : ''}${folded ? ' is-folded' : ''}`}>
       <div class="map-card-row">
         {back && (
           <button
@@ -72,18 +90,20 @@ function Card({
           </button>
         )}
         {badge}
+        {aside && <div class="map-card-aside">{aside}</div>}
         <h2
-          class="map-card-title"
+          class={folded ? 'sr-only' : 'map-card-title'}
           tabIndex={-1}
           data-view-heading
           translate={translateTitle ? undefined : false}
         >
           {title}
         </h2>
+        {folded && dest}
         {actions && <div class="map-card-actions">{actions}</div>}
       </div>
-      {destination && <p class="map-card-dest">{destination}</p>}
-      {facts && <div class="map-card-facts muted small">{facts}</div>}
+      {!folded && dest}
+      {facts && <div class={`map-card-facts ${folded ? 'sr-only' : 'muted small'}`}>{facts}</div>}
     </header>
   );
 }

@@ -53,6 +53,18 @@ export const peekPx = computed(() => measuredPeek.value ?? PEEK_PX);
  * shown the status chip hides (the card carries the feed's words) and the map pads under it.
  */
 export const mapCardPx = signal(0);
+/**
+ * The card folds to one row while the sheet is at full (the line view). `mapCardPx` keeps the
+ * unfolded height meanwhile, so the fold never changes the map's padding.
+ */
+export const mapCardFolds = signal(false);
+/** The folded card: the 44 px row, its 4 px paddings and the card's border. */
+export const FOLDED_CARD_PX = 54;
+/** A drag has the sheet's edge over the unfolded card: the card folds before the release. */
+export const sheetOverCard = signal(false);
+/** The card's height under a fully expanded sheet. */
+const fullCardPx = (): number =>
+  mapCardFolds.value ? Math.min(FOLDED_CARD_PX, mapCardPx.value) : mapCardPx.value;
 
 /** The bar's band at the screen foot: bar, its --edge gaps and the bottom safe area under it. */
 export const navSpacePx = computed(() => NAV_SPACE + safeBottom.value);
@@ -66,12 +78,12 @@ const CARD_GAP = 16;
 export const sheetTopGap = (cardPx: number): number =>
   Math.max(SHEET_TOP_GAP, cardPx ? cardPx + CARD_GAP : 0);
 
-/** The sheet runs from its top gap (below the top safe area) to the screen bottom. */
+/**
+ * The sheet runs from the smallest top gap (below the top safe area) to the screen bottom. The card
+ * is left out: a height that changed with it would move the sheet's edge in one frame.
+ */
 export const sheetHeightPx = computed(() =>
-  Math.max(
-    PEEK_PX + navSpacePx.value + 40,
-    viewportH.value - sheetTopGap(mapCardPx.value) - safeTop.value,
-  ),
+  Math.max(PEEK_PX + navSpacePx.value + 40, viewportH.value - SHEET_TOP_GAP - safeTop.value),
 );
 
 /** Sheet content above the bar with the sheet up to its top gap, whatever the content's height. */
@@ -94,8 +106,10 @@ export function snapPx(
   },
   cardPx = mapCardPx.value,
 ): number {
-  const full = Math.min(roomPx(vh, inset, cardPx), measured.content ?? Infinity);
-  if (s === 'full') return full;
+  const end = measured.content ?? Infinity;
+  if (s === 'full') return Math.min(roomPx(vh, inset, fullCardPx()), end);
+  // The tallest the sheet gets under the unfolded card, which peek and half keep.
+  const full = Math.min(roomPx(vh, inset, cardPx), end);
   const half = Math.min(full, Math.max(PEEK_PX + 40, Math.round(vh * 0.5)));
   // A measured peek never reaches past half: the view's header is taller than half the screen.
   const peek = Math.min(measured.peek ?? PEEK_PX, half);
@@ -159,7 +173,10 @@ export function sendMapCommand(kind: MapCommand): void {
 const MIN_MAP_PX = 120;
 /** Whether a meaningful part of the map is on screen. */
 export const mapVisible = computed(
-  () => isWide.value || sheetSnap.value !== 'full' || roomPx() - sheetVisiblePx.value >= MIN_MAP_PX,
+  () =>
+    isWide.value ||
+    sheetSnap.value !== 'full' ||
+    roomPx(undefined, undefined, fullCardPx()) - sheetVisiblePx.value >= MIN_MAP_PX,
 );
 
 let probe: HTMLElement | null = null;

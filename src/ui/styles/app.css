@@ -1513,40 +1513,25 @@ body > #app > .nav {
 }
 .map-card-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: 0 var(--space-2);
   min-height: var(--hit);
 }
 .map-card-row > .badge:first-child {
   margin-inline-start: var(--pad-x);
 }
+/* The name on its own row, whole, with the destination under it. */
 .map-card-title {
-  flex: 1;
+  order: 1;
+  flex: 0 0 100%;
   min-width: 0;
   margin: 0;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
+  padding: var(--space-1) var(--pad-x) 0;
+  overflow-wrap: anywhere;
   font-size: var(--size-label-16);
   line-height: var(--lh-label-16);
   font-weight: var(--weight-strong);
-}
-/* Line view: the name on its own row, whole, with the selected direction's destination under it. */
-.map-card.is-stacked > .map-card-row {
-  flex-wrap: wrap;
-  row-gap: 0;
-}
-.map-card.is-stacked .map-card-title {
-  order: 1;
-  flex: 0 0 100%;
-  display: block;
-  padding: var(--space-1) var(--pad-x) 0;
-  overflow-wrap: anywhere;
-}
-.map-card.is-stacked .map-card-actions {
-  margin-inline-start: auto;
 }
 .map-card-dest {
   display: -webkit-box;
@@ -1560,19 +1545,48 @@ body > #app > .nav {
   line-height: var(--lh-label-14);
   font-weight: var(--weight-medium);
 }
+/* A bus with no line: nothing else shares the plate's row, so its name does. */
+.map-card-row > .badge + .map-card-title:last-child {
+  order: 0;
+  flex: 1;
+  padding: 0 var(--pad-x) 0 0;
+}
+/* The bus beside its plate: "Carro 4114" and the direction. */
+.map-card-aside {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
+  padding-inline-end: var(--pad-x);
+  font-size: var(--size-label-14);
+  line-height: var(--lh-label-14);
+  font-weight: var(--weight-medium);
+}
+/* Sheet at full (FOLDED_CARD_PX in src/state/layout.ts): one row, swapped with no animation. */
+.map-card.is-folded {
+  padding-bottom: var(--space-1);
+}
+.is-folded > .map-card-row {
+  flex-wrap: nowrap;
+}
+.is-folded .map-card-dest {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 /* The actions end with an edge button (the star), whose own margin puts its ink on the edge. */
-.map-card-row > :last-child:not(.map-card-title, .map-card-actions) {
-  margin-inline-end: var(--space-1);
-}
-.map-card-row > .map-card-title:last-child {
-  margin-inline-end: var(--pad-x);
-}
 .map-card-actions {
   flex: none;
+  margin-inline-start: auto;
   display: flex;
   align-items: center;
 }
-.map-card-facts {
+.map-card-facts:not(.sr-only) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

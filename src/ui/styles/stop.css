@@ -200,27 +200,34 @@
 
 /* ---------------------------------------------------------------- vehicle at rest */
 
-/* The block the sheet shows at peek: the bus, its next stop and the stop it passed. */
+/* The block the sheet shows at peek: the next stop, then (where the map keeps 70 %) the rest. */
 .veh-rest {
   padding-bottom: var(--space-3);
 }
-.veh-id {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-2);
-  margin: 0;
-  padding: var(--space-1) var(--pad-x) var(--space-1);
-  font-size: var(--size-label-16);
-  line-height: var(--lh-label-16);
-  font-weight: var(--weight-strong);
-  overflow-wrap: anywhere;
+/* 56 px, two lines of stop name at most: all a 568 px tall screen can show under 70 % of map.
+   The whole name is in the link's accessible name and in "Próximos pontos". */
+.veh-next {
+  padding-block: var(--space-1);
 }
-.veh-to {
-  font-weight: var(--weight-medium);
+.veh-next .row-main {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-size: var(--size-label-14);
+  line-height: var(--lh-label-14);
+}
+.veh-eta {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
 }
 .veh-note {
-  margin: var(--space-2) var(--pad-x) var(--space-1);
+  margin: 0;
+  padding: var(--space-2) var(--pad-x) var(--space-1);
   color: var(--color-text-secondary);
   font-size: var(--size-copy-14);
   line-height: var(--lh-copy-14);

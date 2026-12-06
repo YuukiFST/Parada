@@ -3,6 +3,8 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import {
   isWide,
+  mapCardFolds,
+  mapCardPx,
   measuredContent,
   measuredHalf,
   measuredPeek,
@@ -10,8 +12,11 @@ import {
   nominalHalfPx,
   reducedMotion,
   roomPx,
+  SHEET_TOP_GAP,
   sheetHeightPx,
+  sheetOverCard,
   sheetSnap,
+  sheetTopGap,
   snapPx,
   viewportH,
   type Snap,
@@ -175,6 +180,8 @@ function contentEnd(body: HTMLElement, origin: number): number | null {
 
 /** Half and peek closer than this are one snap: half then moves down past what it cut instead. */
 const MIN_SNAP_GAP = 40;
+/** Share of the screen height kept above a sheet that `[data-peek-more]` lengthens. */
+const MAP_AT_REST = 0.7;
 
 /**
  * Peek and half for the open view, in px of sheet content above the bar. Peek: the handle plus the
@@ -182,7 +189,8 @@ const MIN_SNAP_GAP = 40;
  * first block; half: the nominal 50 % moved up to the first line or control it would cut, or down
  * past it when moving up would bring it within `MIN_SNAP_GAP` of the peek, and down to the end of
  * the view's `[data-half-end]` when it has one. A view with `[data-peek-all]` (Favoritos) whose
- * content fits under the nominal half rests with all of it shown. Both are
+ * content fits under the nominal half rests with all of it shown, and `[data-peek-more]` (a bus)
+ * lengthens the peek to its own end where that still leaves the map `MAP_AT_REST`. Both are
  * then checked against the content so no line is cut, whatever the view marked.
  */
 function measureSnaps(
@@ -206,6 +214,11 @@ function measureSnaps(
   if (end) {
     const r = end.getBoundingClientRect();
     fold = r.bottom - origin + (parseFloat(getComputedStyle(end).marginBottom) || 0);
+  }
+  const more = body.querySelector<HTMLElement>('[data-peek-more]');
+  if (more) {
+    const bottom = more.getBoundingClientRect().bottom - origin;
+    if (offset + bottom + navSpacePx.peek() <= viewportH.peek() * (1 - MAP_AT_REST)) fold = bottom;
   }
   const nominal = nominalHalfPx() - offset;
   // A header block taller than half the screen: the peek stops at half, on a content boundary.
@@ -411,6 +424,7 @@ function Sheet({ children }: { children: ComponentChildren }) {
     const d = drag.current;
     if (!d) return;
     drag.current = null;
+    sheetOverCard.value = false;
     try {
       ref.current?.querySelector('.sheet-grab')?.releasePointerCapture(d.id);
     } catch {
@@ -456,6 +470,8 @@ function Sheet({ children }: { children: ComponentChildren }) {
     const min = height - shown('full');
     const max = height - shown('peek');
     setOffset(clampRubber(d.off0 + dy, min, max, height), false);
+    sheetOverCard.value =
+      mapCardFolds.peek() && live.current < sheetTopGap(mapCardPx.peek()) - SHEET_TOP_GAP;
   };
   const onUp = (e: PointerEvent) => {
     const d = drag.current;
@@ -472,6 +488,7 @@ function Sheet({ children }: { children: ComponentChildren }) {
     );
     springTo(height - shown(best), v);
     sheetSnap.value = best;
+    sheetOverCard.value = false;
   };
   const onClick = () => {
     // A drag ends with a click on the handle; only plain taps cycle the snap.

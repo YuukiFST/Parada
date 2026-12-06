@@ -276,10 +276,10 @@ test('at full the sheet stays under the card, and Back from the timetable restor
   await card(page).getByRole('link', { name: 'Quadro de horários da linha 101' }).click();
   await expect(sheetHandle(page)).toHaveAttribute('aria-label', /expandido/);
   await settled(page);
-  // The full sheet never covers the card's facts row (owner, 2026-12-06).
-  const facts = (await card(page).locator('.map-card-facts').boundingBox())!;
+  // The full sheet never covers the card, folded to one row (owner, 2026-12-06).
+  const box = (await card(page).boundingBox())!;
   const sheet = (await page.locator('.panel.sheet').boundingBox())!;
-  expect(sheet.y).toBeGreaterThanOrEqual(facts.y + facts.height);
+  expect(sheet.y).toBeGreaterThanOrEqual(box.y + box.height);
   // The system Back closes the timetable at the snap the rider left the line at.
   await page.goBack();
   await expect(page).not.toHaveURL(/horarios=/);
@@ -409,6 +409,135 @@ test('regression: the longest line name and destination are readable in the card
     await page.goto('/?fake=1&frota=450&linha=9102&sentido=9102-V');
     await expect(panel(page).locator('.line-dir-probable')).toHaveText(/^~\d\d$/);
     await atRest('two-digit counts');
+  }
+});
+
+test('regression: with the sheet at full the line card is one row, the timetable takes the height, and the map never moves', async ({
+  page,
+}) => {
+  test.skip(!isPhone(page), 'the card floats over the map on phones only');
+  await page.setViewportSize({ width: 320, height: 568 });
+  const { line } = longestNames();
+  await page.goto(`/?linha=${line.id}`);
+  const title = card(page).getByRole('heading', { level: 2 });
+  await expect(title).toHaveText(line.name);
+  await page.evaluate(() => document.fonts.ready);
+  await settled(page);
+  const open = (await card(page).boundingBox())!;
+  expect(open.height).toBeGreaterThan(150);
+  /** Where a fixed place sits on screen. */
+  const anchor = () =>
+    page.evaluate(() => {
+      const m = (window as unknown as { __paradaMap?: import('maplibre-gl').Map }).__paradaMap;
+      const p = m && !m.isMoving() ? m.project([-56.08, -15.6]) : null;
+      return p && `${Math.round(p.x)},${Math.round(p.y)}`;
+    });
+  let before: string | null | undefined;
+  await expect
+    .poll(async () => {
+      const last = before;
+      before = await anchor();
+      return !!before && before === last;
+    })
+    .toBe(true);
+
+  await card(page)
+    .getByRole('link', { name: /^Quadro de horários/ })
+    .click();
+  await expect(sheetHandle(page)).toHaveAttribute('aria-label', /expandido/);
+  // Another day than today: the whole grid, whatever the hour the test runs at.
+  const weekdays = panel(page).getByRole('radio', { name: /^Dias úteis \d+ saídas/ });
+  await expect(weekdays).toBeAttached();
+  const today = /hoje/.test((await weekdays.locator('..').textContent())!);
+  await panel(page)
+    .getByText(today ? 'Sábado' : 'Dias úteis', { exact: true })
+    .click();
+  await settled(page);
+  const folded = (await card(page).boundingBox())!;
+  expect(folded.height).toBeLessThanOrEqual(56);
+  const sheet = (await page.locator('.panel.sheet').boundingBox())!;
+  expect(sheet.y - (folded.y + folded.height), 'gap under the card').toBeGreaterThanOrEqual(0);
+  // The sheet rises past the unfolded card's foot, as far as the folded card or its own content.
+  expect(sheet.y).toBeLessThan(open.y + open.height - 50);
+  const scrolls = await panel(page).evaluate((e) => e.scrollHeight > e.clientHeight + 1);
+  if (scrolls) expect(sheet.y - (folded.y + folded.height)).toBeLessThanOrEqual(16);
+  // Plate, destination on one line and both actions; name and destination whole when read aloud.
+  const dest = card(page).locator('.map-card-dest');
+  expect((await dest.boundingBox())!.height).toBeLessThanOrEqual(20);
+  const said = await panel(page).locator('.line-dir').first().getAttribute('aria-label');
+  expect(said).toContain((await dest.textContent())!);
+  await expect(title).toHaveText(line.name);
+  await expect(card(page).locator('.badge')).toBeInViewport({ ratio: 1 });
+  await expect(card(page).getByRole('button', { name: /favorit/i })).toBeInViewport({ ratio: 1 });
+  // The first two rows of times are whole above the tab bar.
+  await expect(page.locator('.line-times li').first()).toBeVisible();
+  const rows = await page.locator('.line-times').evaluate((ol) => {
+    const fold = document.getElementById('painel')!.getBoundingClientRect().bottom;
+    const tops = new Set<number>();
+    for (const li of ol.children) {
+      const r = li.getBoundingClientRect();
+      if (r.bottom <= fold + 0.5) tops.add(Math.round(r.top));
+    }
+    return tops.size;
+  });
+  expect(rows, 'whole timetable rows on screen').toBeGreaterThanOrEqual(2);
+  expect(await anchor(), 'the map under the full sheet').toBe(before);
+
+  await page.goBack();
+  await expect(sheetHandle(page)).toHaveAttribute('aria-label', /recolhido/);
+  await settled(page);
+  expect((await card(page).boundingBox())!.height).toBe(open.height);
+  await page.waitForTimeout(800); // a refit would ease for 700 ms
+  expect(await anchor(), 'the map after the sheet leaves full').toBe(before);
+});
+
+test('regression: the bus card shows the longest line name whole, and the map keeps at least 70 % of the screen height', async ({
+  page,
+}) => {
+  test.skip(!isPhone(page), 'the card floats over the map on phones only');
+  test.slow(); // two screens, each a fresh load
+  const { line, dest } = longestNames();
+  // A recorded bus of line 205 (40721), with that line renamed to the longest names there are.
+  await page.route(/\/data\/network\.json/, async (route) => {
+    const net = JSON.parse(readFileSync('public/data/network.json', 'utf8'));
+    const at = net.l.findIndex((l: string[]) => l[0] === '40721');
+    net.l[at][2] = line.name;
+    for (const t of net.t) if (t[1] === at) t[3] = dest.headsign;
+    await route.fulfill({ json: net });
+  });
+  for (const [width, height] of [
+    [320, 568],
+    [360, 640],
+  ] as const) {
+    const size = `${width}×${height}`;
+    await page.setViewportSize({ width, height });
+    await page.goto('/?veiculo=144509');
+    const title = card(page).getByRole('heading', { level: 2 });
+    await expect(title).toHaveText(line.name);
+    await expect(card(page).locator('.map-card-dest')).toHaveText(`para ${dest.headsign}`);
+    await page.evaluate(() => document.fonts.ready);
+    await settled(page);
+    await expect(sheetHandle(page)).toHaveAttribute('aria-label', /recolhido/);
+    const cut = await title.evaluate((e) => {
+      const cs = getComputedStyle(e);
+      return (
+        e.scrollWidth > e.clientWidth ||
+        e.scrollHeight > e.clientHeight ||
+        cs.webkitLineClamp !== 'none' ||
+        cs.textOverflow === 'ellipsis'
+      );
+    });
+    expect(cut, `${size}: name cut`).toBe(false);
+    await expect(title).toBeInViewport({ ratio: 1 });
+    const lines = await card(page)
+      .locator('.map-card-dest')
+      .evaluate(
+        (e) => e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight),
+      );
+    expect(lines, `${size}: destination lines`).toBeLessThanOrEqual(2);
+    const top = (await page.locator('.panel.sheet').boundingBox())!.y;
+    expect(top / height, `${size}: sheet top ${top}px`).toBeGreaterThanOrEqual(0.7);
+    await expect(panel(page).locator('.veh-rest > [data-peek-end]')).toBeInViewport({ ratio: 1 });
   }
 });
 

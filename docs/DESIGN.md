@@ -159,7 +159,7 @@ Tokens in `tokens.css` → "Panel content grid"; `node scripts/align-check.ts` m
   Favoritos rests with its whole list shown when that fits under half (`data-peek-all`), else at its hint.
   Notices above the view (offline, data saver) lengthen the peek, so they never push the view's header under the fold.
   The measure runs on every content change and reflow (`src/ui/Panel.tsx`, `measureSnaps`), and `e2e/specs/regression-dobra-recolhida.spec.ts` checks it at 320, 360 and 390 px wide.
-- **The snap a view opens at** (`openingSnap`, `src/ui/Panel.tsx`): Linhas, Ajustes and the endpoint chooser at full; the line view at peek from any entry, so the map shows the line under its card; the stop at half; other views lift a collapsed sheet to half; the opening tab stays at peek.
+- **The snap a view opens at** (`openingSnap`, `src/ui/Panel.tsx`): Linhas, Ajustes and the endpoint chooser at full; the line and bus views at peek from any entry, so the map shows the line or the bus under its card; the stop at half; other views lift a collapsed sheet to half; the opening tab stays at peek.
   Back (and Forward) restores the snap the rider left that entry at; another direction or day type of the same view keeps the snap.
 - **Keyboard**: "/" focuses the open view's search field, Esc goes back (never from a tab's first entry, never while a field has text); Ajustes lists both on desktop only (`SHORTCUTS`, `src/ui/shortcuts.ts`).
 - **Desktop** (≥ 900 px): floating side panel 400 px wide, 12 px from three edges, with the same five tabs as a segmented row at its top.
@@ -168,6 +168,12 @@ Tokens in `tokens.css` → "Panel content grid"; `node scripts/align-check.ts` m
   Under the title, the facts flow as prose: the live dot (only when live), the bus count, "~48 min de viagem", the destination for single-direction lines.
 - Stop view order: header, arrivals by line, the timetable ("Mais tarde"), then "Como chegar aqui" and "Me avise" with its alerts, then the lines of the stop (owner, 2026-12-06: arrivals first).
 - Line card (owner, 2026-12-06: long names wrap, never cut): plate and actions on the first row, the line name whole on its own row (three lines for the longest, 78 characters, at 320 and 360 px), then "para <destino>" of the selected direction, two lines at most, then the facts.
+  With the sheet at full (or dragged over the card) it folds to one 54 px row: plate, destination on one line with an ellipsis, actions; the name and the facts stay for screen readers (owner, 2026-12-06).
+  The swap has no animation, since it changes the layout, and the map keeps the unfolded card's padding, so folding never moves the camera.
+- Bus card: back, plate, "Carro 4091" and the direction on the first row, then the line name whole, the destination (two lines at most) and the facts, as in the line card; it does not fold.
+  A bus with no line has its "Carro 4091" beside the empty plate.
+  Its sheet rests on one 56 px row, the next stop (two lines of name at most) with its `Eta` over the confidence bars, or on why there is no prediction.
+  The trust in words, the stop it passed and the position's age join the resting height only where the map still keeps 70 % of the screen (`data-peek-more`); an old position is named in the card at every size.
 - Direction selector: two equal segments, each with direction word and icon in its colour and a bus count; each segment's accessible name also says "para <destino>", and choosing one changes the destination in the card.
   With a probable count ("~2") the bus glyph is hidden under 360 px wide.
 - The sheet handle takes 36 px of the sheet and its 44 px touch target reaches 7 px over the map, so at rest the line view leaves the map at least 70 % of the height down to 320 × 568 px.

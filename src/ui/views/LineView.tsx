@@ -237,7 +237,7 @@ function LineCard({
     <MapCard
       back={wide}
       badge={<LineBadge numero={line.numero} big />}
-      stacked
+      folds
       title={lineName(line)}
       translateTitle={false}
       destination={

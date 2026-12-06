@@ -22,6 +22,7 @@ import {
   vehicleLine,
   vehicleSentido,
 } from '../../state/vehicles';
+import { isWide } from '../../state/layout';
 import { lineName } from '../../state/lines';
 import {
   ConfidenceBars,
@@ -39,7 +40,7 @@ import {
   RouteLink,
 } from '../common';
 import { MapCard } from '../MapCard';
-import { IconLocate, IconStop } from '../icons';
+import { IconLocate } from '../icons';
 
 /** How long to wait for a vehicle from a shared link before saying it is not transmitting. */
 const SEARCH_GRACE_MS = 20_000;
@@ -139,6 +140,8 @@ function Found({ net, v, now }: { net: Network; v: View; now: number }) {
           sem sinal há{NBSP}
           {formatAge(v.ageSec)}
         </span>
+      ) : nextTrust?.reason === 'old' ? (
+        <span class="warn-text">posição antiga</span>
       ) : (
         <span>
           <span class="live-dot" aria-hidden="true" />
@@ -162,59 +165,68 @@ function Found({ net, v, now }: { net: Network; v: View; now: number }) {
         }
         title={line ? lineName(line) : `Carro ${v.fix.prefixo}`}
         translateTitle={false}
+        aside={
+          line && (
+            <>
+              <Fleet prefixo={v.fix.prefixo} />
+              {sentido && <DirTag sentido={sentido} />}
+            </>
+          )
+        }
+        destination={
+          headsign && (
+            <>
+              para <span translate={false}>{headsign}</span>
+            </>
+          )
+        }
         facts={facts}
       />
-      {/* At rest: the bus, its direction, the next stop with its trust, and the stop it passed. */}
-      <section class="veh-rest" aria-label="Este ônibus" data-peek-end>
-        {/* The sheet's own heading: this bus (the card above names its line). */}
-        <h2 class="veh-id">
-          {/* Spaces between the parts, so the heading reads "Carro 4114 Ida para Centro". */}
-          <Fleet prefixo={v.fix.prefixo} /> {sentido && <DirTag sentido={sentido} />}{' '}
-          {headsign && (
-            <span class="veh-to">
-              para <span translate={false}>{headsign}</span>
-            </span>
-          )}
-        </h2>
+      {/* At rest: the next stop and its prediction; then, where the map still keeps 70 % of the
+          screen, the trust in words, the stop it passed and the position's age. */}
+      <section class="veh-rest" aria-label="Este ônibus" data-peek-more>
+        {/* Phone: the card over the map names the bus; the panel keeps a heading of its own. */}
+        {!isWide.value && (
+          <h2 class="sr-only">
+            <Fleet prefixo={v.fix.prefixo} /> {sentido && <DirTag sentido={sentido} />}{' '}
+            {headsign && (
+              <>
+                para <span translate={false}>{headsign}</span>
+              </>
+            )}
+          </h2>
+        )}
         {next?.stop ? (
           <RouteLink
             to={{ view: 'stop', stopId: next.stop.id }}
             class="row veh-next"
+            data-peek-end
             aria-label={`Próximo ponto: ${next.stop.nome}${next.eta && nextTrust ? `, ${CONFIDENCE_SR[nextTrust.level]}` : ', sem previsão'}. Abrir ponto.`}
           >
-            <span class="row-icon" aria-hidden="true">
-              <IconStop size={20} />
-            </span>
             <span class="row-main">
-              <span translate={false}>{next.stop.nome}</span>
-              <span class="muted small meta">
-                <span>próximo ponto</span>
-                {nextTrust && (
-                  <span class="meta-group">
-                    <ConfidenceBars c={nextTrust.level} />
-                    {CONFIDENCE_SR[nextTrust.level]}
-                  </span>
-                )}
-                {nextTrust?.reason === 'old' && <span>posição antiga</span>}
-              </span>
+              <span class="muted">Próximo:</span> <span translate={false}>{next.stop.nome}</span>
             </span>
             {next.eta && nextTrust ? (
-              <Eta sec={next.eta.etaSec} trust={nextTrust} />
+              <span class="veh-eta">
+                <Eta sec={next.eta.etaSec} trust={nextTrust} />
+                <ConfidenceBars c={nextTrust.level} />
+              </span>
             ) : (
               <span class="muted small">sem previsão</span>
             )}
           </RouteLink>
         ) : (
-          <p class={`veh-note${note?.warn ? ' warn-text' : ''}`}>
+          <p class={`veh-note${note?.warn ? ' warn-text' : ''}`} data-peek-end>
             {state === 'uncertain'
               ? 'Os próximos pontos aparecem quando o sentido for confirmado.'
               : t
                 ? 'Chegando ao ponto final.'
-                : (note?.long ??
-                  'A posição deste ônibus não bate com o trajeto cadastrado, então não há previsão de chegada.')}
+                : `Sem previsão: ${note?.short ?? 'posição fora do trajeto cadastrado'}.`}
           </p>
         )}
         <p class="veh-facts muted small">
+          {nextTrust && <span>{CONFIDENCE_SR[nextTrust.level]}</span>}
+          {nextTrust?.reason === 'old' && <span>posição antiga</span>}
           {behind && (
             <span>
               Passou por <span translate={false}>{behind.name}</span>
@@ -240,7 +252,7 @@ function Found({ net, v, now }: { net: Network; v: View; now: number }) {
         </p>
       )}
       {corrected && <p class="state-note">Sentido corrigido pelo movimento do ônibus.</p>}
-      {note && t && <p class={`state-note${note.warn ? ' warn-text' : ''}`}>{note.long}</p>}
+      {note && <p class={`state-note${note.warn ? ' warn-text' : ''}`}>{note.long}</p>}
       <div class="veh-actions">
         <FollowBar />
         {line && (
