@@ -104,6 +104,16 @@ function countFacts(c: Count): string[] {
   return [main, probable].filter((x) => x !== null);
 }
 
+/** Why the positions are not live now, in the card's words; null while they are. */
+const liveWarning = (): string | null =>
+  online.value && liveUnavailable.value
+    ? 'posições indisponíveis'
+    : offlineNow()
+      ? 'sem posições ao vivo'
+      : feedStale.value
+        ? 'posições atrasadas'
+        : null;
+
 /** Tolerance behind a bus within which a stop still counts as "ahead" (matches the engine's). */
 const BEHIND_TOL_M = 30;
 
@@ -227,6 +237,7 @@ function LineCard({
     t && t.lengthM > 0 ? formatDistance(t.lengthM) : null,
     saverOn.value && fleetLoaded.value && !offlineNow() ? 'atualiza a cada 1 min' : null,
   ].filter((x) => x !== null);
+  const warning = liveWarning();
   const timetable: Route = {
     view: 'line',
     lineId: line.id,
@@ -237,7 +248,7 @@ function LineCard({
     <MapCard
       back={wide}
       badge={<LineBadge numero={line.numero} big />}
-      folds
+      warning={warning}
       title={lineName(line)}
       translateTitle={false}
       destination={
@@ -251,7 +262,7 @@ function LineCard({
         <span class="facts-line num">
           {liveNow() && count.reported > 0 && <span class="live-dot" aria-hidden="true" />}
           {facts.map((f, i) => (
-            <span key={i}>
+            <span key={i} class={warning && i === 0 ? 'warn-text' : undefined}>
               {i > 0 && (
                 <span class="fact-sep" aria-hidden="true">
                   ·

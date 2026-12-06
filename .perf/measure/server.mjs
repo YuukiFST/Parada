@@ -52,11 +52,12 @@ function cacheControl(rel) {
 export const REPLAY_RECORDING = 'fixtures/live/vehicles-2026-12-05.ndjson';
 
 /**
- * Upstream `fetch` stand-in replaying a recording in real time from `startMs`: the newest frame
+ * Upstream `fetch` stand-in replaying a recording in real time from now: the newest frame
  * whose `updatedAt` is at or before the same offset into the recording (looping), with every time
- * shifted to now. Frames switch at their `updatedAt`, as the real upstream does (~16 s apart).
+ * shifted to `clock()`. Frames switch at their `updatedAt`, as the real upstream does (~16 s apart).
  */
-function replayUpstream(file, startMs) {
+function replayUpstream(file, clock) {
+  const startMs = clock();
   const frames = fs
     .readFileSync(path.join(ROOT, file), 'utf8')
     .split('\n')
@@ -67,7 +68,7 @@ function replayUpstream(file, startMs) {
   const t0 = frames[0].u;
   const span = frames.at(-1).u - t0;
   return async () => {
-    const now = Date.now();
+    const now = clock();
     const elapsed = now - startMs;
     const loop = Math.floor(elapsed / span);
     const at = t0 + (elapsed - loop * span);
@@ -111,9 +112,11 @@ export async function startServer(dir, opts = {}) {
     ? (await import(pathToFileURL(path.resolve(process.env.PARADA_PERF_PROXY)).href))
         .createVehiclesHandler
     : currentHandler;
+  // `opts.clockOffsetMs`: the replayed feed's clock, ahead of or behind this machine's.
+  const clock = () => Date.now() + (opts.clockOffsetMs ?? 0);
   const vehicles =
     opts.vehicles === 'replay'
-      ? createVehiclesHandler({ fetch: replayUpstream(REPLAY_RECORDING, Date.now()) })
+      ? createVehiclesHandler({ fetch: replayUpstream(REPLAY_RECORDING, clock), now: clock })
       : null;
 
   const count = (req, res) => {

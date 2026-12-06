@@ -1533,7 +1533,7 @@ body > #app > .nav {
   line-height: var(--lh-label-16);
   font-weight: var(--weight-strong);
 }
-.map-card-dest {
+.map-card-dest:not(.sr-only) {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -1544,12 +1544,6 @@ body > #app > .nav {
   font-size: var(--size-label-14);
   line-height: var(--lh-label-14);
   font-weight: var(--weight-medium);
-}
-/* A bus with no line: nothing else shares the plate's row, so its name does. */
-.map-card-row > .badge + .map-card-title:last-child {
-  order: 0;
-  flex: 1;
-  padding: 0 var(--pad-x) 0 0;
 }
 /* The bus beside its plate: "Carro 4114" and the direction. */
 .map-card-aside {
@@ -1564,14 +1558,27 @@ body > #app > .nav {
   line-height: var(--lh-label-14);
   font-weight: var(--weight-medium);
 }
-/* Sheet at full (FOLDED_CARD_PX in src/state/layout.ts): one row, swapped with no animation. */
+/* Sheet at full (foldedCardPx in src/state/layout.ts): one row, swapped with no animation. */
 .map-card.is-folded {
   padding-bottom: var(--space-1);
 }
 .is-folded > .map-card-row {
   flex-wrap: nowrap;
 }
-.is-folded .map-card-dest {
+.map-card-warn {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.map-card-aside > .map-card-facts:not(.sr-only) {
+  flex: 0 0 100%;
+  padding: 0;
+}
+/* The long half of a fact: the open card only. */
+.is-folded .fact-more {
+  display: none;
+}
+.is-folded .map-card-dest:not(.sr-only) {
   flex: 1;
   min-width: 0;
   margin: 0;

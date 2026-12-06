@@ -46,6 +46,38 @@ const PLACE = 's2vk66ejwne';
 /** The rider, in Centro by R. Treze de Junho, 71. */
 const TRIP_AT = { latitude: -15.59866, longitude: -56.09603, accuracy: 15 };
 
+/**
+ * The `trip` sessions' clock starts here, a Wednesday at 10:00 in Cuiabá, on the page and on the
+ * feed they read, and then runs in real time: the planner's options, and so the lines it polls,
+ * changed with the hour of the run (75 to 95 kB for the same build, 2026-12-06).
+ */
+export const TRIP_CLOCK = Date.parse('2026-12-09T10:00:00-04:00');
+
+/**
+ * In the page: `Date` and the location fixes' timestamps ahead of the real ones by `offset` ms (the
+ * app drops a fix older than its clock allows).
+ */
+function shiftDate(offset) {
+  const Real = Date;
+  globalThis.Date = class extends Real {
+    constructor(...a) {
+      if (a.length) super(...a);
+      else super(Real.now() + offset);
+    }
+    static now() {
+      return Real.now() + offset;
+    }
+  };
+  const geo = Geolocation.prototype;
+  for (const name of ['getCurrentPosition', 'watchPosition']) {
+    const real = geo[name];
+    geo[name] = function (ok, ...rest) {
+      const shifted = (p) => ok({ coords: p.coords, timestamp: p.timestamp + offset });
+      return real.call(this, shifted, ...rest);
+    };
+  }
+}
+
 export const DATA_SCENARIOS = {
   /**
    * First visit ever, no favourites, left open where the app opens. Since the five tabs (r4) that is
@@ -116,7 +148,7 @@ async function prime(context, baseUrl, sc) {
   return detail;
 }
 
-async function session(browser, server, name, sc) {
+async function session(browser, server, name, sc, clockOffsetMs) {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     serviceWorkers: 'allow',
@@ -137,6 +169,7 @@ async function session(browser, server, name, sc) {
       [sc.favs, !!sc.saver],
     );
     if (sc.trip) {
+      await context.addInitScript(shiftDate, clockOffsetMs);
       await context.grantPermissions(['geolocation'], { origin: server.url });
       await context.setGeolocation(TRIP_AT);
     }
@@ -156,11 +189,17 @@ async function session(browser, server, name, sc) {
   }
 }
 
-/** `server`: startServer(DIST, { vehicles: 'replay' }). Returns `{ <scenario>.<metric>: n }`. */
-export async function measureData(browser, server) {
+/**
+ * `server`, `trips`: startServer(DIST_DATA, { vehicles: 'replay' }), the second one for the trip
+ * sessions, `clockOffsetMs` ahead (`TRIP_CLOCK`). Returns `{ <scenario>.<metric>: n }`.
+ */
+export async function measureData(browser, server, trips, clockOffsetMs) {
   const names = Object.keys(DATA_SCENARIOS);
   const results = await Promise.all(
-    names.map((n) => session(browser, server, n, DATA_SCENARIOS[n])),
+    names.map((n) => {
+      const sc = DATA_SCENARIOS[n];
+      return session(browser, sc.trip ? trips : server, n, sc, clockOffsetMs);
+    }),
   );
   const out = {};
   const detail = {};

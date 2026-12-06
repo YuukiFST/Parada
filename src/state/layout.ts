@@ -54,17 +54,20 @@ export const peekPx = computed(() => measuredPeek.value ?? PEEK_PX);
  */
 export const mapCardPx = signal(0);
 /**
- * The card folds to one row while the sheet is at full (the line view). `mapCardPx` keeps the
+ * The card folds to one row while the sheet is at full. `mapCardPx` keeps the
  * unfolded height meanwhile, so the fold never changes the map's padding.
  */
 export const mapCardFolds = signal(false);
-/** The folded card: the 44 px row, its 4 px paddings and the card's border. */
-export const FOLDED_CARD_PX = 54;
+/**
+ * The folded card's height: the 44 px row, its 4 px paddings and the border until it is measured
+ * (two warnings on a bus at 320 px take one more line, never hidden).
+ */
+export const foldedCardPx = signal(54);
 /** A drag has the sheet's edge over the unfolded card: the card folds before the release. */
 export const sheetOverCard = signal(false);
 /** The card's height under a fully expanded sheet. */
 const fullCardPx = (): number =>
-  mapCardFolds.value ? Math.min(FOLDED_CARD_PX, mapCardPx.value) : mapCardPx.value;
+  mapCardFolds.value ? Math.min(foldedCardPx.value, mapCardPx.value) : mapCardPx.value;
 
 /** The bar's band at the screen foot: bar, its --edge gaps and the bottom safe area under it. */
 export const navSpacePx = computed(() => NAV_SPACE + safeBottom.value);

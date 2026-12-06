@@ -20,6 +20,7 @@ import {
   sheetHandle,
   test,
 } from '../support/app.ts';
+import { vehiclesBody } from '../support/network.ts';
 
 /** formatBusCount joins number and noun with a non-breaking space. */
 const NB = String.fromCharCode(160);
@@ -539,6 +540,72 @@ test('regression: the bus card shows the longest line name whole, and the map ke
     expect(top / height, `${size}: sheet top ${top}px`).toBeGreaterThanOrEqual(0.7);
     await expect(panel(page).locator('.veh-rest > [data-peek-end]')).toBeInViewport({ ratio: 1 });
   }
+});
+
+test('regression: a folded card never hides that the positions are late or old', async ({
+  page,
+}) => {
+  test.skip(!isPhone(page), 'the card folds on phones only');
+  test.slow(); // three fresh loads
+  await page.setViewportSize({ width: 320, height: 568 });
+  /** Recorded bus 1116 of line 205 (40721); `late`: the whole feed, `old`: only each bus's fix. */
+  let feed: 'late' | 'old' | 'down' = 'late';
+  await page.route(/\/api\/vehicles(?:\?|$)/, async (route) => {
+    if (feed === 'down') return route.fulfill({ status: 429, body: '' });
+    const body = JSON.parse(
+      vehiclesBody(Date.now(), new URL(route.request().url()).search.slice(1)),
+    ) as { updatedAt: number; v: (string | number)[][] };
+    if (feed === 'late') body.updatedAt -= 240_000;
+    else for (const v of body.v) v[6] = -110;
+    return route.fulfill({ json: body });
+  });
+  const warnColour = () =>
+    page.evaluate(() => {
+      const probe = document.body.appendChild(document.createElement('i'));
+      probe.className = 'warn-text';
+      const c = getComputedStyle(probe).color;
+      probe.remove();
+      return c;
+    });
+  /** At full: the card is folded, `words` are whole on it in the warning colour, clear of the sheet. */
+  const foldedSays = async (words: string | RegExp) => {
+    await page.evaluate(() => document.fonts.ready);
+    await expandSheet(page);
+    await settled(page);
+    await expect(card(page)).toHaveClass(/is-folded/);
+    const warn = card(page).locator('.warn-text:not(.sr-only *)').first();
+    await expect(warn).toHaveText(words);
+    await expect(warn).toHaveCSS('color', await warnColour());
+    const [box, text, sheet] = await Promise.all([
+      card(page).boundingBox(),
+      warn.boundingBox(),
+      page.locator('.panel.sheet').boundingBox(),
+    ]);
+    expect(text!.width).toBeGreaterThan(40);
+    expect(text!.y).toBeGreaterThanOrEqual(box!.y);
+    expect(text!.y + text!.height).toBeLessThanOrEqual(box!.y + box!.height);
+    expect(text!.x + text!.width).toBeLessThanOrEqual(box!.x + box!.width);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(sheet!.y);
+  };
+
+  await page.goto('/?linha=40721');
+  await expect(card(page)).toContainText('posições atrasadas');
+  await foldedSays('posições atrasadas');
+  // The destination leaves the screen, not the accessibility tree.
+  await expect(card(page).getByText(/^para /)).toHaveClass(/sr-only/);
+
+  feed = 'old';
+  await page.goto('/?veiculo=144509');
+  await expect(card(page)).toContainText('posição antiga');
+  await foldedSays('posição antiga');
+  await expect(card(page).getByRole('button', { name: 'Voltar' })).toBeInViewport({ ratio: 1 });
+  await expect(card(page).getByText('Carro 1116').first()).toBeInViewport({ ratio: 1 });
+  await expect(card(page).locator('.dir-tag')).toBeInViewport({ ratio: 1 });
+
+  feed = 'down';
+  await page.goto('/?linha=40721');
+  await expect(card(page)).toContainText('posições indisponíveis');
+  await foldedSays('posições indisponíveis');
 });
 
 test('a line opens with the sheet at rest', async ({ page }) => {

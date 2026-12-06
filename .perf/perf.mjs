@@ -27,7 +27,7 @@ import {
   RUNTIME_SCENARIOS,
 } from './measure/browser.mjs';
 import { build, buildData, buildFakes, sizes } from './measure/build.mjs';
-import { launchData, measureData } from './measure/data.mjs';
+import { launchData, measureData, TRIP_CLOCK } from './measure/data.mjs';
 import { measureEngine } from './measure/engine.mjs';
 import { DIST, DIST_DATA, DIST_FAKES, PERF } from './measure/paths.mjs';
 import { startServer } from './measure/server.mjs';
@@ -138,13 +138,16 @@ async function measure(opts) {
   if (opts.only.includes('data')) {
     process.stderr.write('data: twelve five-minute sessions side by side (about 5.5 min)\n');
     buildData();
+    const clockOffsetMs = TRIP_CLOCK - Date.now();
     const server = await startServer(DIST_DATA, { vehicles: 'replay' });
+    const trips = await startServer(DIST_DATA, { vehicles: 'replay', clockOffsetMs });
     const browser = await launchData();
     try {
-      push('data', await measureData(browser, server));
+      push('data', await measureData(browser, server, trips, clockOffsetMs));
     } finally {
       await browser.close();
       await server.close();
+      await trips.close();
     }
   }
   const metrics = {};

@@ -36,6 +36,7 @@ import {
   Passengers,
   ViewHeader,
   dirClass,
+  etaLabel,
   positionNote,
   RouteLink,
 } from '../common';
@@ -130,9 +131,13 @@ function Found({ net, v, now }: { net: Network; v: View; now: number }) {
   const facts = (
     <>
       {online.value && liveUnavailable.value ? (
-        <span>posições indisponíveis: posição da última atualização</span>
+        <span class="warn-text">
+          posições indisponíveis<span class="fact-more">: posição da última atualização</span>
+        </span>
       ) : offline ? (
-        <span>sem conexão: posição da última atualização</span>
+        <span class="warn-text">
+          sem conexão<span class="fact-more">: posição da última atualização</span>
+        </span>
       ) : feedStale.value ? (
         <span class="warn-text">posições atrasadas</span>
       ) : v.stale ? (
@@ -149,7 +154,11 @@ function Found({ net, v, now }: { net: Network; v: View; now: number }) {
         </span>
       )}
       {probable && <span class="tag-probable">linha provável</span>}
-      {vl.kind === 'none' && <span>sem linha informada</span>}
+      {vl.kind === 'none' && (
+        <span>
+          sem linha<span class="fact-more"> informada</span>
+        </span>
+      )}
     </>
   );
 
@@ -164,14 +173,13 @@ function Found({ net, v, now }: { net: Network; v: View; now: number }) {
           )
         }
         title={line ? lineName(line) : `Carro ${v.fix.prefixo}`}
+        titleShown={!!line}
         translateTitle={false}
         aside={
-          line && (
-            <>
-              <Fleet prefixo={v.fix.prefixo} />
-              {sentido && <DirTag sentido={sentido} />}
-            </>
-          )
+          <>
+            <Fleet prefixo={v.fix.prefixo} />
+            {sentido && <DirTag sentido={sentido} />}
+          </>
         }
         destination={
           headsign && (
@@ -201,7 +209,7 @@ function Found({ net, v, now }: { net: Network; v: View; now: number }) {
             to={{ view: 'stop', stopId: next.stop.id }}
             class="row veh-next"
             data-peek-end
-            aria-label={`Próximo ponto: ${next.stop.nome}${next.eta && nextTrust ? `, ${CONFIDENCE_SR[nextTrust.level]}` : ', sem previsão'}. Abrir ponto.`}
+            aria-label={`Próximo ponto: ${next.stop.nome}${next.eta && nextTrust ? `, ${etaLabel(next.eta.etaSec, nextTrust)}` : ', sem previsão'}. Abrir ponto.`}
           >
             <span class="row-main">
               <span class="muted">Próximo:</span> <span translate={false}>{next.stop.nome}</span>

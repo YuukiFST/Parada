@@ -169,8 +169,10 @@ Tokens in `tokens.css` → "Panel content grid"; `node scripts/align-check.ts` m
 - Stop view order: header, arrivals by line, the timetable ("Mais tarde"), then "Como chegar aqui" and "Me avise" with its alerts, then the lines of the stop (owner, 2026-12-06: arrivals first).
 - Line card (owner, 2026-12-06: long names wrap, never cut): plate and actions on the first row, the line name whole on its own row (three lines for the longest, 78 characters, at 320 and 360 px), then "para <destino>" of the selected direction, two lines at most, then the facts.
   With the sheet at full (or dragged over the card) it folds to one 54 px row: plate, destination on one line with an ellipsis, actions; the name and the facts stay for screen readers (owner, 2026-12-06).
+  While the positions are late or the live feed is down, the folded row shows that ("posições atrasadas", "posições indisponíveis", "sem posições ao vivo") in `--color-warn-text` in the destination's place, and the open card's count takes the same colour.
   The swap has no animation, since it changes the layout, and the map keeps the unfolded card's padding, so folding never moves the camera.
-- Bus card: back, plate, "Carro 4091" and the direction on the first row, then the line name whole, the destination (two lines at most) and the facts, as in the line card; it does not fold.
+- Bus card: back, plate, "Carro 4091" and the direction on the first row, then the line name whole, the destination (two lines at most) and the facts, as in the line card.
+  Folded it keeps back, plate, "Carro 4091" and the direction, with the facts under them, so "posição antiga", "sem sinal" and "linha provável" are never hidden; at 320 px two of them may take one more line, and the sheet stops under it.
   A bus with no line has its "Carro 4091" beside the empty plate.
   Its sheet rests on one 56 px row, the next stop (two lines of name at most) with its `Eta` over the confidence bars, or on why there is no prediction.
   The trust in words, the stop it passed and the position's age join the resting height only where the map still keeps 70 % of the screen (`data-peek-more`); an old position is named in the card at every size.

@@ -119,6 +119,10 @@ Quanto um passageiro baixa (`measure/data.mjs`; desenho e números em `docs/dado
   linha (605), um ponto (Av. Gen. Mello, 66), a linha com "Economia de dados" e as duas de "Como
   chegar". "Quente" abre o app uma vez antes, deixa o service worker instalar
   e guardar a rede, fecha a página e só então conta.
+- As duas sessões de "Como chegar" (`trip_warm`, `trip_follow`) rodam com o relógio da página e do
+  feed começando numa quarta-feira às 10:00 de Cuiabá (9 de dezembro de 2026, `TRIP_CLOCK`) e andando
+  no tempo real: o planejador mostra as mesmas opções e consulta as mesmas linhas a qualquer hora em
+  que a medida rode.
 - Cada requisição é contada pelo servidor, separada por um cookie (`parada_perf=<sessão>`) que o
   service worker também manda: linha de pedido e cabeçalhos, linha de status, cabeçalhos e corpo
   como enviado (gzip). O detalhe de cada requisição fica em `.perf/runs/data-latest.json`.
