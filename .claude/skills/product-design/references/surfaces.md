@@ -72,4 +72,4 @@ Rule IDs refer to `rules.md`.
 
 - **Job:** still answer what can be answered without a connection.
 - **Teachings that bite:** no dead ends (`rule/no-dead-end`); the message says what still works and what returns when the connection does.
-- **Parada fact:** the service worker keeps the app, the network data and map tiles; it never caches the live feed (`README.md` → "Deploy no Cloudflare Pages"). Copy must not suggest positions are available offline.
+- **Parada fact:** the service worker keeps the app, the network data and map tiles; it never caches the live feed (`docs/publicacao.md`). Copy must not suggest positions are available offline.

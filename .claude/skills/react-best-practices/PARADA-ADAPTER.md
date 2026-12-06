@@ -28,7 +28,7 @@ A change made for one of them must hold or improve `pnpm perf --check` (`.perf/R
 
 ## Does not apply
 
-- `server-*`: no server rendering or React Server Components. The Pages Function is a small proxy; its caching rules are in `README.md` → "Deploy no Cloudflare Pages".
+- `server-*`: no server rendering or React Server Components. The Pages Function is a small proxy; its caching rules are in `docs/publicacao.md`.
 - `async-api-routes`, `async-suspense-boundaries`: no Next.js routes and no streaming.
 - `bundle-defer-third-party`: Parada loads no analytics or third-party scripts.
 - `client-swr-dedup`: SWR is a React library; the feed has its own poller (`src/realtime/feed.ts`).

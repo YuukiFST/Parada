@@ -23,8 +23,8 @@ To update, copy the upstream folder again at a newer commit, then update the com
 
 ## What was vendored
 
-| Folder                    | Upstream `name`                 | Applies to Parada                                                                                      | Read first                                                      |
-| ------------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Folder                    | Upstream `name`                 | Applies to Parada                                                                                   | Read first                                                         |
+| ------------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
 | `web-design-guidelines/`  | `web-design-guidelines`         | Fully: framework-agnostic UI review rules                                                           | `product-design/references/rules.md` for the Parada-checked subset |
 | `writing-guidelines/`     | `writing-guidelines`            | Partly: written for English docs pages; its prose rules inform pt-BR UI copy                        | `writing-guidelines/PARADA-ADAPTER.md`                             |
 | `composition-patterns/`   | `vercel-composition-patterns`   | Partly: component API design holds for Preact; React 19 API rules do not                            | `composition-patterns/PARADA-ADAPTER.md`                           |
@@ -33,10 +33,10 @@ To update, copy the upstream folder again at a newer commit, then update the com
 
 ## What was left out, and why
 
-| Upstream skill           | Why it is not here                                                                                                        |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| Upstream skill           | Why it is not here                                                                                                           |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
 | `react-native-skills`    | Parada is a web PWA; there is no React Native code.                                                                          |
-| `deploy-to-vercel`       | Parada deploys to Cloudflare Pages (`README.md` → "Deploy no Cloudflare Pages"); this skill deploys to Vercel.               |
+| `deploy-to-vercel`       | Parada deploys to Cloudflare Pages (`docs/publicacao.md`); this skill deploys to Vercel.               |
 | `vercel-cli-with-tokens` | Manages Vercel projects through the Vercel CLI; Parada has no Vercel project.                                                |
 | `vercel-optimize`        | Reads Vercel observability and billing through the Vercel CLI; Parada's measurements live in `.perf/` (`pnpm perf --check`). |
 
@@ -68,8 +68,8 @@ The second style these skills built, "Vidro", was retired on 2026-12-05 at the o
 
 ## What was vendored
 
-| Folder                      | Upstream path                                 | Why it earns its place                                                                                                                                   | Read first                                |
-| --------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| Folder                      | Upstream path                                 | Why it earns its place                                                                                                                                   | Read first                                   |
+| --------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
 | `no-ai-design-slop/`        | `agent-skills/ui/no-ai-design-slop`           | Owner-named. Passive quality gate while building. In use.                                                                                                | `no-ai-design-slop/PARADA-ADAPTER.md`        |
 | `audit-ai-design-slop/`     | `agent-skills/ui/audit-ai-design-slop`        | Owner-named. Removal-first review. In use.                                                                                                               | `audit-ai-design-slop/PARADA-ADAPTER.md`     |
 | `moss-glass-controls/`      | `agent-skills/ui/moss-glass-controls`         | Not in use (Vidro retired 2026-12-05). Owner-named. Rim, top inset, press timing and perimeter light for Vidro's floating controls.                      | `moss-glass-controls/PARADA-ADAPTER.md`      |
@@ -86,20 +86,20 @@ Of the named candidates:
 
 | Upstream skill                                        | Why it is not here                                                                                                                                                    |
 | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ui/design-first-ui-prompting`                        | Prompt skeleton for image-generation models (canvas size, copy to render); Parada's specs are `docs/DESIGN.md` and `docs/design/arquivo/DESIGN-TEMA-2.md`.               |
+| `ui/design-first-ui-prompting`                        | Prompt skeleton for image-generation models (canvas size, copy to render); Parada's specs are `docs/DESIGN.md` and `docs/design/arquivo/DESIGN-TEMA-2.md`.            |
 | `dark-glass-clean-layout`                             | A full-page workspace direction (rails, corner markers, mono micro-labels, drifting cards); `no-ai-design-slop` flags most of it for a map utility.                   |
 | `progressive-blur`                                    | A stack of masked `backdrop-filter` layers (blur 0.5 to 32 px); too costly over a WebGL map redrawn every frame on low-end phones.                                    |
-| `css-alpha-masking`                                   | Edge fades for horizontally scrolling content; Parada has no horizontal scroller (`.chips` wraps).                                                                       |
-| `number-details`                                      | Decorative 01/02/03 markers; Parada numbers carry data (minutes, lines, fleet numbers), never ornament. Ships stock photographs.                                         |
+| `css-alpha-masking`                                   | Edge fades for horizontally scrolling content; Parada has no horizontal scroller (`.chips` wraps).                                                                    |
+| `number-details`                                      | Decorative 01/02/03 markers; Parada numbers carry data (minutes, lines, fleet numbers), never ornament. Ships stock photographs.                                      |
 | `skeuomorphic-ui`, `high-contrast-skeuomorphic-clean` | Full tactile art directions with heavy shadow stacks; Vidro takes press and depth from `moss-glass-controls` and `beautiful-shadows` instead. Ship stock photographs. |
-| `animation-systems`                                   | Motion durations for marketing pages; Parada's motion is fixed in `docs/DESIGN.md` → "Motion" and Vidro changes only press timing.                                       |
+| `animation-systems`                                   | Motion durations for marketing pages; Parada's motion is fixed in `docs/DESIGN.md` → "Motion" and Vidro changes only press timing.                                    |
 
 The rest of `agent-skills/web-design/`, by family:
 
-| Family                                                                                                                                              | Why it is not here                                                                                     |
-| --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| WebGL and 3D scenes (`threejs*`, `globe*`, `cobejs`, `vantajs`, `webgl-*`, `unicorn-studio`, shader backgrounds)                                    | A second WebGL context or a library over the map costs GPU and bytes the phones here do not have.      |
+| Family                                                                                                                                              | Why it is not here                                                                                        |
+| --------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| WebGL and 3D scenes (`threejs*`, `globe*`, `cobejs`, `vantajs`, `webgl-*`, `unicorn-studio`, shader backgrounds)                                    | A second WebGL context or a library over the map costs GPU and bytes the phones here do not have.         |
 | Scroll storytelling and GSAP (`gsap*`, `scroll-*`, `cinematic-*`, `horizontal-scroll-scenes`, `animation-on-scroll`, `masked-reveal`, word reveals) | Parada has no long scrolling page; the panel is a list and the map is the canvas.                         |
-| Cursor and pointer effects (trails, ripples, hover reveals, particles, physics)                                                                     | Riders use touch; decoration a finger never sees, and motion the guidelines reject.                    |
+| Cursor and pointer effects (trails, ripples, hover reveals, particles, physics)                                                                     | Riders use touch; decoration a finger never sees, and motion the guidelines reject.                       |
 | Art-directed page styles and landing systems (editorial, neoclassical, paper, agency, colour-named systems, pricing, landing-page, logos)           | Marketing-page directions; Parada's style is set by `docs/DESIGN.md` and, for Vidro, by the skills above. |
 | Generators and tooling (`image-to-code`, `html-demo`, `tailwindcss`, `build-awwwards-quality-sites`)                                                | Image-model or framework workflows; Parada is plain CSS tokens and Preact, without Tailwind.              |

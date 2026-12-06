@@ -36,7 +36,7 @@ To update, copy the upstream folder again at a newer commit, then update the com
 | Upstream skill           | Why it is not here                                                                                                           |
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
 | `react-native-skills`    | Parada is a web PWA; there is no React Native code.                                                                          |
-| `deploy-to-vercel`       | Parada deploys to Cloudflare Pages (`README.md` → "Deploy no Cloudflare Pages"); this skill deploys to Vercel.               |
+| `deploy-to-vercel`       | Parada deploys to Cloudflare Pages (`docs/publicacao.md`); this skill deploys to Vercel.               |
 | `vercel-cli-with-tokens` | Manages Vercel projects through the Vercel CLI; Parada has no Vercel project.                                                |
 | `vercel-optimize`        | Reads Vercel observability and billing through the Vercel CLI; Parada's measurements live in `.perf/` (`pnpm perf --check`). |
 

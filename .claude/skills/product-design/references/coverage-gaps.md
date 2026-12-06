@@ -13,7 +13,7 @@ Current answers live in `docs/DESIGN.md` → "Map" and "Bus marker"; they are th
 
 ## gap/live-position-honesty
 
-How to draw a position that is projected forward from a fix 30 to 60 s old (`README.md` → "Limitações conhecidas").
+How to draw a position that is projected forward from a fix 30 to 60 s old (`docs/limitacoes.md`).
 Open questions: whether to show uncertainty on the map (a halo, a trail, a shorter projection) and how; what a rider should see when a bus jumps on the next fix; how `uncertain` and `off-route` (`DisplayState`, `src/core/types.ts`) should look different from `on-route`.
 The precision invariant that applies regardless: a drawn position never claims more certainty than the engine has.
 
@@ -31,7 +31,7 @@ Open questions: minimum contrast for the ETA numeral outdoors, whether dark mode
 
 ## gap/offline-trust
 
-What a rider may still trust offline: the network and timetable can be days old, and the service worker serves them stale-while-revalidate (`README.md` → "Deploy no Cloudflare Pages").
+What a rider may still trust offline: the network and timetable can be days old, and the service worker serves them stale-while-revalidate (`docs/publicacao.md`).
 Open question: whether and how to show the age of the network data itself, beyond the expiry notice.
 
 ## gap/pt-br-copy-standard

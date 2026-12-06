@@ -52,7 +52,7 @@ Token swaps and copy mechanics usually are not material.
 When sources disagree, the higher one wins:
 
 1. The owner's explicit goal and constraints.
-2. Measured product truth: precision invariants and budgets in `AGENTS.md`, `.perf/baselines.json`, data-source limits in `docs/fontes.md` and `README.md` → "Limitações conhecidas".
+2. Measured product truth: precision invariants and budgets in `AGENTS.md`, `.perf/baselines.json`, data-source limits in `docs/fontes.md` and `docs/limitacoes.md`.
 3. Parada's own design spec, `docs/DESIGN.md`, and the tokens in `src/ui/styles/tokens.css`.
 4. `references/rules.md` and the other references here, including the recorded resolutions in `references/conflicts.md`.
 5. The vendored Vercel skills in `.agents/skills/` (read their `PARADA-ADAPTER.md` first).
@@ -92,11 +92,11 @@ When design sources disagree, the order is (from `docs/design/review/R1-PLAN.md`
 | Loading, empty, offline, stale, long content, slow phones                        | `references/resilience.md`                                                                         |
 | Reusable interaction (rows, live vs planned, toggles, sheet gestures)            | `references/patterns.md`                                                                           |
 | Checking a diff                                                                  | `references/rules.md` (checklist), then the vendored `web-design-guidelines` for the full rule set |
-| A Vercel rule that seems to fight a Parada constraint                               | `references/conflicts.md`                                                                          |
+| A Vercel rule that seems to fight a Parada constraint                            | `references/conflicts.md`                                                                          |
 | Something none of the above covers                                               | `references/coverage-gaps.md`: say it is uncovered, do not invent a standard                       |
-| Component API shape, Preact performance, view transitions                        | the vendored skill's `PARADA-ADAPTER.md`, then the skill                                              |
-| Building or restyling anything visible                                           | `../no-ai-design-slop/PARADA-ADAPTER.md`, then the skill (passive gate)                               |
-| Reviewing a screen, screenshot or diff                                           | `../audit-ai-design-slop/PARADA-ADAPTER.md`, then the skill, beside `references/rules.md`             |
+| Component API shape, Preact performance, view transitions                        | the vendored skill's `PARADA-ADAPTER.md`, then the skill                                           |
+| Building or restyling anything visible                                           | `../no-ai-design-slop/PARADA-ADAPTER.md`, then the skill (passive gate)                            |
+| Reviewing a screen, screenshot or diff                                           | `../audit-ai-design-slop/PARADA-ADAPTER.md`, then the skill, beside `references/rules.md`          |
 | Alignment of any panel element                                                   | `docs/DESIGN.md` → "Alignment", then `node scripts/align-check.ts`                                 |
 
 ## Review procedure

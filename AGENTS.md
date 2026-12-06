@@ -3,7 +3,7 @@
 Live bus tracker PWA for Cuiabá and Várzea Grande: the fleet on a map, arrival predictions at stops, timetables when no bus is live.
 Riders use it on phones, outdoors, often on slow mobile data; every interface string is pt-BR.
 Stack: Vite 8, TypeScript strict, Preact 11 with `@preact/signals`, MapLibre GL 6, plain CSS tokens (`src/ui/styles/tokens.css`), pnpm.
-Facts and limits of the data: `README.md` → "Limitações conhecidas" and `docs/fontes.md`.
+Facts and limits of the data: `docs/limitacoes.md` and `docs/fontes.md`.
 
 ## Priorities, in order
 

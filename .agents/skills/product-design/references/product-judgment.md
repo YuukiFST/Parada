@@ -15,7 +15,7 @@ In Parada:
   1. When does my bus reach my stop? (stop view, favourites)
   2. Where is my bus now, and is it coming my way? (map, vehicle view, line view)
   3. Which lines serve this place, and when do they run if none is live? (stop view, line view, search)
-- **The strongest supported answer** is an arrival in minutes with its trust level; the evidence is a live position and its age; the caveat is the source delay (30 to 60 s, `README.md` → "Limitações conhecidas") and whether the line was reported or inferred.
+- **The strongest supported answer** is an arrival in minutes with its trust level; the evidence is a live position and its age; the caveat is the source delay (30 to 60 s, `docs/limitacoes.md`) and whether the line was reported or inferred.
 
 ## Honest evidence
 
@@ -32,7 +32,7 @@ In Parada every figure a rider sees is one of these, and the interface must keep
 | Plan        | a timetable time ("14:30")              | clock format, dashed outline, "programado" (`Planned`)                                  |
 
 A change that makes one kind look like another is a P0 or P1 regardless of how good it looks.
-The planned time at a stop other than the first is itself an estimate proportional to distance (`README.md` → "Horário só no primeiro ponto"); copy must not call it official.
+The planned time at a stop other than the first is itself an estimate proportional to distance (`docs/limitacoes.md` → "Horário só no primeiro ponto"); copy must not call it official.
 
 ## Smallest coherent intervention
 

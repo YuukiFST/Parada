@@ -52,7 +52,7 @@ Token swaps and copy mechanics usually are not material.
 When sources disagree, the higher one wins:
 
 1. The owner's explicit goal and constraints.
-2. Measured product truth: precision invariants and budgets in `AGENTS.md`, `.perf/baselines.json`, data-source limits in `docs/fontes.md` and `README.md` → "Limitações conhecidas".
+2. Measured product truth: precision invariants and budgets in `AGENTS.md`, `.perf/baselines.json`, data-source limits in `docs/fontes.md` and `docs/limitacoes.md`.
 3. Parada's own design spec, `docs/DESIGN.md`, and the tokens in `src/ui/styles/tokens.css`.
 4. `references/rules.md` and the other references here, including the recorded resolutions in `references/conflicts.md`.
 5. The vendored Vercel skills in `.agents/skills/` (read their `PARADA-ADAPTER.md` first).
