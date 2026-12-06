@@ -2,60 +2,45 @@
 
 Plano das ideias para melhorar o Parada em função, precisão, desempenho e recursos novos.
 Temas, cores e fontes ficam de fora, a pedido do dono.
-Levantamento de 2026-12-06, sobre o commit `3eb63a3`.
+Levantamento de 2026-12-06, sobre o commit `3eb63a3`, revisto no mesmo dia com as regras do dono.
 A ordem de construção está no fim, em "Ordem recomendada".
 
 ## Como ler
 
+- **Informação falsa é proibida.**
+  Horário, chegada, posição, linha ou contagem falsa na tela é defeito, não ideia: conserta-se já, fora da fila.
+  Não mostrar nada é melhor que mostrar algo falso.
+- **Valor é uso diário.**
+  Um recurso vale pelo quanto apressa ou melhora o que o passageiro faz todo dia: abrir o app, ver o seu ônibus, saber quando sair, ir ao trabalho e voltar.
 - **Custo**: S é até um dia de trabalho, M é de dois a cinco dias, L é mais de uma semana.
 - **Hipótese** marca o que não foi medido nem lido numa fonte.
 - **Medido aqui** marca uma conta feita neste levantamento, sobre `public/data/` e `fixtures/live/`, com scripts descartáveis que não ficaram no repositório.
+- **Toques** são contados no código atual, a partir do app recém-aberto, com favoritos salvos; arrastar o painel conta como um toque.
 - **Decisão do dono** marca dependência nova, dado pessoal num servidor, conta em serviço ou contato externo.
 - Toda ideia respeita custo zero e as invariantes de precisão de `AGENTS.md`.
 - Pela regra do projeto, a prova de cada ideia é uma catraca, um replay, um teste de regressão ou um e2e, nunca um teste de unidade novo.
 
-## O que o levantamento achou de novo
+## Em conserto agora: informação falsa
 
-Seis achados mudam a ordem das prioridades, e os quatro primeiros são defeitos pequenos de consertar.
+Outro engenheiro conserta estes defeitos agora, então eles não entram na ordem recomendada.
 
-| # | Achado | Base | Ideia |
-| --- | --- | --- | --- |
-| 1 | No Android, "Me avise" quase nunca mostra uma notificação do sistema, mesmo com permissão. O código usa `new Notification()`, que lança erro em quase todo navegador de celular, e cai para vibração e aviso na tela. | `src/state/notify.ts:152-165`; MDN, construtor `Notification` | A1 |
-| 2 | O proxy supõe que a fonte atualiza a cada 30 s, mas ela atualiza a cada 15,9 s. Na simulação, 15 % a 30 % das respostas saem uma atualização atrasadas. | `src/realtime/proxy.ts:81-83`; medido aqui nas três gravações | P1 |
-| 3 | 133 partidas da tabela têm duração com 24 h a mais, e 113 partidas caem depois das 28:00. Só o planejador corrige; quadro de horários, ponto, Linhas e motor leem o valor errado. | `src/plan/router-time.ts:59-67`; medido aqui em `schedules.json` | P2 |
-| 4 | Em 148 de 29.722 posições com linha e trajeto, o trajeto informado pertence a outra linha. O motor usa o trajeto sem conferir. Os ids de trajeto vão de 0 a 270, o que sugere numeração por ordem de carga, que poderia mudar num GTFS novo (hipótese). | `src/engine/engine.ts:196`; medido aqui nas gravações do dia | P3 |
-| 5 | O 304 de `/api/vehicles` só acontece quando o cliente pergunta antes da hora, porque o corpo leva o `updatedAt`. Uma linha parada baixa tudo de novo a cada ciclo. | `src/realtime/subset.ts:205` | M1 |
-| 6 | Ligar o Workers Caching não aumenta a cota: acertos de cache são cobrados como pedidos, e os arquivos estáticos deixam de ser grátis. | Documentação do Cloudflare, lida em 2026-12-06 | "O que eu não faria" |
-
-Um número do pedido não foi confirmado.
-`load.1_6mbit.vehicles_ms` é 4.786 ms na linha de base dos quatro últimos commits, então o ganho de 37 ms não está gravado.
-A piora que está registrada é a da fase 1, de 4.564 para 4.786 ms (`docs/design/review/r4-integracao.md`).
-
----
-
-## 1. Precisão
-
-Ponto de partida, em `.perf/baselines.json`: posição p50/p90 de 71/200 m; ETA p90 de 85, 158 e 235 s a 2, 5 e 10 min.
-Todas as gravações somam 90 minutos de um único sábado.
-
-### P1. Alinhar o proxy ao ciclo real da fonte
-
-- **Ganho:** menos passageiros recebem uma posição 16 s mais velha que a disponível.
-- **Como:** em `src/realtime/proxy.ts`, trocar `periodMs` de 30.000 para 15.900 e `ttlMs` de 10.000 para 20.000.
-  Depois, aprender o período no proxy com `estimatePeriod` (`src/realtime/feed.ts:168`), para o valor não ficar preso se a fonte mudar.
-- **Medido aqui:** chegadas aleatórias, um só cache, gravação `a`.
-
-| Pedidos por min | Respostas atrasadas, hoje → proposto | Buscas na fonte por hora, hoje → proposto |
+| # | O que aparece de falso | Base |
 | --- | --- | --- |
-| 6 | 15,4 % → 0,7 % | 181 → 184 |
-| 30 | 30,3 % → 1,1 % | 303 → 238 |
-| 120 | 28,2 % → 2,4 % | 341 → 263 |
+| P2 | 133 partidas com 24 h a mais de duração e 113 depois das 28:00; só o planejador corrige. | `src/plan/router-time.ts`; medido aqui em `schedules.json` |
+| P3 | Ônibus num trajeto de outra linha: 148 de 29.722 posições com linha e trajeto. | `src/engine/engine.ts:196`; medido aqui nas gravações do dia |
+| P7 | Minutos de chegada de ônibus mudo há até 10 min, e mudos na contagem "em operação". | `ARRIVAL_MAX_AGE_S` em `src/engine/params.ts`; `src/ui/views/LineView.tsx` |
+| P1 | Posição uma atualização mais velha que a disponível. | `src/realtime/proxy.ts:81-83`; medido aqui nas três gravações |
 
-- Clientes já sincronizados sofrem menos que a simulação, porque perguntam logo depois da atualização.
-- **Custo:** S.
-- **Risco:** se a fonte atrasar, o proxy confere de novo a cada 2 s; limitar a três conferências por ciclo.
-- **Prova:** teste de regressão "um pedido logo depois da atualização da fonte não recebe a cópia anterior".
-- **Depende de:** nada.
+Pontos que a auditoria deve conferir, ainda sem conserto definido:
+
+- **Feriado em dia útil.**
+  `dayTypeOfYmd` (`src/state/schedule.ts`) só olha o dia da semana, e o quadro chama a terceira aba de "Domingo e feriados".
+  Em 25/12, uma sexta-feira, o app mostraria a tabela de dia útil como a de hoje.
+  O aviso de feriado como recurso vale pouco (F3), mas um horário falso nesse dia cai nesta regra.
+- **Pontos e traçados errados na origem.**
+  Há 20 trajetos suspeitos e mais 5 conhecidos (P10); até o conserto, avaliar esconder a previsão nos trechos afetados.
+- **Linha provável errada.**
+  À noite, 1,68 % das atribuições apontam outra linha; a tela diz "linha provável", e cabe ao dono dizer se isso basta.
 
 ### P2. Corrigir as 24 h a mais da tabela num lugar só
 
@@ -79,6 +64,196 @@ Todas as gravações somam 90 minutos de um único sábado.
 - **Risco:** nas 148 posições não se sabe qual campo está certo; comparar as duas leituras pela distância ao traçado antes de escolher.
 - **Prova:** `scripts/eval/replay.ts` sem piora, e um replay com os ids embaralhados em que nenhum ônibus aparece em linha errada.
 - **Depende de:** nada.
+
+### P7. Tirar previsão ao vivo de ônibus mudo
+
+- **Ganho:** some a chegada que nunca chega.
+  O motor lista ônibus com posição de até 600 s (`ARRIVAL_MAX_AGE_S`), embora pare de movê-los bem antes.
+- **Como:** medir no replay o erro do ETA por idade, de 90 a 600 s.
+  Se confirmar, baixar o limite para 180 s, o mesmo de `STALE_AFTER_S`, e mostrar "sem sinal há 4 min" sem minutos de chegada.
+  Separar também os mudos da contagem "em operação" (`lineCounts`, `src/state/app.ts`), como o plano de 2026-12-05 previa.
+- **Custo:** S.
+- **Risco:** ônibus com falha curta some e volta; manter a linha da lista, só sem o número.
+- **Prova:** e2e "um ônibus sem sinal há 4 min não tem minutos de chegada".
+- **Depende de:** nada.
+
+### P1. Alinhar o proxy ao ciclo real da fonte
+
+- **Ganho:** menos passageiros recebem uma posição 16 s mais velha que a disponível.
+- **Como:** em `src/realtime/proxy.ts`, trocar `periodMs` de 30.000 para 15.900 e `ttlMs` de 10.000 para 20.000.
+  Depois, aprender o período no proxy com `estimatePeriod` (`src/realtime/feed.ts:168`), para o valor não ficar preso se a fonte mudar.
+- **Medido aqui:** chegadas aleatórias, um só cache, gravação `a`.
+
+| Pedidos por min | Respostas atrasadas, hoje → proposto | Buscas na fonte por hora, hoje → proposto |
+| --- | --- | --- |
+| 6 | 15,4 % → 0,7 % | 181 → 184 |
+| 30 | 30,3 % → 1,1 % | 303 → 238 |
+| 120 | 28,2 % → 2,4 % | 341 → 263 |
+
+- Clientes já sincronizados sofrem menos que a simulação, porque perguntam logo depois da atualização.
+- **Custo:** S.
+- **Risco:** se a fonte atrasar, o proxy confere de novo a cada 2 s; limitar a três conferências por ciclo.
+- **Prova:** teste de regressão "um pedido logo depois da atualização da fonte não recebe a cópia anterior".
+- **Depende de:** nada.
+
+## Outros achados do levantamento
+
+| Achado | Base | Ideia |
+| --- | --- | --- |
+| No Android, "Me avise" quase nunca mostra uma notificação do sistema, mesmo com permissão. O código usa `new Notification()`, que lança erro em quase todo navegador de celular, e cai para vibração e aviso na tela. | `src/state/notify.ts:154`; MDN, construtor `Notification` | A1 |
+| A primeira tela não responde "quando passa o meu ônibus?". A linha favorita mostra só a contagem de ônibus, e o ponto favorito, só as linhas que passam nele. | `src/ui/views/Favs.tsx:56-116`; `src/ui/StopRow.tsx` | T1, T4 |
+| Toda linha com ida e volta abre na ida, mesmo na hora de voltar: são pelo menos 128 das 137 linhas. | `src/state/lines.ts:42-50`; medido aqui em `network.json` | T5 |
+| "Desfazer" devolve o favorito ao topo da lista, e não ao lugar onde estava. | `toggleId` em `src/state/favorites.ts`; `src/ui/views/Favs.tsx` | T6 |
+| O 304 de `/api/vehicles` só acontece quando o cliente pergunta antes da hora, porque o corpo leva o `updatedAt`. | `src/realtime/subset.ts:205` | M1 |
+
+`load.1_6mbit.vehicles_ms` é 4.786 ms na linha de base dos quatro commits até `3eb63a3`, então o ganho de 37 ms citado no pedido não está gravado.
+A piora registrada é a da fase 1, de 4.564 para 4.786 ms (`docs/design/review/r4-integracao.md`).
+
+---
+
+## 1. Rotina diária
+
+O app abre em Favoritos quando há algum favorito (`openingRoute`, `src/state/router.ts:77`).
+Dali, estas são as perguntas de todo dia e o que elas custam hoje:
+
+| Pergunta | Hoje | Com T1 a T5 e T10 |
+| --- | --- | --- |
+| Quando passa o meu ônibus no meu ponto? | 1 toque no ponto e uma nova consulta; 2 toques se a lista não couber no painel recolhido | 0 toque |
+| Quando saio de casa para o trabalho? | 2 toques para a lista (Ir para, Trabalho), 3 para "Saia em N min" | 0 toque |
+| Me avise quando faltarem N min | 3 toques no mínimo (ponto, Me avise, Ativar aviso), até 5 com outra linha e outro prazo | 1 toque |
+| Onde está o meu ônibus de volta? | 2 toques (linha, Volta) | 1 toque |
+
+### T1. Cartão "Meu trajeto" na primeira tela
+
+- **Ganho:** abrir o app já responde "604 em 4 min, depois 19 min".
+- **Como:** guardar em `parada:trajetos` uma lista de `{ rotulo, stopId, linhas: [{ lineId, sentido, headsign }], destino? }`, só no aparelho.
+  Guardar sentido e destino, não só o id do trajeto, porque o id pode mudar numa carga nova da MTU (hipótese, ver P3).
+  Salvar por dois caminhos: "Salvar no meu trajeto" na tela do ponto, com as linhas daquele ponto, e "Salvar trajeto" no detalhe de uma viagem, que guarda também o destino.
+  O cartão fica no topo de `src/ui/views/Favs.tsx`, acima de `data-peek-end`, para aparecer com o painel recolhido.
+  As chegadas vêm de `groupArrivals` (`src/state/stopArrivals.ts`), com `Eta`; sem ônibus informado, o próximo horário como `Planned`; linha inferida segue como "linha provável".
+  `openingRoute` passa a abrir Favoritos também quando só há trajeto salvo.
+  `interestOf` (`src/state/interest.ts`) soma as linhas do cartão visível às favoritas, sem repetir.
+- **Custo:** M.
+- **Risco:** mais dados na primeira tela; uma linha a mais custa perto de 14 kB em 5 min (estimativa: 95.389 B com duas favoritas contra 81.845 B com uma linha aberta).
+  Limitar a 3 linhas por cartão e a um cartão consultado por vez.
+- **Prova:** e2e "com um trajeto salvo, a primeira tela mostra a chegada sem nenhum toque"; cenário novo `data.commute`; `e2e/specs/alignment.spec.ts`.
+- **Depende de:** P2 e P7, para o cartão nunca mostrar horário falso.
+
+### T2. O trajeto certo na hora certa
+
+- **Ganho:** de manhã aparece casa → trabalho; no fim do dia, a volta, sem escolher.
+- **Como:** com dois ou mais trajetos salvos, mostrar primeiro o mais usado naquela faixa de hora e tipo de dia, contado no aparelho.
+  Sem histórico, a ida vale até as 12:00 e a volta depois.
+  Os outros ficam a um toque, numa linha "Volta: 604 no Terminal CPA 1".
+  Ao tocar em outro, a escolha vale até o app fechar e entra na contagem; assim, quem trabalha à noite é atendido depois de poucos dias.
+  Não pedir localização para isso; se ela já estiver ativa, a menos de 300 m de um dos pontos salvos esse ponto vence.
+- **Custo:** S, depois de T1.
+- **Risco:** mostrar o trajeto que a pessoa não quer; o cartão sempre diz linha, destino e ponto, e nunca troca com a tela aberta.
+- **Prova:** e2e com relógio às 06:30 e às 17:30, e um com histórico noturno.
+- **Depende de:** T1.
+
+### T3. Aviso do meu ônibus em um toque
+
+- **Ganho:** "Avise-me a 5 min" no próprio cartão.
+- **Como:** um botão no cartão chama `requestNotify`, `addAlert` e `startAlertWatch` com o ponto, a linha, o sentido e o último prazo usado (3, 5 ou 10 min), guardado no trajeto.
+  Tocar de novo cancela; mudar o prazo continua no formulário do ponto.
+  Com mais de uma linha no cartão, o aviso vale para a primeira que chegar, e `StopAlert` passa a aceitar uma lista de trajetos.
+- **Custo:** S.
+- **Risco:** sem A3, o aviso só funciona com o Parada aberto e visível; o cartão precisa dizer isso.
+- **Prova:** e2e "um toque ativa, o aviso dispara uma vez, outro toque cancela".
+- **Depende de:** T1, A1.
+
+### T4. Próximas chegadas na lista de Favoritos
+
+- **Ganho:** quem usa vários pontos vê todos de relance, sem abrir um por um.
+- **Como:** cada ponto favorito mostra as duas próximas chegadas, pelo campo `meta` que `StopRow` já aceita.
+  Pedir as linhas desses pontos como `watch`, sem caixa e sem desenho no mapa, e só para os 3 primeiros pontos da lista com até 5 linhas.
+  Cabe quase sempre: um ponto tem 1 linha na mediana, 5 no p90 e 35 no máximo (medido aqui).
+  Nos demais, a linha diz "Toque para ver as chegadas".
+  Sem caixa, ônibus sem linha informada não vêm; então a lista nunca diz "nenhum ônibus", e sim o próximo horário programado.
+  A linha favorita mostra a chegada só quando houver um ponto salvo para ela em T1; sem ponto, mantém a contagem de hoje, porque adivinhar o ponto daria um número enganoso.
+- **Custo:** M.
+- **Risco:** dados; com "Economia de dados", só o cartão de T1 fica ao vivo.
+- **Prova:** e2e com dois pontos favoritos; `data.warm_2fav.bytes` sem mudança e um cenário novo com dois pontos, até 30 % acima dele.
+- **Depende de:** T1, P7.
+
+### T5. Lembrar o sentido de cada linha
+
+- **Ganho:** quem volta para casa não troca "Ida" por "Volta" todo fim de tarde.
+- **Como:** ao escolher um sentido em `Directions` (`src/ui/views/LineView.tsx`), guardar linha → sentido e destino, separado em antes e depois das 12:00.
+  `activeTrajetoId` (`src/state/lines.ts:42`) usa o sentido do trajeto salvo em T1, depois o lembrado na faixa da hora, depois o último usado, e por fim o primeiro.
+  Um link com `sentido=` continua mandando.
+- **Custo:** S.
+- **Risco:** abrir num sentido inesperado; o cartão da linha já mostra "para <destino>".
+- **Prova:** e2e: escolher Volta, recarregar, abrir a linha pela lista e ver Volta.
+- **Depende de:** nada.
+
+### T6. Ordenar os favoritos
+
+- **Ganho:** o que se usa todo dia fica em cima; hoje a ordem é a de marcação, com o mais novo primeiro.
+- **Como:** botão "Organizar" em Favoritos, com "Subir" e "Descer" em cada linha, que funcionam com leitor de tela, e arrastar como reforço.
+  A ordem já é a do vetor salvo em `parada:favoritos`.
+  Corrigir junto o "Desfazer", que devolve o item ao topo em vez do lugar dele.
+  Grupos com nome próprio não valem a pena: os trajetos de T1 já são os grupos "Ida" e "Volta", e poucos têm favoritos bastantes para gerir pastas (hipótese).
+- **Custo:** S.
+- **Risco:** mais um modo na tela; mostrar o botão só com 3 favoritos ou mais.
+- **Prova:** e2e de ordenar, recarregar e conferir, e outro do "Desfazer" no lugar certo.
+- **Depende de:** nada; perde valor depois de T1.
+
+### T7. Atalhos no ícone do app
+
+- **Ganho:** segurar o ícone e escolher "Trabalho", "Casa" ou "Pontos perto".
+- **Como:** `shortcuts` no manifesto (`vite.config.ts`), com URLs que já existem: `?para=trabalho`, `?para=casa` e `?aba=pontos&perto=1`.
+  Um atalho para a linha favorita de cada pessoa não cabe no manifesto, que é um arquivo igual para todos.
+  A saída é um destino fixo, `?aba=favoritos`, que T1 resolve no aparelho; ele mostra o mesmo que abrir o app.
+- **Custo:** S.
+- **Risco:** nem todo navegador mostra atalhos; "Trabalho" sem lugar definido precisa levar à definição.
+- **Prova:** e2e abre cada URL com e sem lugar salvo; conferência num Android.
+- **Depende de:** nada.
+
+### T8. Sugerir o trajeto a partir do uso
+
+- **Ganho:** quem nunca configurou nada ganha o cartão com um toque.
+- **Como:** contar no aparelho em quantos dias diferentes cada ponto foi aberto, por faixa de hora; `parada:recentes` guarda só a ordem.
+  Em 3 dias nos últimos 7, perguntar em Favoritos: "Você abre este ponto de manhã. Mostrar as chegadas aqui ao abrir?".
+  "Não" encerra o assunto para aquele ponto.
+- **Custo:** S.
+- **Risco:** incomodar; no máximo uma pergunta por semana.
+- **Prova:** e2e com três dias simulados: a pergunta aparece uma vez, e "Não" a encerra.
+- **Depende de:** T1.
+
+### T9. Primeira previsão mais rápida na abertura de todo dia
+
+- **Ganho:** menos espera em cada abertura, que é o gesto mais repetido do app.
+- **Como:** medir primeiro: as catracas `load.*` cobrem só a visita sem cache, e falta a abertura de quem já usa o app.
+  Criar `load.warm.first_eta_ms`, do toque à primeira previsão no cartão, com service worker, rede a 1,6 Mbit/s e CPU 4 vezes mais lenta.
+  Hoje a consulta ao vivo só parte depois que `network.json` e o chunk do motor carregam (`loadNetworkOnce`, `src/state/app.ts`).
+  Guardar a última consulta da primeira tela e dispará-la já no início, em paralelo, entregando a resposta ao feed quando ele existir, só se a consulta ainda for a mesma.
+  Ao passar de Favoritos para o ponto do cartão, não voltar a "buscando ônibus…": o efeito que troca a consulta zera `fleetLoaded` mesmo quando as linhas já estavam no aparelho.
+- **Custo:** M.
+- **Risco:** uma consulta perdida se os favoritos mudarem; nenhuma com o app escondido, sem conexão ou sem nada a mostrar.
+- **Prova:** `load.warm.first_eta_ms` cai de forma clara, acima da tolerância, sem subir `data.warm_2fav.requests`.
+- **Depende de:** T1.
+
+### T10. "Saia em N min" no cartão
+
+- **Ganho:** a pergunta real da manhã é quando sair, não quando o ônibus passa.
+- **Como:** ao salvar o trajeto, guardar o tempo a pé até o ponto: o da viagem planejada, ou o que a pessoa informar (2, 5, 8 ou 12 min).
+  O cartão mostra "Saia em 6 min" só a partir de ônibus com linha informada, e "Saia às 06:40, programado" nos outros casos, como `leaveOf` (`src/ui/trip/leave.ts`) já faz na viagem.
+  Se não der tempo para o primeiro ônibus, usar o seguinte.
+  Mover a regra para `src/state`, para não baixar o chunk do planejador (24.061 B) na abertura.
+- **Custo:** M.
+- **Risco:** um tempo a pé errado faz perder o ônibus; mostrar "8 min a pé" ao lado, editável, e arredondar para sair antes.
+- **Prova:** e2e com relógio fixo: ônibus a 10 min e 8 min a pé dão "Saia em 2 min"; linha provável nunca dá minutos.
+- **Depende de:** T1.
+
+---
+
+## 2. Precisão
+
+Ponto de partida, em `.perf/baselines.json`: posição p50/p90 de 71/200 m; ETA p90 de 85, 158 e 235 s a 2, 5 e 10 min.
+P1, P2, P3 e P7 saíram daqui para "Em conserto agora".
+Todas as gravações somam 90 minutos de um único sábado.
 
 ### P4. Gravar a frota por vários dias
 
@@ -119,18 +294,6 @@ Todas as gravações somam 90 minutos de um único sábado.
 - **Risco:** faixa larga ocupa espaço em 320 px.
 - **Prova:** catraca `engine.eta_coverage_pct`: de 75 % a 85 % das chegadas dentro da faixa, em dia fora do ajuste.
 - **Depende de:** P4.
-
-### P7. Tirar previsão ao vivo de ônibus mudo
-
-- **Ganho:** some a chegada que nunca chega.
-  O motor lista ônibus com posição de até 600 s (`ARRIVAL_MAX_AGE_S`), embora pare de movê-los bem antes.
-- **Como:** medir no replay o erro do ETA por idade, de 90 a 600 s.
-  Se confirmar, baixar o limite para 180 s, o mesmo de `STALE_AFTER_S`, e mostrar "sem sinal há 4 min" sem minutos de chegada.
-  Separar também os mudos da contagem "em operação" (`lineCounts`, `src/state/app.ts`), como o plano de 2026-12-05 previa.
-- **Custo:** S.
-- **Risco:** ônibus com falha curta some e volta; manter a linha da lista, só sem o número.
-- **Prova:** e2e "um ônibus sem sinal há 4 min não tem minutos de chegada".
-- **Depende de:** nada.
 
 ### P8. Inferência noturna além de 58,6 %
 
@@ -196,16 +359,18 @@ Todas as gravações somam 90 minutos de um único sábado.
 
 ---
 
-## 2. Planejar viagem
+## 3. Planejar viagem
 
-Outro agente está corrigindo a opção única do trajeto do dono.
-As ideias abaixo partem de uma lista que já traz várias opções.
+Regra do dono, em implementação por outro agente: sem limite de opções, só as opções com o menor número de ônibus possível, e a que anda menos primeiro.
+As ideias abaixo partem dessa regra; nenhuma soma opções com mais ônibus à lista.
+Salvar um trajeto planejado virou parte de T1, e saber quando sair, T10.
 
 ### V1. "Sair às" e "Chegar até"
 
 - **Ganho:** planejar a ida ao trabalho na noite anterior e saber a que horas sair para não se atrasar.
 - **Como:** "Sair às" só precisa de `departAtMs`, que `planTrips` já aceita; `planOnce` passa a receber a hora e, no futuro, não usa ônibus ao vivo.
   "Chegar até" testa partidas de 10 em 10 min nas três horas anteriores e fica com a mais tardia cujo pior caso ainda chega a tempo.
+  Cada partida testada segue a regra do dono: ficam só as opções com menos ônibus entre todas as que chegam a tempo.
   São 18 consultas de cerca de 1 ms no desktop; no celular, fatiar para não travar.
   URL: `&sair=2026-12-07T06:30` ou `&chegar=…`, em `src/state/url.ts`.
   Toda partida aparece como `Planned`, e a duração, como faixa.
@@ -214,43 +379,33 @@ As ideias abaixo partem de uma lista que já traz várias opções.
 - **Prova:** e2e com relógio fixo: "chegar até 08:00" só lista opções cujo fim da faixa é até 08:00.
 - **Depende de:** P2; F3 para feriados.
 
-### V2. Trajetos salvos
+### V3. Três ônibus só quando não há outro jeito
 
-- **Ganho:** abrir o app e ver, sem digitar, quando sair para o trabalho.
-- **Como:** "Salvar trajeto" guarda origem, destino e até três opções (`optionKey`) em `parada:trajetos`.
-  Favoritos mostra um cartão com a melhor opção agora e "Saia em 6 min" ou "Saia às 06:40".
-  De manhã o sentido é casa → trabalho; à tarde, o inverso, sempre com um botão para trocar.
-  O cartão consulta só as linhas daquele trajeto, e só se estiver visível.
-- **Custo:** M.
-- **Risco:** soma linhas à consulta de Favoritos; limitar a um cartão ativo.
-- **Prova:** e2e de salvar, recarregar e ver o cartão; cenário novo `data.commute`.
-- **Depende de:** V1 para horário fixo.
-
-### V3. Duas baldeações quando precisar
-
-- **Ganho:** resposta onde hoje há "sem conexão"; 1 dos 44 pares só existe com duas.
-- **Como:** repetir a busca com `maxTransfers: 2` quando não houver opção, ou quando a melhor passar de 75 min e a nova poupar 15 min ou mais.
+- **Ganho:** resposta onde hoje há "sem conexão"; 1 dos 44 pares só existe com duas baldeações.
+- **Como:** buscar com `maxTransfers: 2` somente quando não houver nenhuma opção com um ou dois ônibus.
+  Nunca para oferecer uma viagem mais rápida com mais ônibus.
   O roteador já aceita 2 (`MAX_RIDES`).
 - **Custo:** S.
 - **Risco:** cada conexão programada soma incerteza; exibir "Conexão estimada" em cada uma.
-- **Prova:** `scripts/eval/plan.ts`: Terminal CPA 1 → Pai André ganha opção e os outros pares não mudam.
-- **Depende de:** a correção em curso.
+- **Prova:** `scripts/eval/plan.ts`: Terminal CPA 1 → Pai André ganha opção, e nos outros pares nenhuma opção tem mais ônibus que a menor.
+- **Depende de:** a regra nova no roteador.
 
-### V4. Escolher entre andar menos, baldear menos e chegar antes
+### V4. Marcar quem chega antes, sem mudar a ordem
 
-- **Ganho:** quem não pode andar 900 m no sol escolhe sem ler a lista toda.
-- **Como:** três ordens em `src/state/plan.ts`, com a preferência salva.
-  "Andar menos" também muda a busca: `walkReluctance` de 2 para 5 e limite de 400 m, porque só reordenar não cria opções.
-  Incluir a opção de descer antes e andar, quando poupar uma baldeação.
-- **Custo:** M.
-- **Risco:** mais controles na tela; manter numa linha.
-- **Prova:** nos 44 pares, "andar menos" reduz a caminhada mediana sem passar de 1,5 vez o tempo.
-- **Depende de:** a correção em curso.
+- **Ganho:** numa lista sem limite e ordenada por caminhada, a opção que chega primeiro pode ficar lá embaixo; a marca evita ler tudo.
+- **Como:** em `src/ui/trip/TripView.tsx`, marcar "chega antes" na opção de menor chegada estimada e mostrar em toda linha os metros a pé e a próxima partida.
+  A ordem continua a do dono.
+  Só marcar quando a faixa de chegada dela terminar antes do começo da faixa da primeira opção, ou a marca seria um palpite.
+- **Custo:** S.
+- **Risco:** com faixas largas, a marca quase não aparece; P6 as estreita.
+- **Prova:** e2e com duas opções de faixas separadas e duas sobrepostas: a marca só aparece no primeiro caso.
+- **Depende de:** a regra nova na tela.
 
 ### V5. Caminho a pé próprio, sem terceiros
 
 - **Ganho:** distância real mesmo offline e sem enviar a posição.
   Hoje uma em quatro caminhadas é mais de 68 % maior que a reta.
+  Com a regra "menos caminhada primeiro", um erro na distância passa a trocar a ordem da lista, então esta ideia ganhou peso.
 - **Como:** grafo de ruas em células de 1 km², de 2 a 5 kB cada, baixadas só para o trecho aberto, com A* em `src/plan/walk.ts`.
   Numa segunda fase, gravar no build a distância real entre pontos de baldeação próximos, para o roteador não atravessar rio nem rodovia.
 - **Custo:** L.
@@ -263,7 +418,7 @@ As ideias abaixo partem de uma lista que já traz várias opções.
 - **Ganho:** saber antes de embarcar que a conexão é apertada e o que fazer se perdê-la.
 - **Como:** em `router-live.ts`, comparar a faixa de chegada ao ponto de troca com a próxima partida.
   Mostrar "conexão apertada" quando as faixas se cruzam, e "se perder, o próximo é às 07:25".
-  Na viagem acompanhada, recalcular do ponto de troca quando a conexão falhar.
+  Na viagem acompanhada, recalcular do ponto de troca quando a conexão falhar, com a mesma regra de menos ônibus.
 - **Custo:** M.
 - **Risco:** não dar probabilidade em porcentagem antes de P6.
 - **Prova:** e2e com o segundo ônibus adiantado: o detalhe troca para o próximo.
@@ -289,9 +444,19 @@ As ideias abaixo partem de uma lista que já traz várias opções.
 - **Prova:** aeroporto, rodoviária, UFMT e hospitais em `scripts/eval/plan.ts` com opção direta na primeira busca.
 - **Depende de:** nada.
 
+### V9. Um ônibus a menos, andando um pouco mais
+
+- **Ganho:** o menor número de ônibus depende do limite de 800 m a pé; a 1,1 km pode haver um ônibus direto.
+- **Como:** quando a melhor opção tem dois ônibus ou mais, repetir a busca com `RAISED_WALK_M` (1.500 m), que a URL já aceita em `caminhada=1500`.
+  Se aparecer uma opção com menos ônibus, mostrar ao fim da lista "Com 1,1 km a pé, dá para ir em 1 ônibus", que abre a busca com o limite maior.
+- **Custo:** S.
+- **Risco:** a lista principal continua no limite escolhido; a frase é um convite, não uma opção misturada.
+- **Prova:** contar nos 44 pares de `scripts/eval/plan.ts` quantos ganham o convite; se nenhum, não construir.
+- **Depende de:** a regra nova no roteador.
+
 ---
 
-## 3. Avisos e segundo plano
+## 4. Avisos e segundo plano
 
 O que uma PWA consegue hoje:
 
@@ -366,7 +531,7 @@ O que uma PWA consegue hoje:
 
 ---
 
-## 4. Desempenho em celular fraco
+## 5. Desempenho em celular fraco
 
 Ponto de partida, com CPU 4 vezes mais lenta e 1,6 Mbit/s: painel em 693 ms, uso em 2.558 ms, ônibus no mapa em 4.786 ms.
 O mapa pesa 455.865 B comprimidos, contra 34.975 B da entrada.
@@ -451,7 +616,7 @@ O mapa pesa 455.865 B comprimidos, contra 34.975 B da entrada.
 
 ---
 
-## 5. Dados móveis
+## 6. Dados móveis
 
 Uma linha aberta gasta 81.845 B em 5 min; com economia, 19.890 B.
 As sondas são cerca de dois terços do feed.
@@ -524,7 +689,7 @@ As sondas são cerca de dois terços do feed.
 
 ---
 
-## 6. Offline e resiliência
+## 7. Offline e resiliência
 
 ### O1. Última posição conhecida ao abrir sem rede
 
@@ -581,7 +746,7 @@ As sondas são cerca de dois terços do feed.
 
 ---
 
-## 7. Fontes de dados e manutenção
+## 8. Fontes de dados e manutenção
 
 ### F1. Atualização automática da rede e dos horários
 
@@ -609,13 +774,13 @@ As sondas são cerca de dois terços do feed.
 
 ### F3. Feriados
 
-- **Ganho:** no Natal, o app não promete a tabela de quarta-feira.
+- **Ganho:** a tabela certa em poucos dias do ano; por isso vale pouco como recurso.
+  Se a auditoria de informação falsa achar horário errado em feriado, esconder o horário é conserto, não esta ideia.
 - **Como:** a API aceita qualquer data dentro da validade.
   Amostrar 25/12, 01/01, Carnaval e Sexta-feira Santa, e comparar com o tipo de dia normal.
   Se diferir, gravar a data como exceção em `schedules.json`.
   Se vier igual à de dia útil, não inventar: mostrar "Hoje é feriado: os horários podem ser outros".
   Centralizar o tipo de dia, hoje em `dayTypeOfYmd`, `dayTypeOf` e no motor.
-  O primeiro feriado é em 19 dias.
 - **Custo:** M; só o aviso é S.
 - **Risco:** feriado municipal faltando na lista; mantê-la em arquivo com fonte.
 - **Prova:** e2e com relógio em 25/12.
@@ -643,7 +808,7 @@ As sondas são cerca de dois terços do feed.
 
 ---
 
-## 8. Recursos novos para o passageiro
+## 9. Recursos novos para o passageiro
 
 ### R1. Pontualidade da linha
 
@@ -699,16 +864,6 @@ As sondas são cerca de dois terços do feed.
 - **Prova:** e2e do texto e da URL.
 - **Depende de:** nada.
 
-### R6. Atalhos no ícone do app
-
-- **Ganho:** segurar o ícone e ir direto a "Perto de mim", "Favoritos" ou "Ir para casa".
-- **Como:** `shortcuts` no manifesto (`vite.config.ts`), apontando para URLs que já existem.
-  Aparece onde o navegador oferece; a web não permite criar widgets de tela inicial no Android nem no iPhone.
-- **Custo:** S.
-- **Risco:** "Ir para casa" sem casa definida; a tela já trata.
-- **Prova:** e2e abre cada URL; conferência num Android.
-- **Depende de:** nada.
-
 ### R7. Modo ponto: letras grandes e voz
 
 - **Ganho:** ler de longe, no sol, ou ouvir "604 em 4 minutos".
@@ -753,7 +908,7 @@ As sondas são cerca de dois terços do feed.
 
 ---
 
-## 9. Capacidade e operação
+## 10. Capacidade e operação
 
 O plano gratuito dá 100.000 pedidos por dia ao Worker, ou cerca de 440 horas de uso com ônibus na tela.
 Com 10 min diários por pessoa, são perto de 2.600 pessoas por dia.
@@ -814,7 +969,7 @@ Com 10 min diários por pessoa, são perto de 2.600 pessoas por dia.
 
 ---
 
-## 10. Qualidade e testes
+## 11. Qualidade e testes
 
 ### Q1. Treino e prova separados
 
@@ -870,7 +1025,7 @@ Com 10 min diários por pessoa, são perto de 2.600 pessoas por dia.
 
 ---
 
-## 11. O que só o dono pode fazer
+## 12. O que só o dono pode fazer
 
 ### X1. Pedir o feed oficial
 
@@ -898,58 +1053,78 @@ Com 10 min diários por pessoa, são perto de 2.600 pessoas por dia.
 
 ## Ordem recomendada
 
-Ordenada por ganho do passageiro sobre custo, com precisão antes de desempenho, dados e interface.
+Ordenada pelo ganho na rotina diária sobre o custo.
+Os defeitos de "Em conserto agora" vêm antes de tudo e não aparecem aqui.
+X2 a X6 entram junto com as ideias que destravam.
 
 ### Agora
 
-| # | Ideia | Custo | Por quê |
-| --- | --- | --- | --- |
-| 1 | X1. Pedir o feed oficial | S | Uma mensagem pode resolver metade dos problemas de precisão, e a resposta demora. |
-| 2 | P1. Proxy no ciclo da fonte | S | Duas constantes tiram até 16 s de atraso e reduzem buscas na fonte com muito uso. |
-| 3 | P2. Corrigir a tabela | S | Há horários falsos na tela hoje. |
-| 4 | P3. Trajeto conferido com a linha | S | Evita ônibus na linha errada e protege de uma troca de ids. |
-| 5 | A1. Notificação no Android | S | O recurso existe e falha na plataforma principal. |
-| 6 | F3. Feriados, ao menos o aviso | S/M | O Natal é em 19 dias. |
-| 7 | P4. Gravar a frota | S | Toda melhora de precisão depois desta depende dos dados. |
-| 8 | C1. Verificar a publicação | S | Cache e CPU na borda são suposições até hoje. |
-| 9 | P7. Ônibus mudo sem minutos | S | Uma chegada falsa custa mais confiança que uma ausência. |
-| 10 | Q2. Aparelhos reais, primeira rodada | S | Pode mudar a ordem de tudo em desempenho. |
-| 11 | A2 e A5. Tela acesa e limites do aviso | S | Fecham o que o aviso consegue sem servidor. |
-| 12 | F1. Atualização automática | M | Dados velhos estragam previsão, tabela e planejador de uma vez. |
+| # | Ideia | Custo | Rotina: antes → depois | Por quê |
+| --- | --- | --- | --- | --- |
+| 1 | T1. Cartão "Meu trajeto" | M | 1 ou 2 toques e nova consulta → 0 toque para ver a próxima chegada | É a pergunta de toda abertura, e a primeira tela não a responde. |
+| 2 | T2. Trajeto pela hora | S | 1 toque para trocar de ponto na volta → 0 | Dobra o valor do cartão: serve na ida e na volta. |
+| 3 | T5. Sentido lembrado | S | 2 toques para ver a volta no mapa → 1 | Mudança pequena, útil em pelo menos 128 das 137 linhas. |
+| 4 | A1. Notificação no Android | S | Aviso só vibra e aparece no app → toca como notificação | O aviso diário de T3 depende disto. |
+| 5 | T3. Aviso em um toque | S | 3 a 5 toques → 1 | Quem usa o aviso todo dia repete hoje o mesmo formulário. |
+| 6 | T10. "Saia em N min" no cartão | M | 3 toques → 0 para saber quando sair | Responde a decisão da manhã, não só a chegada. |
+| 7 | T4. Chegadas em Favoritos | M | 1 toque por ponto, e voltar → 0 | Atende quem alterna entre pontos; T1 já cobre o principal. |
+| 8 | T9. Abertura mais rápida | M | Consulta só depois de rede e motor carregarem → em paralelo; segundos a medir | Cada abertura paga essa espera. |
+| 9 | X1. Pedir o feed oficial | S | À noite, linha informada só em parte da frota → em toda a frota em serviço, se o feed vier | É só uma mensagem e corre em paralelo; a resposta demora. |
+| 10 | P4. Gravar a frota | S | Nada muda na tela | Corre em paralelo, e toda melhora de previsão depende disto. |
+| 11 | C1. Verificar a publicação | S | Nada muda na tela | Cache e CPU na borda são suposições, e T1 aumenta as consultas. |
+| 12 | Q2. Aparelhos reais | S | Nada muda na tela | Confirma T9 e A1 onde o passageiro usa. |
 
 ### Depois
 
-| # | Ideia | Custo | Por quê |
-| --- | --- | --- | --- |
-| 1 | Q1. Treino e prova separados | M | Sem isso, P5, P6 e P8 podem só decorar a gravação. |
-| 2 | P12. Verdade de campo | S | Mostra o erro que o passageiro sente. |
-| 3 | P6. Faixa medida | M | Torna honesta cada previsão do app. |
-| 4 | P5. Perfil de ritmo | L | Maior ganho de ETA sem feed novo, e abre caminho para tirar as sondas. |
-| 5 | P8, passo 1, e P9. Memória melhor | M | Corrigem erro conhecido e data center frio. |
-| 6 | V1 e V2. Hora e trajetos salvos | M | Maior lacuna diária diante do Moovit. |
-| 7 | V3, V4 e V8. Baldeação, preferência e destinos | S/M | Completam o planejador a custo baixo. |
-| 8 | D1 e M5. Mapa sob demanda, primeira visita leve | M | O mapa é mais da metade da primeira visita. |
-| 9 | D2 e D3. Desenho e gravação | M | Bateria e engasgos, confirmados por Q2. |
-| 10 | M1, M2 e M3. Feed menor | S/M | Menos dados, e M3 estica a cota. |
-| 11 | O1, O2, O4 e O5. Resiliência | S | Quatro consertos pequenos para dias ruins. |
-| 12 | R5, R6, R2, R9 e R10. Recursos pequenos | S | Úteis todo dia e quase sem bytes. |
-| 13 | C2, C5, Q5 e F2. Vigia, proteção, viagem simulada e mudanças | S/M | Mantêm de pé o que já existe. |
-| 14 | A4. Último ônibus | S | Evita a pior situação possível, e só precisa da tabela certa. |
+| # | Ideia | Custo | Rotina: antes → depois | Por quê |
+| --- | --- | --- | --- | --- |
+| 1 | A3. Web Push com cerca | L | Celular aberto na mão até o aviso → celular no bolso | Maior ganho diário depois do cartão; pede decisão de privacidade e servidor com estado. |
+| 2 | A2. Tela acesa | S | Tocar na tela para ela não apagar → nenhum toque | Salva o aviso enquanto A3 não existe. |
+| 3 | A5. Limites do aviso | S | Descobrir a falha ao perder o ônibus → testar antes com 1 toque | Evita confiar num aviso que não chega. |
+| 4 | T8. Sugerir o trajeto | S | Configurar o trajeto à mão → 1 toque para aceitar | Leva T1 a quem nunca configura nada. |
+| 5 | P12. Verdade de campo | S | Nada muda na tela | Mostra o erro que o passageiro sente. |
+| 6 | Q1. Treino e prova separados | M | Nada muda na tela | Sem isso, P5, P6 e P8 podem só decorar a gravação. |
+| 7 | P6. Faixa medida | M | "8 min, aproximada" → "6 a 9 min" | Melhora a decisão em cada consulta. |
+| 8 | P5. Perfil de ritmo | L | Previsão a 10 min com erro p90 de 235 s → meta de 200 s | Maior ganho de previsão sem feed novo. |
+| 9 | F1. Atualização automática | M | Tabela nova espera alguém rodar um comando → chega sozinha, após revisão | Rede velha vira informação falsa. |
+| 10 | P8, passo 1. Memória que desconfia | M | Carro que mudou de linha fica na antiga → a memória é descartada | Serve quem volta à noite. |
+| 11 | P9. Memória que não some | M | 29,7 % de acerto sem memória → 58,6 % com ela, na mesma gravação | Serve quem volta à noite num data center frio. |
+| 12 | V1. "Sair às" e "Chegar até" | M | Refazer a busca de manhã → decidir na véspera, com 2 toques a mais (estimativa) | Útil em compromisso novo; na rotina, T10 já responde. |
+| 13 | M3. Consultar conforme a urgência | S | Mesmos toques, menos dados com o ônibus longe | Compensa o que T1 e T4 acrescentam. |
+| 14 | M2. Sondas menores | S | Mesmos toques, até um terço a menos de feed (estimativa) | As sondas são dois terços do feed. |
+| 15 | M1. Enviar só o que mudou | M | Mesmos toques, cerca de 40 % a menos de feed (estimativa) | Economia em toda consulta, com mais risco que M2. |
+| 16 | D2. Desenho no ritmo do olho | M | Mesmos toques, meta de metade da CPU com a linha aberta | Bateria de quem espera olhando o mapa. |
+| 17 | D3. Salvar sem travar | M | Engasgo possível a cada 60 s → nenhum | Confirmar em Q2 antes de construir. |
+| 18 | O1. Última posição sem rede | S | Tela sem ônibus → último lugar conhecido, com a idade | Sinal ruim no caminho é comum (hipótese). |
+| 19 | O4. Proteger favoritos no iPhone | S | Refazer favoritos e trajeto → 1 toque no link guardado | Perder o cartão apaga a rotina inteira; o link precisa levar também os trajetos de T1. |
+| 20 | O2. Causa da falta de posições | S | Tentar de novo sem saber por quê → ler a causa | Pequeno e honesto. |
+| 21 | T6. Ordenar favoritos | S | 2 toques para levar um item ao topo, por remover e desfazer → 1 toque por posição, em qualquer ordem | Quem tem muitos favoritos ganha; T1 cobre o resto. |
+| 22 | R2. Ônibus juntos e buracos | S | Comparar minutos de cabeça → ler "depois, 35 min sem nenhum" | Ajuda a decidir não esperar o próximo. |
+| 23 | R10. "Vai dar tempo?" | S | Comparar a caminhada com os minutos de cabeça → ler a resposta | Para ponto fora da rotina; dentro dela, T10 responde. |
+| 24 | A4. Último ônibus | S | 2 toques até o quadro da linha (linha, Horários) e procurar → 1, na tela do ponto | Serve toda noite a quem sai tarde. |
+| 25 | R5. Compartilhar | S | Captura de tela → 2 toques | Uso frequente, mas não diário (hipótese). |
+| 26 | T7. Atalhos no ícone | S | Abrir e 2 toques até a lista de viagem → segurar o ícone e 1 toque | Com T1 e T10, abrir o app já basta. |
+| 27 | V4. Marcar quem chega antes | S | Ler a lista toda → achar de relance | Necessário com a lista sem limite. |
+| 28 | V9 e V3. Menos ônibus andando mais; três só sem saída | S | Alterar a busca à mão, ou ficar sem resposta → 1 toque, ou uma resposta | Completam a regra do dono, em viagens fora da rotina. |
+| 29 | C2 e C5. Vigia e proteção da cota | S | Nada muda na tela | Queda ou cota esgotada apaga o cartão de todos. |
+| 30 | Q5. Viagem simulada | S | Nada muda na tela | Protege "Desça no próximo ponto". |
 
 ### Mais tarde
 
 | # | Ideia | Custo | Por quê |
 | --- | --- | --- | --- |
-| 1 | A3. Web Push com cerca | L | Muito valor, mas pede servidor com estado e decisão de privacidade. |
-| 2 | P10 e R3. Traçados e desvios | L | Precisam de semanas de gravação. |
-| 3 | R1 e P11. Pontualidade e pontos do meio | M | Precisam de muitos dias de dados. |
-| 4 | P8, passos 2 e 3 | L | Só se o feed oficial não vier. |
-| 5 | O3. Segunda fonte | M | Espera o feed oficial. |
-| 6 | V5 e V6. Caminho próprio e plano B | M/L | Um pede ferramenta nova; o outro, a faixa de P6. |
-| 7 | D4, D5, D6, D7, Q3, M4 e M6. Ajustes finos | S/M | Ganhos menores, a confirmar com medida. |
-| 8 | R7, Q4 e R8. Acessibilidade | M | Q4 sobe se a primeira rodada em aparelho achar bloqueios. |
-| 9 | C3 e C4. Contadores e degradação | S/M | Só com uso perto de um terço da cota. |
-| 10 | V7, R4, F4 e F5. Tarifa, avisos, dias e lugares | S | Dependem de fonte ou de manutenção humana. |
+| 1 | V5. Caminho a pé próprio | L | A ordem por caminhada depende dessa distância, mas pede ferramenta nova. |
+| 2 | D1 e M5. Mapa sob demanda, primeira visita leve | M | A primeira visita acontece uma vez por pessoa; a abertura seguinte, sem favoritos, já gasta só 1.465 B. |
+| 3 | P10 e R3. Traçados e desvios | L | Precisam de semanas de gravação; esconder a previsão falsa é conserto imediato. |
+| 4 | R1 e P11. Pontualidade e pontos do meio | M | Precisam de muitos dias de dados. |
+| 5 | V6 e V8. Plano B e destinos difíceis | S/M | Servem viagens fora da rotina. |
+| 6 | P8, passos 2 e 3, e O3. Inferência e segunda fonte | L | Dependem da resposta ao pedido do feed oficial. |
+| 7 | F2 e O5. Mudança de rota e reserva do mapa | S/M | Eventos raros, com efeito grande quando acontecem. |
+| 8 | Q4, R7 e R8. Acessibilidade | M | Q4 sobe se a primeira rodada em aparelho achar bloqueios. |
+| 9 | D4, D5, D6, D7, Q3, M4 e M6. Ajustes finos | S/M | Ganhos menores, a confirmar com medida. |
+| 10 | C3 e C4. Contadores e degradação | S/M | Só com uso perto de um terço da cota. |
+| 11 | F3 e F4. Feriados e outros dias | S/M | Mudam poucos dias do ano. |
+| 12 | V7, R4, R9 e F5. Tarifa, avisos, relato e lugares | S | Dependem de fonte ou de manutenção humana. |
 
 ## O que eu não faria
 
@@ -967,6 +1142,12 @@ Ordenada por ganho do passageiro sobre custo, com precisão antes de desempenho,
 | Baixar o mapa inteiro para offline | Muitos MB em plano pré-pago; o cache do que foi visto basta. |
 | Aprendizado de máquina pesado no ETA | Não há dados para treinar nem provar; a tabela de P5 é menor e verificável. |
 | Baixar margens para chegar a 70 % à noite | O ponto de 66,9 % já custava 2,4 % de linha errada à noite e 4,1 % de dia. |
+| Pular Favoritos e abrir direto na tela da viagem | O cartão de T1 e T2 dá a mesma resposta sem toque, e sem esconder os outros favoritos quando a hora engana. |
+| Atalho no ícone para a linha de cada pessoa | O manifesto é igual para todos; gerar um por aparelho é frágil (hipótese), e T1 já abre na resposta. |
+| Pastas de favoritos com nome próprio | Trabalho de organizar maior que o ganho; "Ida" e "Volta" bastam. |
+| Ligar o aviso sozinho toda manhã | Sem A3 exigiria o app aberto, e avisar em dia de folga ensina a ignorar o aviso. |
+| Adivinhar o ponto de uma linha favorita | Minutos do ponto errado são informação falsa. |
+| Oferecer viagem com mais ônibus por ser mais rápida | Contraria a regra do dono. |
 
 ## Não verificado neste levantamento
 
@@ -976,6 +1157,7 @@ Ordenada por ganho do passageiro sobre custo, com precisão antes de desempenho,
 - Os termos do GitHub Actions para um coletor contínuo não foram lidos.
 - Não se sabe se a API da MTU publica tabela especial em feriados, nem se os ids de trajeto mudam a cada carga.
 - A simulação de P1 usa chegadas aleatórias e um só data center.
+- Os toques foram contados lendo o código, sem cronometrar pessoas usando o app.
 
 ## Fontes externas lidas em 2026-12-06
 
