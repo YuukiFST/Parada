@@ -1,0 +1,19 @@
+// Cloudflare Worker with static assets: the app from dist/, the Pages Functions under functions/api/
+// through worker/index.ts. Keys from https://developers.cloudflare.com/workers/wrangler/configuration/
+// and https://developers.cloudflare.com/workers/static-assets/binding/ (README → "Publicar no Cloudflare").
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // Must equal the Worker name in the dashboard, or Workers Builds fails.
+  "name": "parada",
+  "main": "./worker/index.ts",
+  "compatibility_date": "2026-12-05",
+  "assets": {
+    "directory": "./dist/",
+    "binding": "ASSETS",
+    // Unknown paths answer index.html, as the Pages setup did without a 404.html.
+    "not_found_handling": "single-page-application",
+    // Only /api/* reaches the Worker before the assets; everything else is served from dist/ for free.
+    "run_worker_first": ["/api/*"],
+  },
+  "observability": { "enabled": true },
+}

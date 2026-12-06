@@ -26,3 +26,6 @@ docs/design/**/*.jpg
 docs/design/**/*.webp
 # Recording of a third-party service, kept local as an evaluation reference
 fixtures/live/2026-12-05-noite/competitor.ndjson
+
+# Wrangler local state (wrangler dev / deploy --dry-run)
+.wrangler/
