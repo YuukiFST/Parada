@@ -1,0 +1,187 @@
+# Parada: design direction
+
+The rule set for the interface.
+Every value below is a token in `src/ui/styles/tokens.css`; the map reads the same tokens at style load (`src/map/palette.ts`).
+Since round 1 (2026-12-05) the system stands on Vercel's Geist foundation: typeface, type roles, 4 px spacing, material radii and colour-step jobs.
+Parada keeps its own direction hues, status hues and dark map.
+No Vercel name, logo, wordmark or brand asset is used.
+Screenshots are in `docs/design/` (`before/`, `after/`, `r1/`), captured with `node scripts/design-shots.mjs <dir> [real|fake] [phone|narrow|desktop]`.
+
+## Thesis
+
+The map is a quiet grey sheet, and the only saturated things on it are the rider's line and the buses running it.
+Chrome is monochrome ink and white (graphite in dark), floats over the map, and never competes with the data colours.
+One signature: the line number sits on a plain dark plate, like the destination sign on the front of a Cuiabá bus.
+The plate carries no direction colour (owner, 2026-12-05: a stripe under the number read as a stuck hover); direction is shown by the DirTag and the direction selector.
+Light or dark follows the system, and a switch overrides it, because riders are outdoors in strong sun by day and at stops at night.
+
+## Honesty before polish
+
+- Live predictions, timetable times and inferred lines never look alike: live minutes in bold Geist Sans through `Eta`, timetable clock times in regular Geist Mono in a dashed box through `Planned` ("programado" in the tree), inferred lines with "linha provável" and "~".
+- Nothing says "ao vivo" and no green dot shows unless live data is arriving and current.
+  Offline, the line header says "N ônibus na última atualização"; with a stale feed, "N ônibus, posições atrasadas"; the stop's tag becomes "sem conexão" or "dados atrasados", and it shows only over live rows.
+- One tag shape per meaning: the dashed box means only "programado" (timetable); "ao vivo" is outlined in live green; "sem conexão" and "dados atrasados" are outlined with the status chip's own dot (grey, amber) and words; "linha provável" carries no box, a "~" before it, beside the dashed plate.
+- A bus's direction comes from the trajeto the engine places it on (`vehicleTrajetoId` in `src/state/vehicles.ts`: matched, else inferred, else the feed's), never from the feed's own direction label.
+  When the engine corrected a mislabelled direction, the vehicle view says "Sentido corrigido pelo movimento do ônibus."
+- Where a bus is drawn is worded from `VehicleView.displayState` (`positionNote` in `src/ui/common.tsx`):
+  - `uncertain`: "posição em confirmação"; no direction tag and no headsign title until it is confirmed.
+  - `off-route`: "a 240 m do trajeto cadastrado" from `offsetM`, else "fora do trajeto cadastrado"; never "fora do trajeto", which would claim the bus left its route.
+  - `unassigned`: "sem linha informada", or "trajeto não cadastrado" when the feed's trajeto is unknown to the network.
+  - `stale`: "sem sinal há 4 min".
+  - An engine without `displayState` falls back to the older reading: stale first, a match means on its route, no match with a trajeto means off it.
+- An empty state is worded by its cause: offline blames the connection, never the bus, and every empty or error state names a way forward.
+- A capped list says so and offers "Mostrar mais N"; after the day's last departure, the stop and line say when the first one of the next day leaves, from the timetable.
+
+## Direction colours
+
+| Role | Light | Dark | Used for |
+| --- | --- | --- | --- |
+| `--dir-ida` | `#1d5fd6` | `#5c9dff` | IDA route line, buses, route stops, selector, timeline |
+| `--dir-ida-text` | `#1a56c4` | `#5c9dff` | "Ida" labels |
+| `--dir-volta` | `#d35400` | `#ff9a45` | VOLTA route line, buses, route stops, selector, timeline |
+| `--dir-volta-text` | `#a84300` | `#ff9a45` | "Volta" labels |
+| `--dir-unico` | `#3d4450` | `#c9ced4` | circular lines and buses whose direction is unknown |
+| `--dir-none` | `#767c85` | `#6b7078` | buses with no line (present, not predictable) |
+
+Measured (WCAG 2, sRGB luminance):
+
+- Text: `--dir-ida-text` on surface 6.62:1 light, 6.14:1 dark; `--dir-volta-text` 6.06:1 light, 7.92:1 dark; `--dir-unico-text` 9.81:1 light, 10.55:1 dark.
+- Graphics (3:1 needed): `--dir-volta` light on white 4.17:1, on the muted map 3.53:1; `--dir-ida` light 5.74 / 4.86; dark theme both above 5.6:1 on the map.
+- Colour-vision deficiency, OKLab ΔE between IDA and VOLTA (Machado 2009, full severity): light protan 0.289, deutan 0.338, tritan 0.317; dark protan 0.265, deutan 0.318, tritan 0.274.
+  Achromatopsia drops to 0.07: colour alone fails there, so every direction carries a second cue.
+- Second cues: the words "Ida", "Volta", "Circular"; an icon per direction; chevrons along the selected route; a shape cue on the bus sprite (owned by the map, `src/map/busIcon.ts`).
+
+Rules: a direction's hue appears only where that direction appears.
+On the home map, with nothing selected, buses with a line draw in ink; direction hues appear only on the selected line, stop or bus.
+Status hues stay at least 15° of OKLCH hue away from both directions: live green (h 152) and warning amber (h 65); the offline dot is grey with the "Sem conexão" label, not red.
+
+## Neutrals and roles
+
+Cool neutral ramp (OKLCH chroma ≤ 0.02, hue ≈ 258) as primitives `--gray-*`; components use only roles.
+Roles follow Geist's step jobs: background, hover one step darker, selected one more; borders on border steps; a high-contrast fill whose hover gains contrast; secondary and primary text.
+
+| Role | Light | Dark | Job |
+| --- | --- | --- | --- |
+| `--color-bg-surface` | `#ffffff` | `#1c1e21` | panel and sheet |
+| `--color-bg-hover` | `#eef0f2` | `#2e3135` | hover (Geist 200) |
+| `--color-bg-selected` | `#e2e5e9` | `#3a3e44` | selected tab, pressed toggle, press feedback (Geist 300) |
+| `--color-bg-indicator` | `#5b636e` | `#9aa1ab` | neutral dot, filled confidence bar, spinner head |
+| `--color-bg-track` | `#c9ced4` | `#3a3e44` | empty confidence bar, grabber, spinner track |
+| `--color-text-primary` | `#17191c` | `#eef0f2` | primary text and icons |
+| `--color-text-secondary` | `#5b636e` | `#a3aab4` | secondary text and icons |
+| `--color-border` / `-hover` / `-strong` | `#c9ced4` / `#858b94` / `#767c85` | `#3a3e44` / `#6b7078` / `#6b7078` | rest border, hover border, input and dashed outlines |
+| `--color-accent-solid` / `-hover` | `#17191c` / `#0d0e10` | `#eef0f2` / `#ffffff` | the one filled button per view; hover gains contrast |
+
+Every changed pair is measured in `docs/design/review/r1-applied-system.md` (44 pairs, all passing; the lowest text pair is dark secondary on selected at 4.59:1).
+The accent is ink, and focus rings use `--color-focus` (ink in light, near-white in dark), so blue never means both "interactive" and "IDA".
+The "ao vivo" tag is outlined, not tinted: live green on the surface measures 5.04:1 light, 8.29:1 dark.
+
+## Type
+
+Geist Sans and Geist Mono (SIL OFL 1.1), self-hosted variable woff2 in `public/fonts/` with `OFL.txt` beside them, `font-display: swap`.
+Both files are Latin subsets (every pt-BR letter, `wght` 100–900): `Geist-Latin.woff2` 28 240 B and `GeistMono-Latin.woff2` 22 248 B; only Sans is preloaded, both are precached by the service worker.
+A local fallback face with Geist's measured width and vertical metrics (`size-adjust` 102 %, ascent 99 %, descent 29.4 % over Arial) keeps rows from reflowing when the font arrives.
+Map labels stay on the map style's Noto glyphs.
+
+Roles, in `rem` so the rider's browser text size applies; weights 400, 500 and 600 only:
+
+| Role | Size / line height | Weight | Use |
+| --- | --- | --- | --- |
+| heading-20 | 20 / 26 px, −0.02em | 600 | view title (`h2`) |
+| heading-16 | 16 / 24 px, −0.02em | 600 | section titles |
+| copy-16 | 16 / 24 px | 400 | body, search input (16 px stops iOS zoom on focus) |
+| label-16 | 16 / 24 px | 500 | row titles, direction cards; buttons at 600 |
+| copy-14 | 14 / 20 px | 400 | notices, hints, empty states |
+| label-14 | 14 / 20 px | 500 | status chip, direction tag in headers, timetable time (Mono, 400) |
+| label-13 | 13 / 18 px | 400 | meta lines, counts, facts labels, ETA unit |
+| label-12 | 12 / 16 px | 500 | tab labels, tags (the smallest size) |
+| eta | 24 / 32 px | 600, tabular | live minutes; the word "agora" one role down at 20 px |
+| plate / plate-big | 16 / 20 and 20 / 24 px | 600, tabular | line plate |
+
+- Geist Mono carries timestamps and short operational identifiers only, never their sentence: timetable times ("15:40"), the fleet number in "Carro 4091", the stop id in "Ponto 204356464".
+- Live minutes, counts, ages, speed and distance stay in Geist Sans with tabular figures.
+- Section titles are sentence case; no tracked uppercase micro-labels.
+- Numbers join their units with a non-breaking space, and numbers and dates go through `Intl` (`src/state/format.ts`, `src/state/time.ts`).
+- Upstream proper names (lines, stops, headsigns, fleet numbers) carry `translate="no"`.
+
+## Space, shape, elevation
+
+- Spacing on a 4 px base: `--space-1..8` = 4, 8, 12, 16, 20, 24, 32, 40 px; groups separate by 16 or more, items within a group by 4 to 8.
+  Panel content sits on the content grid below; rows bleed to 8 px for their hover fill only.
+- Radius by Geist material: `--radius-control` 6 (buttons, inputs, icon buttons, tags, plate), `--radius-surface` 12 (rows, direction cards, notices), `--radius-floating` 12 (status chip, theme button, control group, map message, tab bar), `--radius-fullscreen` 16 (sheet, side panel).
+  An inner radius is the outer radius minus the inset and the border, for example the clear button inside the search field at 6 − 2 − 1 = 3 px.
+- Hit area: 44 px minimum (`--hit`), 48 px for primary controls (`--control`).
+- Elevation: `--shadow-menu` for floating chrome and `--shadow-fullscreen` for the sheet, both translucent and multi-layer.
+  Surfaces are opaque: a blur pass over a WebGL map redrawn every frame with 450 buses costs GPU time on the phones this serves, and opaque surfaces keep text contrast fixed.
+  Every shadowed element keeps `border: 1px solid transparent` for forced-colours mode.
+- Icons keep their stroke width in rendered pixels at every size (`vector-effect: non-scaling-stroke`): 1.5 px next to regular text, 2 px next to 500 and 600.
+  Tabs use the outline glyph at rest and the filled glyph when active.
+
+## Alignment
+
+One content grid for the panel (owner, 2026-12-05: "EVERYTHING must be completely, perfectly aligned, both horizontally and vertically").
+Tokens in `tokens.css` → "Panel content grid"; `node scripts/align-check.ts` measures every rule below on every screen at 390, 320 and 1280 wide in light and dark, and `e2e/specs/alignment.spec.ts` fails on any pair more than 0.5 px apart.
+
+- **Edges.** One leading and one trailing content edge, `--pad-x` (16 px) inside the panel's inner edge.
+  Titles, subtitles and facts, section titles, hints, notices, the search field, the destination bar, the direction selector, the segmented switch, buttons, links, empty and loading states, the trip facts and every trip card start on the leading edge; full-width blocks end on the trailing one.
+  Buttons are content-width and start on the leading edge.
+- **Icon buttons at an edge: the ink sits on the edge, the hit area reaches outward.**
+  The back chevron's ink starts on the leading edge and the favourite star's ink ends on the trailing edge; the 44 px hit area extends past the edge toward the panel's side, and the visible 32 px press fill (`--press-fill`) is centred on the glyph.
+  Where the hit area would cross the panel's edge (the back button), the hit box starts at the panel's inner edge and the glyph, fill and focus ring shift together (`.edge-start`, `--shift`); each button states its glyph's ink inset as `--ink`.
+  Back, plate and action share one horizontal centre line.
+- **Lists.** A list row's leading slot is `--slot` (52 px) wide and starts on the leading edge, so every text column starts at `--text-col` (64 px) from it: names in search, Perto, favourites, "Ir para", the stop timeline (dot centred in the slot, rail on its centre), the trip option rows and the search field's placeholder all share that edge.
+  A list without a leading visual (the buses of a line) starts its text on the leading edge.
+  Glyphs in a slot are centred on the slot (fields included: the search glyph and the destination flag sit on the slot's centre line).
+  Numbers at a row's end (minutes, timetable times, distances) are right-aligned on the trailing edge with tabular figures.
+- **Trip steps.** The rail is centred in the slot; a step's text starts on the text column, and a row inside a step starts its own slot there.
+- **Icon beside text.** The glyph's ink is centred on the text's cap height: flex centring plus `--cap-nudge` (−1 px for the 13/18 and 16/24 px roles; none for 14/20 px), measured for Geist.
+  The status chip's dot and the live dot are centred the same way.
+- **Vertical rhythm.** Every gap between stacked panel blocks is a step of the spacing scale; no gap is set outside `--space-*`.
+- **Chrome.** Phone: the status chip and the tab bar start on the sheet's leading edge, the theme button and the tab bar end on its trailing edge, and the chip and theme button share a centre line; tabs are equal width with icon and label centred on the tab.
+  Desktop: the tab row spans the panel's content edges.
+  Map controls share one trailing edge and each glyph is centred in its button.
+
+## Layout
+
+- **Phone** (< 900 px): status chip top-left and theme switch top-right, floating.
+  Bottom sheet inset 8 px from the sides with peek, half and full snaps, running under a floating four-tab bar (Início, Buscar, Perto, Favoritos).
+  Map controls stack at the trailing edge and ride on top of the sheet.
+- **Desktop** (≥ 900 px): floating side panel 400 px wide, 12 px from three edges, with the same four tabs as a segmented row at its top.
+- The view header puts back, plate and favourite on the first row and the title across the full width under them, so a 78-character line name wraps in two or three lines at 320 px.
+  Under the title, the facts flow as prose: the live dot (only when live), the bus count, "~48 min de viagem", the destination for single-direction lines.
+- Direction selector: two equal cards, each with direction word and icon in its colour, a bus count, and "para <destino>".
+- List rows share one leading slot 52 px wide, so names in a scanned list start on one edge ("Alignment").
+  A vehicle row starts with "Carro 4091"; its meta line carries the direction tag and the position note, wrapping at a word.
+- Lines at a stop are plates without a frame; a duplicated line number adds its first destination on a second line under the plate.
+
+## Map
+
+- Basemap: the OpenFreeMap style is muted at load (`src/map/basemap.ts`): every `*-color` paint value keeps its luma and alpha and 12 % of its saturation.
+- Selected route: casing in `--map-casing` under the direction colour, with white chevrons from zoom 12.
+  Only the selected direction is emphasised (owner, 2026-12-05): the other direction draws as a thin neutral line, `--dir-none` at 55 %, 1.5 → 2.5 px (zoom 11 / 16), with no casing, chevrons or offset.
+  Its buses are small neutral markers with no label (`inOtherDirection`, engine trajeto); tapping one switches the line view to that direction, and the "Em operação" list shows the selected direction only. A bus whose direction is not confirmed, and every bus of a circular line, is drawn as before.
+- Place names: `name:pt`, else the local name.
+- Home map: buses with a line in ink, buses without one grey; direction hues only on the selected line's buses, the selected bus and the buses serving the selected stop.
+- Bus labels, 12 px: on the home map the line number ("~" prefix when inferred) from zoom 12.5 where it does not collide, "Carro N" for buses with no line from 14. With a line selected every bus on screen is that line, so none is labelled except the selected bus, which always shows its fleet number ("Carro 4091").
+- Route stops: white fill, direction-colour ring. Selected stop: `--map-selected` dot with a casing ring and a soft halo.
+- My location: ink dot with casing ring and a soft ink halo (not blue: blue is IDA).
+
+## Bus marker
+
+`src/map/busIcon.ts` is the source of truth; the map engineer's round-1 report (`docs/design/review/r1-applied-map.md`) has its measured values.
+The rules it follows:
+
+- It reads as a city bus seen from above: a long narrow body, a flat windscreen band at the front, roof hatches; never a car, arrow or pin.
+- IDA and VOLTA differ by a shape cue that survives greyscale at the smallest drawn size, not by colour alone.
+- Heading unknown or `uncertain`: a non-directional token, the same glass at both ends.
+- `stale`: hollow body with a direction-coloured outline, no opacity fade. `off-route`: drawn at the reported position with a dashed ring, in ink unless the engine inferred its trajeto (the feed's direction label is unchecked there); its vehicle view shows no direction either.
+- Size: `icon-size` 0.44 / 0.68 / 1.05 at zoom 10 / 13 / 16, the selected bus 0.66 / 0.94 / 1.32 with a halo of 18 → 32 px; the small drawing (no roof hatches) below zoom 12.
+- Provável: dashed outline in the direction colour; label keeps the "~" prefix. No line: grey body.
+
+## Motion
+
+- Sheet and the map-control stack: `--dur-sheet` 320 ms on `--ease-drawer`; round 1 rules that a drag release springs from its velocity and reduced motion snaps (shell engineer).
+- Press feedback: filled buttons `scale(0.97)` over `--dur-press` 120 ms; rows, cards, icon buttons and links take the selected step on `:active`, since the tap highlight is off.
+- Map camera: 600–700 ms eases on selection, 250 ms zoom steps, all zero under reduced motion.
+- `prefers-reduced-motion` removes every CSS transition and animation except the loading spinner.
+- Hover styles exist only under `(hover: hover) and (pointer: fine)`.

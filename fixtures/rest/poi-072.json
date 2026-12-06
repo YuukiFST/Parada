@@ -1,0 +1,56 @@
+[
+  {
+    "_id": "574de78c72a6f6c41b849223",
+    "clienteId": 1170,
+    "nome": "1ª ROTATÓRIA",
+    "cor": "1",
+    "endereco": "1ª ROTATÓRIA",
+    "urlcamera": "",
+    "provedor": "",
+    "plataforma": "",
+    "id_migracao": 87025,
+    "__v": 0,
+    "gtfsStop": [],
+    "tipo": [],
+    "extra": [],
+    "toForecast": true,
+    "gpsPolygon": {
+      "coordinates": [
+        [
+          [
+            -56.019374625000005,
+            -15.61697475
+          ],
+          [
+            -56.019374625000005,
+            -15.61652325
+          ],
+          [
+            -56.019855375,
+            -15.61652325
+          ],
+          [
+            -56.019855375,
+            -15.61697475
+          ],
+          [
+            -56.019374625000005,
+            -15.61697475
+          ]
+        ]
+      ],
+      "type": "Polygon"
+    },
+    "gps": {
+      "coordinates": [
+        -56.019615,
+        -15.616749
+      ],
+      "type": "Point"
+    },
+    "fl_ativo": true,
+    "dataGeracaoCarga": null,
+    "atualizacao": "2016-05-31T19:35:40.430Z",
+    "id": "574de78c72a6f6c41b849223"
+  }
+]

@@ -1,0 +1,1055 @@
+/**
+ * Build-time network builder: downloads routes, patterns, shapes, stops and schedules from the
+ * MTU map API (no CORS, so Node only) and writes compact files to public/data/.
+ *
+ *   pnpm network            build (uses the raw cache in .cache/network/ when present)
+ *   pnpm network --refresh  ignore the raw cache and hit the API again
+ *
+ * Output format (decoded by src/data/codec.ts, keep both in sync, bump FORMAT_VERSION on change):
+ *   network.json   { v, b: builtAt, f: feed, s: { i: ids, n: names, c: coords }, l: lines, t: trajetos }
+ *     coords: flat [lng, lat, ...] quantised to 1e-5 degrees, delta-encoded integers.
+ *     l: [routeId, short, long]
+ *     t: [patternId, lineIndex, sentido (0 ida, 1 volta, 2 unico), headsign, trips,
+ *         stopIndexDeltas[], shapeCoords[]]
+ *     m: optional, parallel to t: [utilMin, sabadoMin, domingoMin] median planned trip minutes
+ *        (upper median of the day's positive durations, 0 = no departure that day). Feeds the
+ *        engine's cold-start pace prior without loading schedules.json.
+ *   schedules.json { v, b, f, d: { util|sabado|domingo: 'YYYYMMDD' }, t: { patternId: [
+ *         utilDepDeltas[], utilDurMin[], sabadoDepDeltas[], sabadoDurMin[], domingoDepDeltas[], domingoDurMin[] ] } }
+ */
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
+import { gzipSync } from 'node:zlib';
+import { titleCase } from '../src/core/text.ts';
+
+export { titleCase };
+
+export const FORMAT_VERSION = 1;
+export const QUANT = 1e5;
+
+// ---------------------------------------------------------------------------------------------
+// API shapes
+// ---------------------------------------------------------------------------------------------
+
+export interface ApiRouteSummary {
+  id: string;
+  short: string;
+  long: string;
+}
+export interface ApiStop {
+  id: string;
+  name: string;
+  code?: string | null;
+  lat: number;
+  lon: number;
+}
+export interface ApiPattern {
+  id: number;
+  dir: number;
+  headsign: string;
+  trips: number;
+  stops: ApiStop[];
+  shape: [number, number][];
+}
+export interface ApiRoute extends ApiRouteSummary {
+  directions: { dir: number; patterns: ApiPattern[] }[];
+}
+export interface ApiDeparture {
+  dir: number;
+  patternId: number;
+  dep: string;
+  arr: string;
+  depSecs: number;
+}
+export interface ApiSchedule {
+  date: string;
+  departures: ApiDeparture[];
+}
+export interface ApiStatus {
+  gtfs: {
+    loadedAt: string;
+    routes: number;
+    stops: number;
+    trips: number;
+    feedInfo: { publisher: string; version: string; start: string; end: string };
+  };
+  now?: { ymd: string; secs: number };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Text helpers (pure)
+// ---------------------------------------------------------------------------------------------
+
+/** "(VIA …)" itinerary notes, with or without inner spaces. */
+const VIA_RE = /\s*\(\s*VIA\b[^)]*\)?/gi;
+
+/** Is this headsign a placeholder that carries no destination? */
+export function isGenericHeadsign(h: string | null | undefined): boolean {
+  const t = (h ?? '').trim().toLowerCase();
+  return t === '' || t === 'ida' || t === 'volta' || t === 'unico' || t === 'único';
+}
+
+function splitParts(s: string, re: RegExp): string[] {
+  return s
+    .split(re)
+    .map((p) =>
+      p
+        .replace(/^[\s.,-]+|[\s,-]+$/g, '')
+        .replace(/^\(|\)$/g, (m) => (m === ')' && p.includes('(') ? m : ''))
+        .trim(),
+    )
+    .filter((p) => p !== '' && !/^VIA\b/i.test(p));
+}
+
+/**
+ * Rider-facing destination for a pattern.
+ * Keeps the API headsign (title-cased when ALL CAPS) unless it is Ida/Volta/Unico/empty; then
+ * splits the route long name on "/" or " x " (or " - " when neither is present), dir 0 → last part,
+ * dir 1 → first part, dropping "(VIA …)" text and parts that are only a "VIA …" itinerary.
+ * Falls back to the last stop's short name.
+ */
+export function deriveHeadsign(
+  apiHeadsign: string,
+  routeLong: string,
+  dir: number,
+  lastStopShortName: string,
+): string {
+  if (!isGenericHeadsign(apiHeadsign)) {
+    const h = apiHeadsign.trim().replace(/\s+/g, ' ');
+    return /\p{Ll}/u.test(h) ? h : titleCase(h);
+  }
+  const cleaned = routeLong.replace(VIA_RE, '').replace(/\s+/g, ' ').trim();
+  let parts = splitParts(cleaned, /\s*\/\s*|\s+[xX]\s+/);
+  if (parts.length < 2) parts = splitParts(cleaned, /\s+-\s+/);
+  if (parts.length >= 2) {
+    const pick = dir === 1 ? parts[0]! : parts[parts.length - 1]!;
+    const fixed = pick.replace(/\(\s+/g, '(').replace(/\s+\)/g, ')');
+    return /\p{Ll}/u.test(fixed) ? fixed : titleCase(fixed);
+  }
+  return lastStopShortName;
+}
+
+// --- stop names ---------------------------------------------------------------------------------
+
+/** Street-type prefixes, matched case-insensitively at the start. */
+const STREET_TYPES: [RegExp, string][] = [
+  [/^(?:avenida|av)\b\.?\s*/i, 'Av. '],
+  [/^(?:rua|r)\b\.?\s*/i, 'R. '],
+  [/^(?:rodovia|rod)\b\.?\s*/i, 'Rod. '],
+  [/^(?:estrada|estr)\b\.?\s*/i, 'Estr. '],
+  [/^(?:travessa|tv)\b\.?\s*/i, 'Tv. '],
+  [/^(?:alameda|al)\b\.?\s*/i, 'Al. '],
+  [/^(?:praça|praca|pça)\b\.?\s*/i, 'Pç. '],
+];
+/** Whole-word, Unicode-aware, case-insensitive match of any alternative, with an optional dot. */
+function word(...alts: string[]): RegExp {
+  return new RegExp(`(?<![\\p{L}\\p{N}])(?:${alts.join('|')})(?![\\p{L}\\p{N}])\\.?`, 'giu');
+}
+/** Titles inside street names, full or already-abbreviated without the dot. */
+const WORD_ABBREV: [RegExp, string][] = [
+  [word('Presidente', 'Pres'), 'Pres.'],
+  [word('Marechal', 'Mal'), 'Mal.'],
+  [word('General', 'Gen'), 'Gen.'],
+  [word('Coronel', 'Cel'), 'Cel.'],
+  [word('Doutora', 'Dra'), 'Dra.'],
+  [word('Doutor', 'Dr'), 'Dr.'],
+  [word('Professora', 'Profa'), 'Profa.'],
+  [word('Professor', 'Prof'), 'Prof.'],
+  [word('Governador', 'Gov'), 'Gov.'],
+  [word('Senador', 'Sen'), 'Sen.'],
+  [word('Deputado', 'Dep'), 'Dep.'],
+  [word('Vereador', 'Ver'), 'Ver.'],
+  [word('Comandante', 'Cmte'), 'Cmte.'],
+  [word('Tenente', 'Ten'), 'Ten.'],
+  [word('Engenheiro'), 'Eng.'],
+  [word('Monsenhor'), 'Mons.'],
+  [word('Nossa Senhora', 'Nossa Sra'), 'N. Sra.'],
+];
+/** Municipalities appearing in the feed; everything from the city on is dropped. */
+const CITIES = [
+  'Várzea Grande',
+  'Varzea Grande',
+  'Cuiabá',
+  'Cuiaba',
+  'Santo Antônio do Leverger',
+  'Santo Antonio do Leverger',
+  'Nossa Senhora do Livramento',
+  'Chapada dos Guimarães',
+];
+const CITY_TAIL_RE = new RegExp(`\\s*\\b(?:${CITIES.join('|')})\\s*$`, 'i');
+
+/**
+ * Repair upstream encoding damage:
+ *  - UTF-8 read as Latin-1 ("LÃ­bano" → "Líbano"; "InocÃncia" lost its second byte → "Inocência");
+ *  - a bad "r " → "R. " substitution ("ArthuR. 12" → "Arthur 12", "EstR. da" → "Estr. da").
+ */
+export function repairText(s: string): string {
+  let out = s.replace(/Ã([\u0080-¿])/g, (_m, c: string) =>
+    String.fromCharCode(((0xc3 & 0x1f) << 6) | (c.charCodeAt(0) & 0x3f)),
+  );
+  out = out.replace(/([a-zà-ú])Ã([a-zà-ú])/g, '$1ê$2');
+  out = out.replace(/\bInglaterR\./g, 'Inglaterra');
+  out = out.replace(/\bEstR\./g, 'Estr.');
+  out = out.replace(/([a-zà-ú])R\.(?=\s|$|,)/g, '$1r');
+  return out;
+}
+
+/** True when the text has no lower-case run, i.e. it is upstream ALL CAPS. */
+function isShouting(s: string): boolean {
+  return !/\p{Ll}{2}/u.test(s.replace(/^(?:Av|R|Rod|Tv|Estr)\.\s*/, ''));
+}
+
+export function abbreviateStreet(street: string): string {
+  let s = street.trim();
+  for (const [re, abbr] of STREET_TYPES) {
+    if (re.test(s)) {
+      s = s.replace(re, abbr);
+      break;
+    }
+  }
+  for (const [re, abbr] of WORD_ABBREV) s = s.replace(re, abbr);
+  // Particles inside proper names stay lower case ("Antonio De Padua" → "Antonio de Padua").
+  s = s.replace(/(?<=\S )(De|Da|Do|Das|Dos|E)(?= \S)/g, (p) => p.toLowerCase());
+  return s
+    .replace(/\bUnnamed Road\b/i, 'Via sem nome')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export interface ParsedStopName {
+  /** Street with abbreviations and number: "Av. Castelo Branco, 560". Null when upstream has no name. */
+  short: string | null;
+  /** Neighbourhood, when the address carries one in a separable position. */
+  bairro: string | null;
+}
+
+/**
+ * Pure: turn an upstream stop name (a geocoded address, an operator-typed ALL-CAPS street,
+ * a landmark, or just the numeric id) into a short rider-facing name. City, state, postcode and
+ * country are dropped; a house-number range keeps its first number.
+ */
+export function parseStopName(raw: string): ParsedStopName {
+  let s = repairText(raw).replace(/\s+/g, ' ').trim();
+  if (s === '' || /^\d+$/.test(s)) return { short: null, bairro: null };
+
+  // Geocoder tail: "… City - MT 78110-300 Brasil" / "… City - Mato Grosso 78110 Brasil".
+  // Only a geocoded address has it; operator-typed names ("Av. BRASIL", "DIÁRIO DE CUIABÁ") keep their words.
+  const geocoded =
+    /(?:-\s*(?:MT|Mato Grosso)\b|\b\d{5}(?:-\d{3})?)(?:\s+Brasil)?\s*$/.test(s) ||
+    /\sBrasil$/.test(s);
+  if (geocoded) {
+    s = s.replace(/\s+Brasil$/, '');
+    s = s.replace(/[\s,]*\b\d{5}(?:-\d{3})?$/, '');
+    s = s.replace(/\s*[-,]?\s*\b(?:Mato Grosso|MT)$/, '');
+  }
+  if (geocoded || !isShouting(s)) s = s.replace(CITY_TAIL_RE, '');
+  s = s.replace(/[\s,-]+$/, '');
+  // "6920 - Vinte e Um …", "5536 - Marechal Deodoro - Consil": a leading code before " - ".
+  s = s.replace(/^\d+\s+-\s+/, '');
+  if (s === '') return { short: null, bairro: null };
+
+  let bairro: string | null = null;
+  let head = s;
+  const dash = s.indexOf(' - ');
+  if (geocoded && dash > 0) {
+    head = s.slice(0, dash);
+    bairro = s.slice(dash + 3).trim() || null;
+  }
+  head = head.replace(/\s+S\/N\b/i, '');
+  const shouting = isShouting(head);
+  if (shouting) head = titleCase(head);
+  head = abbreviateStreet(head);
+  const typed = /^(?:Av|R|Rod|Estr|Tv|Al|Pç)\. /.exec(head);
+  const prefix = typed ? typed[0] : '';
+  const rest = head.slice(prefix.length);
+
+  // House number: the first numeric token after the name's first word ("13 de Junho 2345" →
+  // name "13 de Junho", number 2345). "N 1334" / "Nº 12" markers and "137-141" ranges handled.
+  // Operator-typed landmarks ("ARENA PANTANAL 1") have no number: the digit is a duplicate tag.
+  let number: string | null = null;
+  let name = rest;
+  const road = /^(?:BR|MT)-?\s?\d{3}\b/i.test(rest);
+  const marked = /\sN[º°o]?\.?\s*\d/.test(rest);
+  if (typed || road || marked || !shouting) {
+    const m =
+      /^(\S+(?:\s+\S+)*?)\s+(?:N[º°o]?\.?\s+|Nº\s*)?(\d+[A-Za-z]?)(?:-\d+[A-Za-z]?)?(?=\s|$)(?:\s+(.+))?$/.exec(
+        rest,
+      );
+    if (m && !/^(?:BR|MT)$/.test(m[1]!)) {
+      name = m[1]!;
+      number = m[2]!;
+      if (m[3] && bairro === null) bairro = m[3];
+    }
+  }
+  name = name
+    .replace(/\s*\([^)]*\)?\s*$/, '')
+    .replace(/\s*\([^)]*\)\s*/g, ' ')
+    .trim();
+  name = name.replace(
+    /\b(BR|MT)[- ]?(\d{3})\b/gi,
+    (_x, a: string, b: string) => `${a.toUpperCase()}-${b}`,
+  );
+  if (!prefix) name = name.charAt(0).toUpperCase() + name.slice(1);
+  const street = (prefix + name).trim();
+  if (bairro !== null) {
+    bairro = bairro.replace(/^[\s,-]+|[\s,-]+$/g, '').trim();
+    if (isShouting(bairro)) bairro = titleCase(bairro);
+    if (bairro === '' || /^\d/.test(bairro)) bairro = null;
+  }
+  return { short: number !== null ? `${street}, ${number}` : street, bairro };
+}
+
+/** Clean an upstream landmark label ("SALÃO LETICIA 1", "ASSEB, DE DEUS - CPA II"). */
+export function cleanLandmark(code: string | null | undefined): string | null {
+  if (!code) return null;
+  let s = repairText(code).replace(/\s+/g, ' ').trim();
+  s = s.replace(/,(?=\S)/g, ', ').replace(/\s+(?:\d|I)$/, '');
+  if (s === '' || /^\d+$/.test(s)) return null;
+  if (isShouting(s)) s = titleCase(s);
+  return s;
+}
+
+export interface NamedStopInput {
+  id: string;
+  name: string;
+  code?: string | null;
+  lat: number;
+  lon: number;
+}
+
+export interface StopNameReport {
+  /** Upstream name was only the numeric id. */
+  unnamed: number;
+  /** Unnamed stops given "Ponto próx. …" from a neighbour. */
+  borrowed: number;
+  /** Disambiguated with " · bairro" or " · landmark". */
+  disambiguated: number;
+}
+
+const NEAR_M = 250;
+
+/**
+ * Short names for a whole stop set. Street and number; where two different stops would share a
+ * name, append " · bairro", or " · landmark" (upstream `code`) when no bairro tells them apart.
+ * Stops whose upstream name is only their id get their landmark, or "Ponto próx. <nearest named
+ * stop within 150 m>", or "Ponto <id>".
+ */
+export function shortStopNames(stops: NamedStopInput[]): {
+  names: Map<string, string>;
+  report: StopNameReport;
+} {
+  const report: StopNameReport = { unnamed: 0, borrowed: 0, disambiguated: 0 };
+  const parsed = stops.map((s) => ({
+    s,
+    ...parseStopName(s.name),
+    landmark: cleanLandmark(s.code),
+  }));
+  const named = parsed.filter((p) => p.short !== null);
+  const base = new Map<string, string>();
+  for (const p of parsed) {
+    if (p.short !== null) {
+      base.set(p.s.id, p.short);
+      continue;
+    }
+    report.unnamed++;
+    if (p.landmark) {
+      base.set(p.s.id, p.landmark);
+      continue;
+    }
+    let best: (typeof named)[number] | null = null;
+    let bestD = NEAR_M;
+    const kx = Math.cos((p.s.lat * Math.PI) / 180) * 111_195;
+    for (const o of named) {
+      const d = Math.hypot((o.s.lon - p.s.lon) * kx, (o.s.lat - p.s.lat) * 111_195);
+      if (d < bestD) {
+        bestD = d;
+        best = o;
+      }
+    }
+    if (best) {
+      report.borrowed++;
+      base.set(p.s.id, `Ponto próx. ${best.short!.replace(/, \S+$/, '')}`);
+    } else base.set(p.s.id, `Ponto ${p.s.id}`);
+  }
+
+  const groups = new Map<string, typeof parsed>();
+  for (const p of parsed) {
+    const k = base.get(p.s.id)!;
+    const g = groups.get(k);
+    if (g) g.push(p);
+    else groups.set(k, [p]);
+  }
+  const names = new Map<string, string>();
+  for (const [k, g] of groups) {
+    if (g.length === 1) {
+      names.set(g[0]!.s.id, k);
+      continue;
+    }
+    const bairros = new Set(g.map((p) => p.bairro));
+    const landmarks = new Set(g.map((p) => p.landmark));
+    for (const p of g) {
+      let suffix: string | null = null;
+      if (bairros.size > 1 && p.bairro) suffix = p.bairro;
+      else if (landmarks.size > 1 && p.landmark && p.landmark !== k) suffix = p.landmark;
+      if (suffix) report.disambiguated++;
+      names.set(p.s.id, suffix ? `${k} · ${suffix}` : k);
+    }
+  }
+  return { names, report };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Encoding helpers (pure)
+// ---------------------------------------------------------------------------------------------
+
+export function q(deg: number): number {
+  return Math.round(deg * QUANT);
+}
+
+/** Delta-encode a flat integer array with the given stride (2 for coordinate pairs). */
+export function deltaEncode(values: number[], stride = 1): number[] {
+  const out = new Array<number>(values.length);
+  for (let i = 0; i < values.length; i++)
+    out[i] = i < stride ? values[i]! : values[i]! - values[i - stride]!;
+  return out;
+}
+
+/** Hilbert index of (x, y) on a 2^order grid, used to sort stops so coordinate deltas stay small. */
+export function hilbert(x: number, y: number, order = 16): number {
+  let d = 0;
+  for (let s = 1 << (order - 1); s > 0; s >>= 1) {
+    const rx = (x & s) > 0 ? 1 : 0;
+    const ry = (y & s) > 0 ? 1 : 0;
+    d += s * s * ((3 * rx) ^ ry);
+    if (ry === 0) {
+      if (rx === 1) {
+        x = s - 1 - x;
+        y = s - 1 - y;
+      }
+      [x, y] = [y, x];
+    }
+  }
+  return d;
+}
+
+/** Shape simplification tolerance: below GPS noise and the 1e-5° (~1.1 m) quantisation step. */
+export const SIMPLIFY_TOLERANCE_M = 1;
+
+/**
+ * Douglas–Peucker on a flat quantised [x0, y0, x1, y1, ...] polyline (units of 1e-5°), tolerance in
+ * metres using a local equirectangular scale. Endpoints are always kept.
+ */
+export function simplify(flat: number[], tolM = SIMPLIFY_TOLERANCE_M): number[] {
+  const n = flat.length / 2;
+  if (n <= 2) return flat.slice();
+  const kx = (Math.cos((flat[1]! / QUANT) * (Math.PI / 180)) * 111_195) / QUANT;
+  const ky = 111_195 / QUANT;
+  const keep = new Uint8Array(n);
+  keep[0] = 1;
+  keep[n - 1] = 1;
+  const stack: [number, number][] = [[0, n - 1]];
+  while (stack.length) {
+    const [a, b] = stack.pop()!;
+    const ax = flat[2 * a]! * kx,
+      ay = flat[2 * a + 1]! * ky;
+    const dx = flat[2 * b]! * kx - ax,
+      dy = flat[2 * b + 1]! * ky - ay;
+    const l2 = dx * dx + dy * dy;
+    let maxD = -1,
+      maxI = -1;
+    for (let i = a + 1; i < b; i++) {
+      const px = flat[2 * i]! * kx - ax,
+        py = flat[2 * i + 1]! * ky - ay;
+      let t = l2 > 0 ? (px * dx + py * dy) / l2 : 0;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const d = Math.hypot(t * dx - px, t * dy - py);
+      if (d > maxD) {
+        maxD = d;
+        maxI = i;
+      }
+    }
+    if (maxD > tolM) {
+      keep[maxI] = 1;
+      stack.push([a, maxI], [maxI, b]);
+    }
+  }
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) if (keep[i]) out.push(flat[2 * i]!, flat[2 * i + 1]!);
+  return out;
+}
+
+/** "HH:MM" (possibly ≥ 24h) → seconds. */
+export function hhmmToSecs(t: string): number {
+  const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(t.trim());
+  if (!m) throw new Error(`bad time "${t}"`);
+  return Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3] ?? 0);
+}
+
+/** Trip duration in whole minutes, handling arrivals after midnight. */
+export function tripMinutes(dep: ApiDeparture): number {
+  const depS = dep.depSecs;
+  let arrS = hhmmToSecs(dep.arr);
+  while (arrS < depS - 60) arrS += 86_400;
+  return Math.max(0, Math.round((arrS - hhmmToSecs(dep.dep)) / 60));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Build (pure given API data)
+// ---------------------------------------------------------------------------------------------
+
+export interface FeedMeta {
+  publisher: string;
+  version: string;
+  start: string;
+  end: string;
+  loadedAt: string;
+  /** Upstream map bbox [west, south, east, north] from /api/config. */
+  bbox: [number, number, number, number];
+}
+
+export interface BuildReport {
+  routes: number;
+  trajetos: number;
+  stops: number;
+  zeroTripPatterns: string[];
+  /** Patterns left out because their shape has zero length ("short/patternId"). */
+  skippedPatterns: string[];
+  duplicateNumbers: Record<string, string[]>;
+  singleDirectionRoutes: number;
+  genericHeadsignsReplaced: number;
+  headsignFromLastStop: number;
+  stopNames: StopNameReport;
+  stopsWithConflictingData: string[];
+  maxStopOffsetM: { patternId: number; stopId: string; offsetM: number }[];
+}
+
+const SENTIDO_CODE = { ida: 0, volta: 1, unico: 2 } as const;
+
+/** Distance in metres from a point to the nearest point of a [lat, lon] polyline (equirectangular). */
+export function pointToPolylineM(lat: number, lon: number, shape: [number, number][]): number {
+  const kx = Math.cos((lat * Math.PI) / 180) * 111_195;
+  const ky = 111_195;
+  let best = Infinity;
+  for (let i = 0; i + 1 < shape.length; i++) {
+    const [aLat, aLon] = shape[i]!;
+    const [bLat, bLon] = shape[i + 1]!;
+    const ax = (aLon - lon) * kx;
+    const ay = (aLat - lat) * ky;
+    const dx = (bLon - aLon) * kx;
+    const dy = (bLat - aLat) * ky;
+    const l2 = dx * dx + dy * dy;
+    let t = l2 > 0 ? -(ax * dx + ay * dy) / l2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    const px = ax + t * dx;
+    const py = ay + t * dy;
+    best = Math.min(best, Math.hypot(px, py));
+  }
+  if (shape.length === 1) best = Math.hypot((shape[0]![1] - lon) * kx, (shape[0]![0] - lat) * ky);
+  return best;
+}
+
+export class BuildError extends Error {}
+
+export function buildNetwork(
+  routes: ApiRoute[],
+  feed: FeedMeta,
+  builtAt: string,
+): { json: unknown; report: BuildReport } {
+  if (routes.length < 100) throw new BuildError(`only ${routes.length} routes (expected ≥ 100)`);
+
+  // Collect stops (dedupe by id).
+  const stopRaw = new Map<string, ApiStop>();
+  const conflicts: string[] = [];
+  const degenerate: string[] = [];
+  for (const r of routes) {
+    for (const d of r.directions) {
+      for (const p of d.patterns) {
+        if (!Array.isArray(p.stops) || p.stops.length < 2)
+          throw new BuildError(
+            `route ${r.id} (${r.short}) pattern ${p.id}: ${p.stops?.length ?? 0} stops`,
+          );
+        if (!Array.isArray(p.shape) || p.shape.length < 2)
+          throw new BuildError(
+            `route ${r.id} (${r.short}) pattern ${p.id}: ${p.shape?.length ?? 0} shape points`,
+          );
+        for (const pt of p.shape) {
+          if (!Number.isFinite(pt[0]) || !Number.isFinite(pt[1]))
+            throw new BuildError(`route ${r.id} pattern ${p.id}: non-finite shape point`);
+        }
+        if (new Set(p.shape.map(([la, lo]) => `${q(la)},${q(lo)}`)).size < 2) {
+          // Zero-length shape (upstream pattern A69/139 has two identical points): unusable for
+          // matching or distances. Skip it and report; too many of these means a broken download.
+          degenerate.push(`${r.short}/${p.id}`);
+          continue;
+        }
+        for (const s of p.stops) {
+          if (!Number.isFinite(s.lat) || !Number.isFinite(s.lon))
+            throw new BuildError(`stop ${s.id}: non-finite coordinates`);
+          const prev = stopRaw.get(s.id);
+          if (!prev) stopRaw.set(s.id, s);
+          else if (q(prev.lat) !== q(s.lat) || q(prev.lon) !== q(s.lon) || prev.name !== s.name) {
+            conflicts.push(s.id);
+          }
+        }
+      }
+    }
+  }
+
+  const patternCount = routes.reduce(
+    (n, r) => n + r.directions.reduce((m, d) => m + d.patterns.length, 0),
+    0,
+  );
+  if (degenerate.length > Math.max(2, patternCount * 0.02))
+    throw new BuildError(
+      `${degenerate.length} of ${patternCount} patterns have a zero-length shape: ${degenerate.join(' ')}`,
+    );
+  const skipped = new Set(degenerate.map((k) => Number(k.split('/')[1])));
+
+  // Sort stops along a Hilbert curve so neighbours in the array are neighbours on the map.
+  const all = [...stopRaw.values()];
+  let minLat = Infinity,
+    minLon = Infinity,
+    maxLat = -Infinity,
+    maxLon = -Infinity;
+  for (const s of all) {
+    minLat = Math.min(minLat, s.lat);
+    maxLat = Math.max(maxLat, s.lat);
+    minLon = Math.min(minLon, s.lon);
+    maxLon = Math.max(maxLon, s.lon);
+  }
+  const span = Math.max(maxLat - minLat, maxLon - minLon, 1e-9);
+  const grid = (v: number, min: number) => Math.min(65535, Math.floor(((v - min) / span) * 65535));
+  const keyed = all.map((s) => ({ s, h: hilbert(grid(s.lon, minLon), grid(s.lat, minLat)) }));
+  keyed.sort((a, b) => a.h - b.h || (a.s.id < b.s.id ? -1 : 1));
+  const stops = keyed.map((k) => k.s);
+  const stopIndex = new Map(stops.map((s, i) => [s.id, i]));
+  const { names, report: stopNames } = shortStopNames(stops);
+
+  const stopCoords: number[] = [];
+  for (const s of stops) stopCoords.push(q(s.lon), q(s.lat));
+
+  const report: BuildReport = {
+    routes: routes.length,
+    trajetos: 0,
+    stops: stops.length,
+    zeroTripPatterns: [],
+    duplicateNumbers: {},
+    singleDirectionRoutes: 0,
+    genericHeadsignsReplaced: 0,
+    headsignFromLastStop: 0,
+    stopNames,
+    skippedPatterns: degenerate,
+    stopsWithConflictingData: [...new Set(conflicts)],
+    maxStopOffsetM: [],
+  };
+
+  const byShort = new Map<string, string[]>();
+  for (const r of routes) byShort.set(r.short, [...(byShort.get(r.short) ?? []), r.id]);
+  for (const [k, v] of byShort) if (v.length > 1) report.duplicateNumbers[k] = v;
+
+  const lines: [string, string, string][] = [];
+  const trajetos: unknown[] = [];
+  const offsets: BuildReport['maxStopOffsetM'] = [];
+  const sortedRoutes = [...routes].sort(
+    (a, b) =>
+      a.short.localeCompare(b.short, 'pt-BR', { numeric: true }) || a.id.localeCompare(b.id),
+  );
+  const seenPatterns = new Set<number>();
+  for (const r of sortedRoutes) {
+    const li = lines.length;
+    lines.push([r.id, r.short.trim(), r.long.trim()]);
+    const dirs = new Set(r.directions.flatMap((d) => d.patterns.map((p) => p.dir ?? d.dir)));
+    if (dirs.size === 1) report.singleDirectionRoutes++;
+    for (const d of r.directions) {
+      for (const p of d.patterns) {
+        if (skipped.has(p.id)) continue;
+        if (seenPatterns.has(p.id)) throw new BuildError(`pattern id ${p.id} appears twice`);
+        seenPatterns.add(p.id);
+        const dir = p.dir ?? d.dir;
+        const sentido = dirs.size === 1 ? 'unico' : dir === 1 ? 'volta' : 'ida';
+        if (p.trips === 0) report.zeroTripPatterns.push(`${r.short}/${p.id}`);
+        const lastStop = p.stops[p.stops.length - 1]!;
+        const lastName = names.get(lastStop.id)!.split(' · ')[0]!;
+        const headsign = deriveHeadsign(p.headsign, r.long, dir, lastName);
+        if (isGenericHeadsign(p.headsign)) {
+          report.genericHeadsignsReplaced++;
+          if (headsign === lastName) report.headsignFromLastStop++;
+        }
+        const idx = p.stops.map((s) => stopIndex.get(s.id)!);
+        const shape: number[] = [];
+        let prevLon = NaN,
+          prevLat = NaN;
+        for (const [lat, lon] of p.shape) {
+          const x = q(lon),
+            y = q(lat);
+          if (x === prevLon && y === prevLat) continue; // drop duplicate vertices after quantising
+          shape.push(x, y);
+          prevLon = x;
+          prevLat = y;
+        }
+        if (shape.length < 4)
+          throw new BuildError(`pattern ${p.id}: shape collapses to < 2 points`);
+        for (const s of p.stops) {
+          offsets.push({
+            patternId: p.id,
+            stopId: s.id,
+            offsetM: Math.round(pointToPolylineM(s.lat, s.lon, p.shape)),
+          });
+        }
+        trajetos.push([
+          p.id,
+          li,
+          SENTIDO_CODE[sentido],
+          headsign,
+          p.trips ?? 0,
+          deltaEncode(idx),
+          deltaEncode(simplify(shape), 2),
+        ]);
+      }
+    }
+  }
+  report.trajetos = trajetos.length;
+  if (lines.some((_l, i) => !trajetos.some((t) => (t as unknown[])[1] === i)))
+    throw new BuildError('a route has no usable pattern');
+  offsets.sort((a, b) => b.offsetM - a.offsetM);
+  report.maxStopOffsetM = offsets.slice(0, 10);
+
+  const json = {
+    v: FORMAT_VERSION,
+    b: builtAt,
+    f: {
+      p: feed.publisher,
+      v: feed.version,
+      s: feed.start,
+      e: feed.end,
+      l: feed.loadedAt,
+      x: feed.bbox,
+    },
+    s: {
+      i: stops.map((s) => s.id),
+      n: stops.map((s) => names.get(s.id)!),
+      c: deltaEncode(stopCoords, 2),
+    },
+    l: lines,
+    t: trajetos,
+  };
+  return { json, report };
+}
+
+export const DAY_TYPES = ['util', 'sabado', 'domingo'] as const;
+export type DayType = (typeof DAY_TYPES)[number];
+
+export function buildSchedules(
+  schedules: Map<string, Record<DayType, ApiSchedule>>,
+  patternIds: Set<number>,
+  dates: Record<DayType, string>,
+  feed: FeedMeta,
+  builtAt: string,
+): {
+  json: unknown;
+  coverage: Record<DayType, { patterns: number; departures: number }>;
+  unknownPatterns: number[];
+} {
+  const per = new Map<number, Record<DayType, ApiDeparture[]>>();
+  const unknown = new Set<number>();
+  for (const days of schedules.values()) {
+    for (const dt of DAY_TYPES) {
+      for (const dep of days[dt].departures) {
+        if (!patternIds.has(dep.patternId)) {
+          unknown.add(dep.patternId);
+          continue;
+        }
+        let rec = per.get(dep.patternId);
+        if (!rec) per.set(dep.patternId, (rec = { util: [], sabado: [], domingo: [] }));
+        rec[dt].push(dep);
+      }
+    }
+  }
+  const coverage = {
+    util: { patterns: 0, departures: 0 },
+    sabado: { patterns: 0, departures: 0 },
+    domingo: { patterns: 0, departures: 0 },
+  };
+  const t: Record<string, number[][]> = {};
+  for (const pid of [...per.keys()].sort((a, b) => a - b)) {
+    const rec = per.get(pid)!;
+    const row: number[][] = [];
+    for (const dt of DAY_TYPES) {
+      const deps = rec[dt].slice().sort((a, b) => a.depSecs - b.depSecs);
+      if (deps.length) {
+        coverage[dt].patterns++;
+        coverage[dt].departures += deps.length;
+      }
+      row.push(deltaEncode(deps.map((d) => d.depSecs)), deps.map(tripMinutes));
+    }
+    t[String(pid)] = row;
+  }
+  const json = {
+    v: FORMAT_VERSION,
+    b: builtAt,
+    f: {
+      p: feed.publisher,
+      v: feed.version,
+      s: feed.start,
+      e: feed.end,
+      l: feed.loadedAt,
+      x: feed.bbox,
+    },
+    d: dates,
+    t,
+  };
+  return { json, coverage, unknownPatterns: [...unknown].sort((a, b) => a - b) };
+}
+
+/**
+ * Median planned trip minutes per trajeto and day type, parallel to the network's `t` rows.
+ * Same median as the engine's `pacePriorFromSchedules` (upper median of positive durations) so the
+ * prior built from this table equals the one built from schedules.json.
+ */
+export function tripMedians(netT: unknown[][], schedT: Record<string, number[][]>): number[][] {
+  return netT.map((row) => {
+    const sched = schedT[String(row[0])];
+    return DAY_TYPES.map((_dt, i) => {
+      const durs = (sched?.[2 * i + 1] ?? []).filter((x) => x > 0).sort((a, b) => a - b);
+      return durs.length ? durs[durs.length >> 1]! : 0;
+    });
+  });
+}
+
+/** Next date (YYYY-MM-DD) on or after `fromYmd` whose weekday is `weekday` (0 = Sunday). */
+export function nextWeekday(fromYmd: string, weekday: number): string {
+  const d = new Date(
+    `${fromYmd.slice(0, 4)}-${fromYmd.slice(4, 6)}-${fromYmd.slice(6, 8)}T12:00:00Z`,
+  );
+  while (d.getUTCDay() !== weekday) d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+// ---------------------------------------------------------------------------------------------
+// I/O: rate-limited, retried, cached fetch
+// ---------------------------------------------------------------------------------------------
+
+const API = 'https://mapamtu.hopto.org/api';
+const ROOT = resolve(
+  dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')),
+  '..',
+);
+const CACHE_DIR = join(ROOT, '.cache', 'network');
+const OUT_DIR = join(ROOT, 'public', 'data');
+const MIN_INTERVAL_MS = 500; // ≤ 2 requests per second
+const TIMEOUT_MS = 20_000;
+const RETRIES = 4;
+
+let lastRequestAt = 0;
+let requests = 0;
+let cacheHits = 0;
+
+async function pace(): Promise<void> {
+  const wait = lastRequestAt + MIN_INTERVAL_MS - Date.now();
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  lastRequestAt = Date.now();
+}
+
+async function fetchJson<T>(path: string, cacheScope: string | null, refresh: boolean): Promise<T> {
+  const file =
+    cacheScope === null
+      ? null
+      : join(
+          CACHE_DIR,
+          cacheScope,
+          `${path.replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_/, '')}-${createHash('sha1').update(path).digest('hex').slice(0, 8)}.json`,
+        );
+  if (file && !refresh) {
+    try {
+      const cached = JSON.parse(await readFile(file, 'utf8')) as T;
+      cacheHits++;
+      return cached;
+    } catch {
+      /* miss */
+    }
+  }
+  let lastErr: unknown;
+  for (let attempt = 0; attempt <= RETRIES; attempt++) {
+    if (attempt > 0) {
+      const backoff = 1000 * 2 ** (attempt - 1) + Math.random() * 250;
+      process.stderr.write(
+        `  retry ${attempt}/${RETRIES} ${path} in ${Math.round(backoff)} ms (${String(lastErr)})\n`,
+      );
+      await new Promise((r) => setTimeout(r, backoff));
+    }
+    await pace();
+    requests++;
+    try {
+      const res = await fetch(API + path, {
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+        headers: { Accept: 'application/json', 'User-Agent': 'parada-network-builder' },
+      });
+      if (!res.ok) {
+        lastErr = new Error(`HTTP ${res.status}`);
+        if (res.status >= 400 && res.status < 500 && res.status !== 429) break;
+        continue;
+      }
+      const text = await res.text();
+      const data = JSON.parse(text) as T;
+      if (file) {
+        await mkdir(dirname(file), { recursive: true });
+        await writeFile(file, text);
+      }
+      return data;
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw new Error(`GET ${path} failed: ${String(lastErr)}`);
+}
+
+async function writeAtomic(path: string, content: string): Promise<void> {
+  const tmp = `${path}.tmp-${process.pid}`;
+  await writeFile(tmp, content);
+  await rename(tmp, path);
+}
+
+function fmtBytes(n: number): string {
+  return n >= 1024 ? `${(n / 1024).toFixed(1)} KiB` : `${n} B`;
+}
+
+async function main(): Promise<void> {
+  const refresh = process.argv.includes('--refresh');
+  const t0 = Date.now();
+  const status = await fetchJson<ApiStatus>('/status', null, true);
+  const fi = status.gtfs.feedInfo;
+  const config = await fetchJson<{ bbox: [number, number, number, number] }>('/config', null, true);
+  if (!Array.isArray(config.bbox) || config.bbox.length !== 4)
+    throw new BuildError('/config has no bbox');
+  const feed: FeedMeta = {
+    publisher: fi.publisher,
+    version: fi.version,
+    start: fi.start,
+    end: fi.end,
+    loadedAt: status.gtfs.loadedAt,
+    bbox: config.bbox,
+  };
+  // Raw cache is keyed by the upstream feed load time: a new feed invalidates it automatically.
+  const scope = status.gtfs.loadedAt.replace(/[^0-9A-Za-z]/g, '');
+  const today = status.now?.ymd ?? new Date().toISOString().slice(0, 10).replace(/-/g, '');
+
+  const list = await fetchJson<ApiRouteSummary[]>('/routes', scope, refresh);
+  if (!Array.isArray(list) || list.length < 100)
+    throw new BuildError(`/routes returned ${list?.length} routes`);
+  console.log(
+    `feed ${feed.publisher} v${feed.version} ${feed.start}–${feed.end}, loaded ${feed.loadedAt}; ${list.length} routes`,
+  );
+
+  const routes: ApiRoute[] = [];
+  for (const [i, r] of list.entries()) {
+    routes.push(await fetchJson<ApiRoute>(`/routes/${encodeURIComponent(r.id)}`, scope, refresh));
+    if ((i + 1) % 20 === 0) console.log(`  routes ${i + 1}/${list.length}`);
+  }
+
+  // Day types: the API serves any date via ?date=, so sample the next Wednesday, Saturday, Sunday.
+  const dates: Record<DayType, string> = {
+    util: nextWeekday(today, 3),
+    sabado: nextWeekday(today, 6),
+    domingo: nextWeekday(today, 0),
+  };
+  for (const d of Object.values(dates)) {
+    const ymd = d.replace(/-/g, '');
+    if (ymd < feed.start || ymd > feed.end)
+      throw new BuildError(`schedule date ${d} outside feed validity`);
+  }
+  const schedules = new Map<string, Record<DayType, ApiSchedule>>();
+  for (const [i, r] of list.entries()) {
+    const rec = {} as Record<DayType, ApiSchedule>;
+    for (const dt of DAY_TYPES) {
+      const s = await fetchJson<ApiSchedule>(
+        `/routes/${encodeURIComponent(r.id)}/schedule?date=${dates[dt]}`,
+        scope,
+        refresh,
+      );
+      if (!s || !Array.isArray(s.departures) || s.date !== dates[dt].replace(/-/g, ''))
+        throw new BuildError(`schedule for ${r.id} ${dates[dt]} looks wrong (date ${s?.date})`);
+      rec[dt] = s;
+    }
+    schedules.set(r.id, rec);
+    if ((i + 1) % 20 === 0) console.log(`  schedules ${i + 1}/${list.length}`);
+  }
+
+  const builtAt = new Date().toISOString();
+  const { json: net, report } = buildNetwork(routes, feed, builtAt);
+  const skipped = new Set(report.skippedPatterns.map((k) => Number(k.split('/')[1])));
+  const patternIds = new Set(
+    routes
+      .flatMap((r) => r.directions.flatMap((d) => d.patterns.map((p) => p.id)))
+      .filter((id) => !skipped.has(id)),
+  );
+  const sched = buildSchedules(schedules, patternIds, dates, feed, builtAt);
+  const netJson = net as { t: unknown[][]; m?: number[][] };
+  netJson.m = tripMedians(netJson.t, (sched.json as { t: Record<string, number[][]> }).t);
+
+  const netText = JSON.stringify(net);
+  const schedText = JSON.stringify(sched.json);
+  await mkdir(OUT_DIR, { recursive: true });
+  await writeAtomic(join(OUT_DIR, 'network.json'), netText);
+  await writeAtomic(join(OUT_DIR, 'schedules.json'), schedText);
+
+  const noSchedule = [...patternIds].filter(
+    (id) => !(sched.json as { t: Record<string, unknown> }).t[String(id)],
+  );
+  console.log('\nsummary');
+  console.log(`  routes ${report.routes}, trajetos ${report.trajetos}, stops ${report.stops}`);
+  console.log(
+    `  requests ${requests}, cache hits ${cacheHits}, ${((Date.now() - t0) / 1000).toFixed(1)} s`,
+  );
+  for (const [name, text] of [
+    ['network.json', netText],
+    ['schedules.json', schedText],
+  ] as const) {
+    console.log(
+      `  ${name}: ${fmtBytes(Buffer.byteLength(text))} raw, ${fmtBytes(gzipSync(text, { level: 9 }).length)} gzip`,
+    );
+  }
+  const noM = JSON.stringify({ ...netJson, m: undefined });
+  const gz = (t: string) => gzipSync(t, { level: 9 }).length;
+  console.log(
+    `  of which trip medians (m): ${fmtBytes(Buffer.byteLength(netText) - Buffer.byteLength(noM))} raw, ${fmtBytes(gz(netText) - gz(noM))} gzip`,
+  );
+  console.log(`  schedule dates ${JSON.stringify(dates)}`);
+  for (const dt of DAY_TYPES)
+    console.log(
+      `  ${dt}: ${sched.coverage[dt].patterns} patterns, ${sched.coverage[dt].departures} departures`,
+    );
+  console.log(
+    `  patterns without any departure on sampled days: ${noSchedule.length} ${noSchedule.slice(0, 20).join(' ')}`,
+  );
+  console.log(
+    `  schedule departures on unknown patterns: ${sched.unknownPatterns.join(' ') || 'none'}`,
+  );
+  console.log(`  skipped zero-length patterns: ${report.skippedPatterns.join(' ') || 'none'}`);
+  console.log(
+    `  zero-trip patterns: ${report.zeroTripPatterns.length} ${report.zeroTripPatterns.join(' ')}`,
+  );
+  console.log(`  duplicate route numbers: ${JSON.stringify(report.duplicateNumbers)}`);
+  console.log(`  single-direction routes: ${report.singleDirectionRoutes}`);
+  console.log(
+    `  generic headsigns replaced: ${report.genericHeadsignsReplaced} (from last stop: ${report.headsignFromLastStop})`,
+  );
+  console.log(
+    `  stop names: ${report.stopNames.unnamed} unnamed upstream (${report.stopNames.borrowed} named after a neighbour), ${report.stopNames.disambiguated} disambiguated`,
+  );
+  console.log(
+    `  stops with conflicting data across patterns: ${report.stopsWithConflictingData.length}`,
+  );
+  console.log(
+    `  largest stop→shape offsets: ${report.maxStopOffsetM.map((o) => `${o.patternId}/${o.stopId} ${o.offsetM} m`).join(', ')}`,
+  );
+}
+
+if (import.meta.main) {
+  main().catch((e: unknown) => {
+    console.error(
+      `\nnetwork build FAILED, previous output left intact:\n  ${e instanceof Error ? e.message : String(e)}`,
+    );
+    process.exit(1);
+  });
+}

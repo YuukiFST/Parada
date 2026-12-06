@@ -1,0 +1,16 @@
+HTTP/1.1 200 OK
+Date: Sat, 05 Dec 2026 15:53:03 GMT
+Content-Type: application/json;charset=UTF-8
+Transfer-Encoding: chunked
+Connection: keep-alive
+Set-Cookie: route=1796485984.472.32.303687|880720cbe2e37d1988dac94dc6ad6f48; Expires=Mon, 07-Dec-26 15:53:03 GMT; Max-Age=172800; Path=/; Secure; HttpOnly
+X-Content-Type-Options: nosniff
+X-XSS-Protection: 1; mode=block
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Pragma: no-cache
+Expires: 0
+Access-Control-Allow-Headers: X-Platform-Company, Content-Type, Accept, Access-Control-Allow-Origin, ts, tst, x-token, x-version, x-provider, x-provider-token
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Methods: GET, PUT, POST, DELETE, OPTIONS
+Strict-Transport-Security: max-age=31536000; includeSubDomains
+

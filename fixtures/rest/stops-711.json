@@ -1,0 +1,870 @@
+{
+  "_note": "one GET /mapaExterno/linha/1170/pontos/{trajetoId} per trajeto, keyed here by sentido",
+  "ida": [
+    {
+      "_id": "69c128c6977f7c4a83257aa9",
+      "nome": "TERMINAL PEDRA 90",
+      "id_migracao": 308520,
+      "identificador": "",
+      "id": "69c128c6977f7c4a83257aa9",
+      "porcentagemTrajeto": -0.51,
+      "isIncial": true
+    },
+    {
+      "_id": "574dd645557332fc2618b772",
+      "nome": "ESTAÇÃO ALENCASTRO",
+      "id_migracao": 86751,
+      "identificador": "",
+      "id": "574dd645557332fc2618b772",
+      "porcentagemTrajeto": -0.51,
+      "isFinal": true
+    },
+    {
+      "_id": "574de78d72a6f6c41b849407",
+      "nome": "MERCADO SERVE LAR",
+      "id_migracao": 87497,
+      "identificador": "",
+      "id": "574de78d72a6f6c41b849407",
+      "porcentagemTrajeto": 1.8867924528301887
+    },
+    {
+      "_id": "574de78d72a6f6c41b849413",
+      "nome": "RUA 50, ADVENTISTA",
+      "id_migracao": 87459,
+      "id": "574de78d72a6f6c41b849413",
+      "porcentagemTrajeto": 3.7735849056603774
+    },
+    {
+      "_id": "574de78d72a6f6c41b84939c",
+      "nome": "SUPERMECADO COMPRE BEM - PEDRA 90",
+      "id_migracao": 87448,
+      "id": "574de78d72a6f6c41b84939c",
+      "porcentagemTrajeto": 5.660377358490566
+    },
+    {
+      "_id": "574de78d72a6f6c41b849405",
+      "nome": "J A MOVEIS",
+      "id_migracao": 87486,
+      "id": "574de78d72a6f6c41b849405",
+      "porcentagemTrajeto": 7.547169811320755
+    },
+    {
+      "_id": "574de78d72a6f6c41b8493ee",
+      "nome": "SUP. POPULAR",
+      "id_migracao": 87473,
+      "id": "574de78d72a6f6c41b8493ee",
+      "porcentagemTrajeto": 9.433962264150944
+    },
+    {
+      "_id": "574de78d72a6f6c41b8493f3",
+      "nome": "LANCHONETE IMPERATRIZ",
+      "id_migracao": 87496,
+      "id": "574de78d72a6f6c41b8493f3",
+      "porcentagemTrajeto": 11.320754716981131
+    },
+    {
+      "_id": "574de78c72a6f6c41b8492df",
+      "nome": "PSF P. 90 IDA",
+      "id_migracao": 87450,
+      "id": "574de78c72a6f6c41b8492df",
+      "porcentagemTrajeto": 13.20754716981132
+    },
+    {
+      "_id": "574de78d72a6f6c41b8493f1",
+      "nome": "1 PONTO CENTRO",
+      "id_migracao": 87488,
+      "id": "574de78d72a6f6c41b8493f1",
+      "porcentagemTrajeto": 15.09433962264151
+    },
+    {
+      "_id": "574de78d72a6f6c41b849416",
+      "nome": "REC. DO BOSQUE",
+      "id_migracao": 87474,
+      "id": "574de78d72a6f6c41b849416",
+      "porcentagemTrajeto": 16.9811320754717
+    },
+    {
+      "_id": "574de78d72a6f6c41b8493d3",
+      "nome": "2 PONTO CENTRO",
+      "id_migracao": 87452,
+      "id": "574de78d72a6f6c41b8493d3",
+      "porcentagemTrajeto": 18.867924528301888
+    },
+    {
+      "_id": "574de78d72a6f6c41b849410",
+      "nome": "J CAR",
+      "id_migracao": 87492,
+      "id": "574de78d72a6f6c41b849410",
+      "porcentagemTrajeto": 20.754716981132077
+    },
+    {
+      "_id": "574de78d72a6f6c41b849403",
+      "nome": "PICOLI A PEÇAS",
+      "id_migracao": 87477,
+      "id": "574de78d72a6f6c41b849403",
+      "porcentagemTrajeto": 22.641509433962263
+    },
+    {
+      "_id": "574de78d72a6f6c41b849408",
+      "nome": "CASA DE CARNE - NOVA ESPERANÇA",
+      "id_migracao": 87502,
+      "id": "574de78d72a6f6c41b849408",
+      "porcentagemTrajeto": 24.528301886792452
+    },
+    {
+      "_id": "574de78d72a6f6c41b849414",
+      "nome": "SUP. GIO",
+      "id_migracao": 87464,
+      "id": "574de78d72a6f6c41b849414",
+      "porcentagemTrajeto": 26.41509433962264
+    },
+    {
+      "_id": "574de78d72a6f6c41b84939d",
+      "nome": "COMERCIAL MARA",
+      "id_migracao": 87453,
+      "id": "574de78d72a6f6c41b84939d",
+      "porcentagemTrajeto": 28.30188679245283
+    },
+    {
+      "_id": "574de78d72a6f6c41b849406",
+      "nome": "REF KI FRIO",
+      "id_migracao": 87491,
+      "id": "574de78d72a6f6c41b849406",
+      "porcentagemTrajeto": 30.18867924528302
+    },
+    {
+      "_id": "574de78d72a6f6c41b8493ef",
+      "nome": "JAVA JATO TARUMA",
+      "id_migracao": 87478,
+      "id": "574de78d72a6f6c41b8493ef",
+      "porcentagemTrajeto": 32.075471698113205
+    },
+    {
+      "_id": "574de78d72a6f6c41b8493f4",
+      "nome": "CHAVEIRO VIANA",
+      "id_migracao": 87503,
+      "id": "574de78d72a6f6c41b8493f4",
+      "porcentagemTrajeto": 33.9622641509434
+    },
+    {
+      "_id": "574de78d72a6f6c41b8493f7",
+      "nome": "IMOBILIARIA",
+      "id_migracao": 87465,
+      "identificador": "",
+      "id": "574de78d72a6f6c41b8493f7",
+      "porcentagemTrajeto": 35.84905660377358
+    },
+    {
+      "_id": "574de78c72a6f6c41b8492e0",
+      "nome": "CHUR DO GAUCHINHO",
+      "id_migracao": 87454,
+      "id": "574de78c72a6f6c41b8492e0",
+      "porcentagemTrajeto": 37.735849056603776
+    },
+    {
+      "_id": "57aa0efb9cff7a713682467b",
+      "nome": "PRES. CENTRAL",
+      "id_migracao": 97714,
+      "id": "57aa0efb9cff7a713682467b",
+      "porcentagemTrajeto": 39.62264150943396
+    },
+    {
+      "_id": "57aa0f359cff7a7136824682",
+      "nome": "SENAI",
+      "id_migracao": 97715,
+      "identificador": "",
+      "id": "57aa0f359cff7a7136824682",
+      "porcentagemTrajeto": 41.509433962264154
+    },
+    {
+      "_id": "57aa0f699cff7a7136824688",
+      "nome": "A P  SCANVOLVO",
+      "id_migracao": 97716,
+      "id": "57aa0f699cff7a7136824688",
+      "porcentagemTrajeto": 43.39622641509434
+    },
+    {
+      "_id": "574de78c72a6f6c41b8492e2",
+      "nome": "PONTO AYRTON SENNA",
+      "id_migracao": 86844,
+      "id": "574de78c72a6f6c41b8492e2",
+      "porcentagemTrajeto": 45.283018867924525
+    },
+    {
+      "_id": "574de78c72a6f6c41b84917b",
+      "nome": "PONTO REC. DO SOL",
+      "id_migracao": 86858,
+      "id": "574de78c72a6f6c41b84917b",
+      "porcentagemTrajeto": 47.16981132075472
+    },
+    {
+      "_id": "574de78c72a6f6c41b849264",
+      "nome": "POSTO DE MOLAS",
+      "id_migracao": 86831,
+      "id": "574de78c72a6f6c41b849264",
+      "porcentagemTrajeto": 49.056603773584904
+    },
+    {
+      "_id": "574de78c72a6f6c41b849266",
+      "nome": "PONTO POLACO SANTI",
+      "id_migracao": 86836,
+      "id": "574de78c72a6f6c41b849266",
+      "porcentagemTrajeto": 50.943396226415096
+    },
+    {
+      "_id": "57aa119f9cff7a7136824708",
+      "nome": "RES  FAVAL",
+      "id_migracao": 97717,
+      "id": "57aa119f9cff7a7136824708",
+      "porcentagemTrajeto": 52.83018867924528
+    },
+    {
+      "_id": "57aa11ce3aa2f2723603ebfa",
+      "nome": "SISC SUL",
+      "id_migracao": 97718,
+      "id": "57aa11ce3aa2f2723603ebfa",
+      "porcentagemTrajeto": 54.716981132075475
+    },
+    {
+      "_id": "574de78c72a6f6c41b84920a",
+      "nome": "ATACADÃO - F. CORREA",
+      "id_migracao": 86903,
+      "identificador": "",
+      "id": "574de78c72a6f6c41b84920a",
+      "porcentagemTrajeto": 56.60377358490566
+    },
+    {
+      "_id": "574de78c72a6f6c41b84917c",
+      "nome": "BEIRA RIO MAT. DE CONTRUÇÃO",
+      "id_migracao": 86860,
+      "id": "574de78c72a6f6c41b84917c",
+      "porcentagemTrajeto": 58.49056603773585
+    },
+    {
+      "_id": "574de78c72a6f6c41b84920f",
+      "nome": "TODIMO I",
+      "id_migracao": 86930,
+      "id": "574de78c72a6f6c41b84920f",
+      "porcentagemTrajeto": 60.37735849056604
+    },
+    {
+      "_id": "574dd5a8557332fc2618b583",
+      "nome": "D' ANGELO VEÍCULOS",
+      "id_migracao": 86130,
+      "id": "574dd5a8557332fc2618b583",
+      "porcentagemTrajeto": 62.264150943396224
+    },
+    {
+      "_id": "574dd5ab557332fc2618b5c6",
+      "nome": "SEMENTES FERTI",
+      "id_migracao": 86278,
+      "identificador": "",
+      "id": "574dd5ab557332fc2618b5c6",
+      "porcentagemTrajeto": 64.15094339622641
+    },
+    {
+      "_id": "574dd5a7557332fc2618b55d",
+      "nome": "BOMBEIROS DO COXIPÓ",
+      "id_migracao": 86177,
+      "id": "574dd5a7557332fc2618b55d",
+      "porcentagemTrajeto": 66.0377358490566
+    },
+    {
+      "_id": "574dd5a5557332fc2618b548",
+      "nome": "GONTIJO",
+      "id_migracao": 86081,
+      "identificador": "",
+      "id": "574dd5a5557332fc2618b548",
+      "porcentagemTrajeto": 67.9245283018868
+    },
+    {
+      "_id": "574dd5ab557332fc2618b627",
+      "nome": "CLINICA SALUTTE",
+      "id_migracao": 86102,
+      "identificador": "",
+      "id": "574dd5ab557332fc2618b627",
+      "porcentagemTrajeto": 69.81132075471699
+    },
+    {
+      "_id": "574dd5a8557332fc2618b575",
+      "nome": "POSTO BR",
+      "id_migracao": 86064,
+      "identificador": "",
+      "id": "574dd5a8557332fc2618b575",
+      "porcentagemTrajeto": 71.69811320754717
+    },
+    {
+      "_id": "574dd5ab557332fc2618b5dc",
+      "nome": "COXIPO PLACAS",
+      "id_migracao": 86252,
+      "identificador": "",
+      "id": "574dd5ab557332fc2618b5dc",
+      "porcentagemTrajeto": 73.58490566037736
+    },
+    {
+      "_id": "574dd5ab557332fc2618b618",
+      "nome": "PETRO SERVICE",
+      "id_migracao": 86025,
+      "identificador": "",
+      "id": "574dd5ab557332fc2618b618",
+      "porcentagemTrajeto": 75.47169811320755
+    },
+    {
+      "_id": "574dd5a5557332fc2618b51b",
+      "nome": "RAIMUNDO PINHEIRO",
+      "id_migracao": 86067,
+      "identificador": "",
+      "id": "574dd5a5557332fc2618b51b",
+      "porcentagemTrajeto": 77.35849056603773
+    },
+    {
+      "_id": "574dd5a8557332fc2618b570",
+      "nome": "VIDRAUTO PARABRISAS",
+      "id_migracao": 86039,
+      "identificador": "",
+      "id": "574dd5a8557332fc2618b570",
+      "porcentagemTrajeto": 79.24528301886792
+    },
+    {
+      "_id": "574dd5a8557332fc2618b573",
+      "nome": "DISMAF - F.CORREA",
+      "id_migracao": 86054,
+      "identificador": "",
+      "id": "574dd5a8557332fc2618b573",
+      "porcentagemTrajeto": 81.13207547169812
+    },
+    {
+      "_id": "574dd5a5557332fc2618b53b",
+      "nome": "PONTO UFMT",
+      "id_migracao": 86013,
+      "identificador": "",
+      "id": "574dd5a5557332fc2618b53b",
+      "porcentagemTrajeto": 83.01886792452831
+    },
+    {
+      "_id": "574dd5a5557332fc2618b4ea",
+      "nome": "PLAENGE",
+      "id_migracao": 86029,
+      "identificador": "",
+      "id": "574dd5a5557332fc2618b4ea",
+      "porcentagemTrajeto": 84.90566037735849
+    },
+    {
+      "_id": "574dd5a8557332fc2618b587",
+      "nome": "TRESCINCO",
+      "id_migracao": 86152,
+      "identificador": "",
+      "id": "574dd5a8557332fc2618b587",
+      "porcentagemTrajeto": 86.79245283018868
+    },
+    {
+      "_id": "574dd5a5557332fc2618b546",
+      "nome": "HOTEL MIRANDA",
+      "id_migracao": 86068,
+      "identificador": "",
+      "id": "574dd5a5557332fc2618b546",
+      "porcentagemTrajeto": 88.67924528301887
+    },
+    {
+      "_id": "574dd5ab557332fc2618b61b",
+      "nome": "COLÉGIO MASTER",
+      "id_migracao": 86040,
+      "identificador": "",
+      "id": "574dd5ab557332fc2618b61b",
+      "porcentagemTrajeto": 90.56603773584905
+    },
+    {
+      "_id": "574dd645557332fc2618b83e",
+      "nome": "PROSOL - CENTRO",
+      "id_migracao": 86793,
+      "id": "574dd645557332fc2618b83e",
+      "porcentagemTrajeto": 92.45283018867924
+    },
+    {
+      "_id": "574dd645557332fc2618b846",
+      "nome": "PRONTO SOCORRO - CENTRO",
+      "id_migracao": 86820,
+      "id": "574dd645557332fc2618b846",
+      "porcentagemTrajeto": 94.33962264150944
+    },
+    {
+      "_id": "574dd645557332fc2618b807",
+      "nome": "PRAÇA Mª TAQUARA",
+      "id_migracao": 86624,
+      "identificador": "",
+      "id": "574dd645557332fc2618b807",
+      "porcentagemTrajeto": 96.22641509433963
+    }
+  ],
+  "volta": [
+    {
+      "_id": "69c128c6977f7c4a83257aa9",
+      "nome": "TERMINAL PEDRA 90",
+      "id_migracao": 308520,
+      "identificador": "",
+      "id": "69c128c6977f7c4a83257aa9",
+      "porcentagemTrajeto": -0.62,
+      "isFinal": true
+    },
+    {
+      "_id": "574dd645557332fc2618b772",
+      "nome": "ESTAÇÃO ALENCASTRO",
+      "id_migracao": 86751,
+      "identificador": "",
+      "id": "574dd645557332fc2618b772",
+      "porcentagemTrajeto": -0.62,
+      "isIncial": true
+    },
+    {
+      "_id": "574dd645557332fc2618b792",
+      "nome": "AMAZON HOTEL",
+      "id_migracao": 86643,
+      "id": "574dd645557332fc2618b792",
+      "porcentagemTrajeto": 1.5625
+    },
+    {
+      "_id": "574dd645557332fc2618b77f",
+      "nome": "LICEU CUIABANO",
+      "id_migracao": 86548,
+      "identificador": "",
+      "id": "574dd645557332fc2618b77f",
+      "porcentagemTrajeto": 3.125
+    },
+    {
+      "_id": "574dd644557332fc2618b6e9",
+      "nome": "CEBRAC",
+      "id_migracao": 86433,
+      "identificador": "",
+      "id": "574dd644557332fc2618b6e9",
+      "porcentagemTrajeto": 4.6875
+    },
+    {
+      "_id": "574dd644557332fc2618b705",
+      "nome": "COLÉGIO ANGLO",
+      "id_migracao": 86510,
+      "id": "574dd644557332fc2618b705",
+      "porcentagemTrajeto": 6.25
+    },
+    {
+      "_id": "574dd644557332fc2618b6b3",
+      "nome": "TELEFONIA OI",
+      "id_migracao": 86349,
+      "id": "574dd644557332fc2618b6b3",
+      "porcentagemTrajeto": 7.8125
+    },
+    {
+      "_id": "574dd5a5557332fc2618b485",
+      "nome": "Farmacia Pramym",
+      "id_migracao": 85904,
+      "identificador": "",
+      "id": "574dd5a5557332fc2618b485",
+      "porcentagemTrajeto": 9.375
+    },
+    {
+      "_id": "5df7daf1aadf81606e29e7eb",
+      "nome": "ESTAÇÃO BISPO 2  COXIPÓ",
+      "id_migracao": 193397,
+      "identificador": "",
+      "id": "5df7daf1aadf81606e29e7eb",
+      "porcentagemTrajeto": 10.9375
+    },
+    {
+      "_id": "574dd5ab557332fc2618b61e",
+      "nome": "MORRO DA LUZ",
+      "id_migracao": 86055,
+      "id": "574dd5ab557332fc2618b61e",
+      "porcentagemTrajeto": 12.5
+    },
+    {
+      "_id": "574dd5a8557332fc2618b591",
+      "nome": "POLICIA CIVIL JUDICIARIA",
+      "id_migracao": 86194,
+      "id": "574dd5a8557332fc2618b591",
+      "porcentagemTrajeto": 14.0625
+    },
+    {
+      "_id": "574dd645557332fc2618b7e7",
+      "nome": "GUIA - BANDEIRANTES",
+      "id_migracao": 86783,
+      "id": "574dd645557332fc2618b7e7",
+      "porcentagemTrajeto": 15.625
+    },
+    {
+      "_id": "574dd5a8557332fc2618b56b",
+      "nome": "COL. JOAQUINA CERQUES CALDAS",
+      "id_migracao": 86014,
+      "id": "574dd5a8557332fc2618b56b",
+      "porcentagemTrajeto": 17.1875
+    },
+    {
+      "_id": "574dd5a5557332fc2618b513",
+      "nome": "CONCESSIONÁRIA HONDA",
+      "id_migracao": 86027,
+      "identificador": "",
+      "id": "574dd5a5557332fc2618b513",
+      "porcentagemTrajeto": 18.75
+    },
+    {
+      "_id": "574dd5a8557332fc2618b576",
+      "nome": "C. ECONOMICA - F. CORREA",
+      "id_migracao": 86069,
+      "id": "574dd5a8557332fc2618b576",
+      "porcentagemTrajeto": 20.3125
+    },
+    {
+      "_id": "574dd5a8557332fc2618b578",
+      "nome": "TRESCINCO 1",
+      "id_migracao": 86077,
+      "id": "574dd5a8557332fc2618b578",
+      "porcentagemTrajeto": 21.875
+    },
+    {
+      "_id": "5755da411eee0a6b7b473c84",
+      "nome": "SAGA VEICULOS BAIRRO",
+      "id_migracao": 91463,
+      "id": "5755da411eee0a6b7b473c84",
+      "porcentagemTrajeto": 23.4375
+    },
+    {
+      "_id": "6502f2f4beb1177908ffcd4a",
+      "identificador": "Dona do lar",
+      "nome": "Dona do LAR",
+      "id_migracao": 237774,
+      "id": "6502f2f4beb1177908ffcd4a",
+      "porcentagemTrajeto": 25
+    },
+    {
+      "_id": "574dd5ab557332fc2618b616",
+      "nome": "COMPER - F. CORREA",
+      "id_migracao": 86015,
+      "identificador": "COMPER - F. CORREA",
+      "id": "574dd5ab557332fc2618b616",
+      "porcentagemTrajeto": 26.5625
+    },
+    {
+      "_id": "574dd5a5557332fc2618b53e",
+      "nome": "IGREJA N. S. DA GUIA - F. CORREA",
+      "id_migracao": 86026,
+      "id": "574dd5a5557332fc2618b53e",
+      "porcentagemTrajeto": 28.125
+    },
+    {
+      "_id": "574dd5ab557332fc2618b621",
+      "nome": "RAIMUNDO PINHEIRO 1",
+      "id_migracao": 86070,
+      "id": "574dd5ab557332fc2618b621",
+      "porcentagemTrajeto": 29.6875
+    },
+    {
+      "_id": "574dd5a5557332fc2618b4f9",
+      "nome": "POSTO IPIRANGA PRAÇA COXIPO",
+      "id_migracao": 86116,
+      "identificador": "",
+      "id": "574dd5a5557332fc2618b4f9",
+      "porcentagemTrajeto": 31.25
+    },
+    {
+      "_id": "574dd5a5557332fc2618b516",
+      "nome": "PAPELARIA GRAFITE",
+      "id_migracao": 86043,
+      "id": "574dd5a5557332fc2618b516",
+      "porcentagemTrajeto": 32.8125
+    },
+    {
+      "_id": "574dd5a8557332fc2618b5a0",
+      "nome": "RODOVIÁRIA DO COXIPO",
+      "id_migracao": 86253,
+      "id": "574dd5a8557332fc2618b5a0",
+      "porcentagemTrajeto": 34.375
+    },
+    {
+      "_id": "574dd5ab557332fc2618b631",
+      "nome": "DANIEL PEÇAS",
+      "id_migracao": 86153,
+      "identificador": "",
+      "id": "574dd5ab557332fc2618b631",
+      "porcentagemTrajeto": 35.9375
+    },
+    {
+      "_id": "574dd5ab557332fc2618b5ed",
+      "nome": "BOMBEIROS DO COXIPÓ 1",
+      "id_migracao": 86179,
+      "id": "574dd5ab557332fc2618b5ed",
+      "porcentagemTrajeto": 37.5
+    },
+    {
+      "_id": "574dd5ab557332fc2618b5f7",
+      "nome": "SEMENTES FERTI 1",
+      "id_migracao": 86209,
+      "id": "574dd5ab557332fc2618b5f7",
+      "porcentagemTrajeto": 39.0625
+    },
+    {
+      "_id": "58188427b7cf23e82e242411",
+      "nome": "TORNOTEC",
+      "id_migracao": 118443,
+      "identificador": "",
+      "id": "58188427b7cf23e82e242411",
+      "porcentagemTrajeto": 40.625
+    },
+    {
+      "_id": "574dd5ab557332fc2618b5fc",
+      "nome": "TODIMO",
+      "id_migracao": 86239,
+      "id": "574dd5ab557332fc2618b5fc",
+      "porcentagemTrajeto": 42.1875
+    },
+    {
+      "_id": "5818831bb7cf23e82e242240",
+      "nome": "Beira Rio Material de Construção I",
+      "id_migracao": 118442,
+      "id": "5818831bb7cf23e82e242240",
+      "porcentagemTrajeto": 43.75
+    },
+    {
+      "_id": "574de78c72a6f6c41b849214",
+      "nome": "INOVAR TRANSPORTES",
+      "id_migracao": 86952,
+      "identificador": "",
+      "id": "574de78c72a6f6c41b849214",
+      "porcentagemTrajeto": 45.3125
+    },
+    {
+      "_id": "57aa20273aa2f2723604090d",
+      "nome": "SISC SUL I",
+      "id_migracao": 97720,
+      "id": "57aa20273aa2f2723604090d",
+      "porcentagemTrajeto": 46.875
+    },
+    {
+      "_id": "5762c8a68ae54cd946b19013",
+      "nome": "AUTO ELÉTRICA K9",
+      "id_migracao": 91691,
+      "id": "5762c8a68ae54cd946b19013",
+      "porcentagemTrajeto": 48.4375
+    },
+    {
+      "_id": "57aa20ca9cff7a7136825ef9",
+      "nome": "CAFÉ BRASILEIRO",
+      "id_migracao": 97721,
+      "id": "57aa20ca9cff7a7136825ef9",
+      "porcentagemTrajeto": 50
+    },
+    {
+      "_id": "574de78c72a6f6c41b8491d0",
+      "nome": "PONTO POLACO SANTI I",
+      "id_migracao": 86996,
+      "id": "574de78c72a6f6c41b8491d0",
+      "porcentagemTrajeto": 51.5625
+    },
+    {
+      "_id": "574de78c72a6f6c41b849272",
+      "nome": "POSTO DE MOLAS I",
+      "id_migracao": 86910,
+      "id": "574de78c72a6f6c41b849272",
+      "porcentagemTrajeto": 53.125
+    },
+    {
+      "_id": "574de78c72a6f6c41b8491bd",
+      "nome": "PONTO REC. DO SOL I",
+      "id_migracao": 86873,
+      "id": "574de78c72a6f6c41b8491bd",
+      "porcentagemTrajeto": 54.6875
+    },
+    {
+      "_id": "574de78c72a6f6c41b8491c2",
+      "nome": "PONTO AYRTON SENNA I",
+      "id_migracao": 86883,
+      "id": "574de78c72a6f6c41b8491c2",
+      "porcentagemTrajeto": 56.25
+    },
+    {
+      "_id": "57aa23129cff7a7136826320",
+      "nome": "A P  SCANVOLVO  I",
+      "id_migracao": 97722,
+      "id": "57aa23129cff7a7136826320",
+      "porcentagemTrajeto": 57.8125
+    },
+    {
+      "_id": "57aa233c3aa2f27236040fe2",
+      "nome": "SENAI I",
+      "id_migracao": 97723,
+      "identificador": "",
+      "id": "57aa233c3aa2f27236040fe2",
+      "porcentagemTrajeto": 59.375
+    },
+    {
+      "_id": "57aa241a3aa2f272360410c8",
+      "nome": "MEC. DANILO DIESEL",
+      "id_migracao": 97724,
+      "identificador": "",
+      "id": "57aa241a3aa2f272360410c8",
+      "porcentagemTrajeto": 60.9375
+    },
+    {
+      "_id": "57aa25789cff7a7136827126",
+      "nome": "AEDIC",
+      "id_migracao": 97725,
+      "identificador": "",
+      "id": "57aa25789cff7a7136827126",
+      "porcentagemTrajeto": 62.5
+    },
+    {
+      "_id": "574de78d72a6f6c41b8493f2",
+      "nome": "CHUR DO GAUCHINHO V",
+      "id_migracao": 87493,
+      "identificador": "",
+      "id": "574de78d72a6f6c41b8493f2",
+      "porcentagemTrajeto": 64.0625
+    },
+    {
+      "_id": "57aa29069cff7a7136828598",
+      "nome": "IMOBILIÁRIA I",
+      "id_migracao": 97726,
+      "id": "57aa29069cff7a7136828598",
+      "porcentagemTrajeto": 65.625
+    },
+    {
+      "_id": "57aa29943aa2f27236042270",
+      "nome": "CHAVEIRO VIANA I",
+      "id_migracao": 97727,
+      "id": "57aa29943aa2f27236042270",
+      "porcentagemTrajeto": 67.1875
+    },
+    {
+      "_id": "57aa29e83aa2f27236042276",
+      "nome": "LUSSI MODAS",
+      "id_migracao": 97728,
+      "id": "57aa29e83aa2f27236042276",
+      "porcentagemTrajeto": 68.75
+    },
+    {
+      "_id": "57aa2a6a9cff7a7136828659",
+      "nome": "REF  KI FRIO  I",
+      "id_migracao": 97729,
+      "id": "57aa2a6a9cff7a7136828659",
+      "porcentagemTrajeto": 70.3125
+    },
+    {
+      "_id": "57aa2b013aa2f27236042379",
+      "nome": "LANCHE  KITAL",
+      "id_migracao": 97730,
+      "id": "57aa2b013aa2f27236042379",
+      "porcentagemTrajeto": 71.875
+    },
+    {
+      "_id": "57aa2b669cff7a713682891e",
+      "nome": "SUP. GIO I",
+      "id_migracao": 97731,
+      "id": "57aa2b669cff7a713682891e",
+      "porcentagemTrajeto": 73.4375
+    },
+    {
+      "_id": "57aa2c533aa2f2723604288d",
+      "nome": "BAR PARAÍSO",
+      "id_migracao": 97732,
+      "id": "57aa2c533aa2f2723604288d",
+      "porcentagemTrajeto": 75
+    },
+    {
+      "_id": "57aa2cd59cff7a7136828df9",
+      "nome": "PICOLI A  PEÇAS I",
+      "id_migracao": 97733,
+      "id": "57aa2cd59cff7a7136828df9",
+      "porcentagemTrajeto": 76.5625
+    },
+    {
+      "_id": "57aa2d499cff7a7136828e22",
+      "nome": "EST.  DO FORRO",
+      "id_migracao": 97734,
+      "id": "57aa2d499cff7a7136828e22",
+      "porcentagemTrajeto": 78.125
+    },
+    {
+      "_id": "57aa2dae3aa2f272360428d0",
+      "nome": "CASA 2837 N.ESPERANÇA",
+      "id_migracao": 97735,
+      "id": "57aa2dae3aa2f272360428d0",
+      "porcentagemTrajeto": 79.6875
+    },
+    {
+      "_id": "57aa2e359cff7a7136828e36",
+      "nome": "REC. DO BOSQUE I",
+      "id_migracao": 97736,
+      "id": "57aa2e359cff7a7136828e36",
+      "porcentagemTrajeto": 81.25
+    },
+    {
+      "_id": "57aa2f603aa2f2723604294c",
+      "nome": "CASA 3598 N.ESPERANÇA",
+      "id_migracao": 97737,
+      "id": "57aa2f603aa2f2723604294c",
+      "porcentagemTrajeto": 82.8125
+    },
+    {
+      "_id": "57aa2fda9cff7a7136828f1e",
+      "nome": "PSF P. 90 I",
+      "id_migracao": 97738,
+      "id": "57aa2fda9cff7a7136828f1e",
+      "porcentagemTrajeto": 84.375
+    },
+    {
+      "_id": "57aa30549cff7a7136828f41",
+      "nome": "CAIC  I",
+      "id_migracao": 97739,
+      "id": "57aa30549cff7a7136828f41",
+      "porcentagemTrajeto": 85.9375
+    },
+    {
+      "_id": "57aa31969cff7a7136828f89",
+      "nome": "ASSEMB.  DE DEUS - P 90",
+      "id_migracao": 97740,
+      "id": "57aa31969cff7a7136828f89",
+      "porcentagemTrajeto": 87.5
+    },
+    {
+      "_id": "57aa31e49cff7a7136828fde",
+      "nome": "STAR CALÇADOS",
+      "id_migracao": 97741,
+      "id": "57aa31e49cff7a7136828fde",
+      "porcentagemTrajeto": 89.0625
+    },
+    {
+      "_id": "57aa322e3aa2f27236042bd4",
+      "nome": "LOJAO PEDRA 90",
+      "id_migracao": 97742,
+      "id": "57aa322e3aa2f27236042bd4",
+      "porcentagemTrajeto": 90.625
+    },
+    {
+      "_id": "57aa32893aa2f27236042c83",
+      "nome": "SALAO BRASIL",
+      "id_migracao": 97743,
+      "identificador": "",
+      "id": "57aa32893aa2f27236042c83",
+      "porcentagemTrajeto": 92.1875
+    },
+    {
+      "_id": "57aa32e13aa2f27236042c88",
+      "nome": "SUP. MERCADO COMPRE BEM - PEDRA 90 I",
+      "id_migracao": 97744,
+      "id": "57aa32e13aa2f27236042c88",
+      "porcentagemTrajeto": 93.75
+    },
+    {
+      "_id": "57aa33229cff7a7136829101",
+      "nome": "ADVENTISTA",
+      "id_migracao": 97745,
+      "id": "57aa33229cff7a7136829101",
+      "porcentagemTrajeto": 95.3125
+    },
+    {
+      "_id": "57aa336e9cff7a713682910b",
+      "nome": "MERC  SERVE LAR  I",
+      "id_migracao": 97746,
+      "identificador": "",
+      "id": "57aa336e9cff7a713682910b",
+      "porcentagemTrajeto": 96.875
+    }
+  ]
+}

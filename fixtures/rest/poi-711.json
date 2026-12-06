@@ -1,0 +1,56 @@
+[
+  {
+    "_id": "574de78c72a6f6c41b84917b",
+    "clienteId": 1170,
+    "nome": "PONTO REC. DO SOL",
+    "cor": "1",
+    "endereco": "PONTO REC. DO SOL",
+    "urlcamera": "",
+    "provedor": "",
+    "plataforma": "",
+    "id_migracao": 86858,
+    "__v": 0,
+    "gtfsStop": [],
+    "tipo": [],
+    "extra": [],
+    "toForecast": true,
+    "gpsPolygon": {
+      "coordinates": [
+        [
+          [
+            -56.002369625,
+            -15.64877575
+          ],
+          [
+            -56.002369625,
+            -15.64832425
+          ],
+          [
+            -56.002850374999994,
+            -15.64832425
+          ],
+          [
+            -56.002850374999994,
+            -15.64877575
+          ],
+          [
+            -56.002369625,
+            -15.64877575
+          ]
+        ]
+      ],
+      "type": "Polygon"
+    },
+    "gps": {
+      "coordinates": [
+        -56.00261,
+        -15.64855
+      ],
+      "type": "Point"
+    },
+    "fl_ativo": true,
+    "dataGeracaoCarga": null,
+    "atualizacao": "2016-05-31T19:35:40.186Z",
+    "id": "574de78c72a6f6c41b84917b"
+  }
+]

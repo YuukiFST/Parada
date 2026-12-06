@@ -1,0 +1,242 @@
+/** GeoJSON builders for the map sources. Pure, no MapLibre import, so they stay testable and cheap. */
+import type { DisplayState, Network, Sentido, Trajeto, VehicleView } from '../core/types';
+import {
+  displayStateOf,
+  inOtherDirection,
+  vehicleLine,
+  vehicleSentido,
+  vehicleTrajetoId as trajetoOf,
+} from '../state/vehicles';
+import { busIconId } from './busIcon';
+// The UI's LineView needs this too; it lives in the entry so this module stays in the map chunk.
+export { activeTrajetoId } from '../state/lines';
+import type { DirKey } from './palette';
+
+type Feature<G, P> = { type: 'Feature'; id?: number | string; geometry: G; properties: P };
+type Point = { type: 'Point'; coordinates: [number, number] };
+type LineString = { type: 'LineString'; coordinates: [number, number][] };
+export type FC<G = unknown, P = Record<string, unknown>> = {
+  type: 'FeatureCollection';
+  features: Feature<G, P>[];
+};
+
+export const emptyFC = (): FC => ({ type: 'FeatureCollection', features: [] });
+
+export function shapeCoords(t: Trajeto): [number, number][] {
+  const out: [number, number][] = [];
+  for (let i = 0; i + 1 < t.shape.length; i += 2) out.push([t.shape[i]!, t.shape[i + 1]!]);
+  return out;
+}
+
+export function stopsFC(net: Network): FC<Point> {
+  return {
+    type: 'FeatureCollection',
+    features: net.stops.map((s) => ({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [s.lng, s.lat] },
+      properties: { id: s.id, nome: s.nome },
+    })),
+  };
+}
+
+export interface VehicleProps {
+  id: string;
+  /**
+   * Label: "Carro <fleet number>" for the selected bus and buses with no line; with a line
+   * selected, nothing else; on the home map the line number ("~" prefix when inferred).
+   */
+  n: string;
+  /** Image id of the full-size drawing (busIcon.ts); the layer adds "-s" far out. */
+  i: string;
+  b: number; // rotation in degrees for a long bus; -1 for the non-rotated token
+  st: DisplayState;
+  s: number; // 1 = stale
+  u: number; // 1 = no line, reported or inferred
+  p: number; // 1 = line inferred by the engine ("provável": dashed marker, "~" label)
+  c: DirKey; // colour key: the direction when focused, 'unico' (ink) otherwise, 'none' grey
+  o: number; // 1 = off its trajeto: dashed ring under the bus
+  sel: number; // 1 = selected vehicle
+  /**
+   * Label rule: 2 = always drawn (the selected bus); 0 = competes from the label zoom on.
+   */
+  must: number;
+  /** Label placement priority, lower first: selected 0, focused 1, other line 2, no line 3. */
+  lp: number;
+  /**
+   * 1 = the open line's other direction (owner, 2026-12-05): a small neutral marker with no label,
+   * so only the selected direction's buses compete. Tapping one switches the line view to `t`.
+   */
+  dim: number;
+  /** The bus's trajeto (engine), for that switch. */
+  t: string;
+}
+
+/** Colour key of a direction: IDA and VOLTA have their own hue, a circular line the neutral one. */
+export const dirKey = (s: Sentido | null | undefined): DirKey =>
+  s === 'ida' ? 'ida' : s === 'volta' ? 'volta' : 'unico';
+
+/** Trajeto a bus is drawn on, and its direction: one rule shared with the views (`state/vehicles`). */
+export { displayStateOf, vehicleSentido, vehicleTrajetoId as trajetoOf } from '../state/vehicles';
+
+/** What the map has selected: colour (direction hues) goes to that selection's buses only. */
+export interface MapFocus {
+  lineId: string | null;
+  selectedId: string | null;
+  stopId?: string | null;
+}
+
+// Label strings are reused frame to frame instead of rebuilt for 450 buses.
+const labels = new Map<string, string>();
+const label = (prefix: string, s: string): string => {
+  const k = prefix + '|' + s;
+  let out = labels.get(k);
+  if (out === undefined) labels.set(k, (out = prefix + s));
+  return out;
+};
+
+/**
+ * One feature per bus. Filters to one line (reported or inferred) when lineId is set; display
+ * only, the engine keeps the whole fleet. MapLibre serialises the data, so objects are not reused.
+ *
+ * Marker by display state: `on-route` a solid long bus; `uncertain` the ink token (direction not
+ * known); `off-route` the bus at its reported position with a dashed ring; `unassigned` grey;
+ * `stale` hollow. With nothing selected every bus with a line is ink; the direction hues appear
+ * on the selected line's buses, the selected bus, and the buses whose trajeto serves the selected
+ * stop.
+ */
+export function vehiclesFC(
+  net: Network,
+  views: VehicleView[],
+  lineId: string | null,
+  selectedId: string | null,
+  stopId: string | null = null,
+  /** The emphasised direction of the open line; buses of the other one are dimmed. */
+  activeSentido: Sentido | null = null,
+): FC<Point, VehicleProps> {
+  const stopTrajetos = stopId ? net.stopById.get(stopId)?.trajetoIds : undefined;
+  const features: Feature<Point, VehicleProps>[] = [];
+  for (const v of views) {
+    const f = v.fix;
+    const vl = vehicleLine(net, v);
+    if (lineId && vl.lineId !== lineId) continue;
+    const st = displayStateOf(v);
+    const unassigned = vl.kind === 'none';
+    const inferred = vl.kind === 'inferred';
+    const sel = f.id === selectedId;
+    const tid = trajetoOf(v);
+    const focused = sel || !!lineId || (!!tid && !!stopTrajetos?.includes(tid));
+    const sentido = vehicleSentido(net, v);
+    const dim = !sel && !!lineId && inOtherDirection(net, v, activeSentido);
+    const c: DirKey =
+      dim || unassigned || st === 'unassigned'
+        ? 'none'
+        : // Off route on the feed's own trajeto, the engine could not check its direction label:
+          // no direction hue (an engine-inferred trajeto keeps its hue).
+          !focused || st === 'uncertain' || (st === 'off-route' && !v.inferredTrajetoId)
+          ? 'unico'
+          : dirKey(sentido);
+    const long = st !== 'uncertain' && v.bearingDeg !== null;
+    features.push({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [v.lng, v.lat] },
+      properties: {
+        id: f.id,
+        // With a line selected every bus on screen is that line: no labels there but the
+        // selected bus's fleet number. On the home map, line numbers (planner ruling, R1).
+        n: dim
+          ? ''
+          : sel || unassigned
+            ? label('Carro ', f.prefixo)
+            : lineId
+              ? ''
+              : inferred
+                ? label('~', vl.numero ?? '')
+                : (vl.numero ?? ''),
+        i: busIconId(
+          c,
+          long ? 'h' : 'n',
+          st === 'stale' ? 's' : inferred && c !== 'none' ? 'p' : 'f',
+        ),
+        b: long ? v.bearingDeg! : -1,
+        st,
+        s: st === 'stale' ? 1 : 0,
+        u: unassigned ? 1 : 0,
+        p: inferred ? 1 : 0,
+        c,
+        o: st === 'off-route' ? 1 : 0,
+        sel: sel ? 1 : 0,
+        must: sel ? 2 : 0,
+        lp: sel ? 0 : dim ? 4 : focused ? 1 : unassigned ? 3 : 2,
+        dim: dim ? 1 : 0,
+        t: tid ?? '',
+      },
+    });
+  }
+  return { type: 'FeatureCollection', features };
+}
+
+/** Trajetos of a line; the active one is flagged so it draws on top in full colour. */
+export function routeFC(
+  net: Network,
+  lineId: string,
+  activeTrajetoId: string | null,
+): FC<LineString> {
+  const line = net.lineById.get(lineId);
+  const features: Feature<LineString, Record<string, unknown>>[] = [];
+  for (const id of line?.trajetoIds ?? []) {
+    const t = net.trajetoById.get(id);
+    if (!t) continue;
+    features.push({
+      type: 'Feature',
+      geometry: { type: 'LineString', coordinates: shapeCoords(t) },
+      properties: { active: t.id === activeTrajetoId ? 1 : 0, dir: dirKey(t.sentido) },
+    });
+  }
+  // Active last so it renders above the other direction.
+  features.sort((a, b) => Number(a.properties.active) - Number(b.properties.active));
+  return { type: 'FeatureCollection', features };
+}
+
+export function routeStopsFC(net: Network, trajetoId: string | null): FC<Point> {
+  const t = trajetoId ? net.trajetoById.get(trajetoId) : undefined;
+  const dir = dirKey(t?.sentido);
+  const features: Feature<Point, Record<string, unknown>>[] = [];
+  for (const ts of t?.stops ?? []) {
+    const s = net.stopById.get(ts.stopId);
+    if (s)
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [s.lng, s.lat] },
+        properties: { id: s.id, nome: s.nome, dir },
+      });
+  }
+  return { type: 'FeatureCollection', features };
+}
+
+export function lineBounds(
+  net: Network,
+  lineId: string,
+): [[number, number], [number, number]] | null {
+  let w = Infinity,
+    s = Infinity,
+    e = -Infinity,
+    n = -Infinity;
+  for (const id of net.lineById.get(lineId)?.trajetoIds ?? []) {
+    const t = net.trajetoById.get(id);
+    if (!t) continue;
+    for (let i = 0; i + 1 < t.shape.length; i += 2) {
+      const x = t.shape[i]!,
+        y = t.shape[i + 1]!;
+      if (x < w) w = x;
+      if (x > e) e = x;
+      if (y < s) s = y;
+      if (y > n) n = y;
+    }
+  }
+  return Number.isFinite(w)
+    ? [
+        [w, s],
+        [e, n],
+      ]
+    : null;
+}

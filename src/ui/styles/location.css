@@ -1,0 +1,164 @@
+/* The rider's own location: dot, accuracy circle, card over the map, note in Perto, ?diag=loc.
+   Default tokens only (tokens.css); docs/DESIGN.md → "Map": an ink dot with a casing ring and a
+   soft ink halo, never blue (blue is IDA). */
+
+/* ---------------------------------------------------------------- dot */
+
+.loc-dot {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  cursor: grab;
+  touch-action: none;
+}
+.loc-dot:active {
+  cursor: grabbing;
+}
+.loc-core {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  border: 3px solid var(--map-casing);
+  border-radius: 50%;
+  background: var(--map-user);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--map-user) 14%, transparent);
+}
+/* Hand-set or being adjusted: a ring, so it never reads as a device fix. */
+.loc-dot[data-source='manual'] .loc-core,
+.loc-dot[data-source='adjusting'] .loc-core {
+  background: var(--map-casing);
+  border: 4px solid var(--map-user);
+  box-shadow: 0 0 0 2px var(--map-casing);
+}
+/* The circle the device says the rider is in, drawn to scale; its size is set in metres per pixel. */
+.loc-acc {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--map-user) 7%, transparent);
+  border: 1px solid color-mix(in srgb, var(--map-user) 35%, transparent);
+  pointer-events: none;
+}
+/* Facing direction: only when the device's course is reliable (data-heading="yes"). */
+.loc-cone {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  border-bottom: 10px solid var(--map-user);
+  translate: -50% -50%;
+  transform: rotate(var(--loc-heading, 0deg)) translateY(-17px);
+}
+.loc-dot[data-heading='yes'] .loc-cone {
+  display: block;
+}
+
+/* ---------------------------------------------------------------- card and note */
+
+.loc-card {
+  position: fixed;
+  z-index: 3;
+  top: calc(var(--edge) + env(safe-area-inset-top) + var(--hit) + var(--space-2));
+  left: calc(var(--edge) + env(safe-area-inset-left));
+  right: calc(var(--edge) + env(safe-area-inset-right));
+  padding: var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-floating);
+  background: var(--color-bg-raised);
+  box-shadow: var(--shadow-menu);
+  font-size: var(--size-copy-14);
+  line-height: var(--lh-copy-14);
+}
+@media (min-width: 900px) {
+  .loc-card {
+    left: calc(var(--panel-w) + 2 * var(--space-3));
+    right: auto;
+    width: min(420px, calc(100vw - var(--panel-w) - 4 * var(--space-3) - var(--hit)));
+    top: calc(var(--space-3) + var(--hit) + var(--space-2));
+  }
+}
+.loc-note {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-surface);
+  background: var(--color-bg-sunken);
+  font-size: var(--size-copy-14);
+  line-height: var(--lh-copy-14);
+}
+.loc-note.loc-warn {
+  background: var(--color-warn-subtle);
+}
+.loc-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.loc-head .icon-btn {
+  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) 0 0;
+}
+.loc-title {
+  margin: 0;
+  font-weight: var(--weight-medium, 500);
+  text-wrap: pretty;
+}
+.loc-card .loc-head .loc-title {
+  padding-top: var(--space-1);
+}
+.loc-detail {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-secondary);
+  text-wrap: pretty;
+}
+.loc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+.loc-actions .btn {
+  margin: 0;
+}
+
+/* ---------------------------------------------------------------- ?diag=loc */
+
+.loc-diag {
+  position: fixed;
+  z-index: 10;
+  inset: auto var(--edge) var(--edge);
+  max-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-floating);
+  background: var(--color-bg-raised);
+  box-shadow: var(--shadow-menu);
+  font-size: var(--size-label-12);
+}
+.loc-diag h2 {
+  font-size: var(--size-label-14);
+}
+.loc-diag-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.loc-diag table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.loc-diag th,
+.loc-diag td {
+  padding: 2px var(--space-1);
+  border-bottom: 1px solid var(--color-border-subtle);
+  text-align: left;
+  white-space: nowrap;
+}

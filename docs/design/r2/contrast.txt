@@ -1,0 +1,128 @@
+# 1. Computed (WCAG 2) over both ends of each backdrop band
+
+Chrome: fill over the chrome band. Plate: frost over the pane face (pane fill over the pane
+band, plus its sheen in dark), at the band end that is worst for the theme.
+
+| theme | layer | backdrop | face | pair | ratio | target |
+| --- | --- | --- | --- | --- | --- | --- |
+| light | chrome | band low | rgb(225,227,230) | primary | 13.71 | 4.5 |
+| light | chrome | band low | rgb(225,227,230) | secondary | 4.73 | 4.5 |
+| light | chrome | band low | rgb(225,227,230) | icon (primary) | 13.71 | 3 |
+| light | plate | band low | rgb(227,229,232) | primary | 13.99 | 4.5 |
+| light | plate | band low | rgb(227,229,232) | secondary | 4.83 | 4.5 |
+| light | plate | band low | rgb(227,229,232) | IDA text | 5.26 | 4.5 |
+| light | plate | band low | rgb(227,229,232) | VOLTA text | 4.81 | 4.5 |
+| light | plate | band low | rgb(247,248,249) | live text (tag) on inner glass | 4.73 | 4.5 |
+| light | plate | band low | rgb(247,248,249) | warning text on inner glass | 5.10 | 4.5 |
+| light | plate | band low | rgb(227,229,232) | live dot, high bars | 4.00 | 3 |
+| light | plate | band low | rgb(227,229,232) | warning bars | 4.31 | 3 |
+| light | plate | band low | rgb(227,229,232) | neutral bars, indicator | 4.83 | 3 |
+| light | plate | band low | rgb(227,229,232) | IDA stroke | 4.56 | 3 |
+| light | plate | band low | rgb(227,229,232) | VOLTA stroke | 3.31 | 3 |
+| light | plate | band low | rgb(227,229,232) | focus ring | 13.99 | 3 |
+| light | chrome | band high | rgb(247,249,252) | primary | 16.68 | 4.5 |
+| light | chrome | band high | rgb(247,249,252) | secondary | 5.76 | 4.5 |
+| light | chrome | band high | rgb(247,249,252) | icon (primary) | 16.68 | 3 |
+| light | plate | band high | rgb(247,249,252) | primary | 16.69 | 4.5 |
+| light | plate | band high | rgb(247,249,252) | secondary | 5.76 | 4.5 |
+| light | plate | band high | rgb(247,249,252) | IDA text | 6.27 | 4.5 |
+| light | plate | band high | rgb(247,249,252) | VOLTA text | 5.74 | 4.5 |
+| light | plate | band high | rgb(253,253,254) | live text (tag) on inner glass | 4.96 | 4.5 |
+| light | plate | band high | rgb(253,253,254) | warning text on inner glass | 5.34 | 4.5 |
+| light | plate | band high | rgb(247,249,252) | live dot, high bars | 4.77 | 3 |
+| light | plate | band high | rgb(247,249,252) | warning bars | 5.14 | 3 |
+| light | plate | band high | rgb(247,249,252) | neutral bars, indicator | 5.76 | 3 |
+| light | plate | band high | rgb(247,249,252) | IDA stroke | 5.44 | 3 |
+| light | plate | band high | rgb(247,249,252) | VOLTA stroke | 3.95 | 3 |
+| light | plate | band high | rgb(247,249,252) | focus ring | 16.69 | 3 |
+| light | chrome | opaque ring | #ffffff | status dot #1b7f45 | 5.04 | 3 |
+| light | chrome | opaque ring | #ffffff | status dot #9a5b00 | 5.43 | 3 |
+| light | chrome | opaque ring | #ffffff | status dot #5b636e | 6.08 | 3 |
+| light | chrome | opaque ring | #ffffff | status dot #767c85 | 4.21 | 3 |
+| light | pill | opaque | #ffffff | selected tab, pale | 17.61 | 4.5 |
+| dark | chrome | band low | rgb(24,25,27) | primary | 15.40 | 4.5 |
+| dark | chrome | band low | rgb(24,25,27) | secondary | 7.51 | 4.5 |
+| dark | chrome | band low | rgb(24,25,27) | icon (primary) | 15.40 | 3 |
+| dark | plate | band low | rgb(24,26,29) | primary | 15.27 | 4.5 |
+| dark | plate | band low | rgb(24,26,29) | secondary | 7.45 | 4.5 |
+| dark | plate | band low | rgb(24,26,29) | IDA text | 6.42 | 4.5 |
+| dark | plate | band low | rgb(24,26,29) | VOLTA text | 8.27 | 4.5 |
+| dark | plate | band low | rgb(17,19,21) | live text (tag) on inner glass | 9.26 | 4.5 |
+| dark | plate | band low | rgb(17,19,21) | warning text on inner glass | 10.12 | 4.5 |
+| dark | plate | band low | rgb(24,26,29) | live dot, high bars | 8.66 | 3 |
+| dark | plate | band low | rgb(24,26,29) | warning bars | 9.47 | 3 |
+| dark | plate | band low | rgb(24,26,29) | neutral bars, indicator | 6.70 | 3 |
+| dark | plate | band low | rgb(24,26,29) | IDA stroke | 6.42 | 3 |
+| dark | plate | band low | rgb(24,26,29) | VOLTA stroke | 8.27 | 3 |
+| dark | plate | band low | rgb(24,26,29) | focus ring | 15.27 | 3 |
+| dark | chrome | band high | rgb(55,57,59) | primary | 10.18 | 4.5 |
+| dark | chrome | band high | rgb(55,57,59) | secondary | 4.96 | 4.5 |
+| dark | chrome | band high | rgb(55,57,59) | icon (primary) | 10.18 | 3 |
+| dark | plate | band high | rgb(46,48,50) | primary | 11.66 | 4.5 |
+| dark | plate | band high | rgb(46,48,50) | secondary | 5.69 | 4.5 |
+| dark | plate | band high | rgb(46,48,50) | IDA text | 4.90 | 4.5 |
+| dark | plate | band high | rgb(46,48,50) | VOLTA text | 6.32 | 4.5 |
+| dark | plate | band high | rgb(33,34,36) | live text (tag) on inner glass | 7.89 | 4.5 |
+| dark | plate | band high | rgb(33,34,36) | warning text on inner glass | 8.62 | 4.5 |
+| dark | plate | band high | rgb(46,48,50) | live dot, high bars | 6.61 | 3 |
+| dark | plate | band high | rgb(46,48,50) | warning bars | 7.23 | 3 |
+| dark | plate | band high | rgb(46,48,50) | neutral bars, indicator | 5.11 | 3 |
+| dark | plate | band high | rgb(46,48,50) | IDA stroke | 4.90 | 3 |
+| dark | plate | band high | rgb(46,48,50) | VOLTA stroke | 6.32 | 3 |
+| dark | plate | band high | rgb(46,48,50) | focus ring | 11.66 | 3 |
+| dark | chrome | opaque ring | #232528 | status dot #3ccf7f | 7.63 | 3 |
+| dark | chrome | opaque ring | #232528 | status dot #f2b449 | 8.34 | 3 |
+| dark | chrome | opaque ring | #232528 | status dot #9aa1ab | 5.90 | 3 |
+| dark | chrome | opaque ring | #232528 | status dot #6b7078 | 3.08 | 3 |
+| dark | pill | opaque | #eef0f2 | selected tab, pale | 14.62 | 4.5 |
+
+lowest computed: text 4.73, graphic 3.31
+
+# 2. Forced backdrops (map canvas hidden, map background black then white)
+
+light over #000000 chip: face rgb(224,226,229) to rgb(247,248,249); worst primary 13.57, secondary 4.68
+light over #000000 ctrl: face rgb(234,236,238) to rgb(248,248,249); worst icon (primary, 3:1) 14.87
+light over #000000 nav: face rgb(234,236,239) to rgb(247,248,250); worst primary 14.88, secondary 5.14
+light over #000000 plate: face rgb(231,232,236) to rgb(234,236,239); worst primary 14.39, secondary 4.96, IDA text 5.41, VOLTA text 4.95
+light over #ffffff chip: face rgb(233,233,235) to rgb(252,253,254); worst primary 14.53, secondary 5.01
+light over #ffffff ctrl: face rgb(247,249,251) to rgb(252,253,255); worst icon (primary, 3:1) 16.69
+light over #ffffff nav: face rgb(247,249,252) to rgb(252,253,255); worst primary 16.70, secondary 5.76
+light over #ffffff plate: face rgb(248,249,252) to rgb(248,249,253); worst primary 16.73, secondary 5.77, IDA text 6.29, VOLTA text 5.75
+dark over #000000 chip: face rgb(17,18,19) to rgb(23,24,26); worst primary 15.55, secondary 7.59
+dark over #000000 ctrl: face rgb(16,17,19) to rgb(24,25,27); worst icon (primary, 3:1) 15.40
+dark over #000000 nav: face rgb(31,34,38) to rgb(47,49,53); worst primary 11.41, secondary 5.56
+dark over #000000 plate: face rgb(19,22,24) to rgb(21,23,26); worst primary 15.72, secondary 7.67, IDA text 6.60, VOLTA text 8.52
+dark over #ffffff chip: face rgb(40,40,42) to rgb(54,55,57); worst primary 10.43, secondary 5.09
+dark over #ffffff ctrl: face rgb(40,41,43) to rgb(55,56,58); worst icon (primary, 3:1) 10.27
+dark over #ffffff nav: face rgb(42,43,45) to rgb(55,56,58); worst primary 10.27, secondary 5.01
+dark over #ffffff plate: face rgb(42,44,47) to rgb(44,46,48); worst primary 11.93, secondary 5.82, IDA text 5.01, VOLTA text 6.47
+
+# 3. Real map, every face pixel
+
+light home z12, 450-bus cluster chip: face rgb(233,233,235) to rgb(252,253,254); worst primary 14.53, secondary 5.01
+light home z12, 450-bus cluster ctrl: face rgb(247,249,251) to rgb(252,253,255); worst icon (primary, 3:1) 16.69
+light home z12, 450-bus cluster nav: face rgb(243,246,250) to rgb(252,253,255); worst primary 16.25, secondary 5.61
+light home z12, 450-bus cluster plate: face rgb(243,244,248) to rgb(247,248,251); worst primary 16.03, secondary 5.53, IDA text 6.02, VOLTA text 5.51
+light home z16, 450 buses chip: face rgb(233,233,235) to rgb(252,253,254); worst primary 14.53, secondary 5.01
+light home z16, 450 buses ctrl: face rgb(247,249,251) to rgb(252,253,255); worst icon (primary, 3:1) 16.69
+light home z16, 450 buses nav: face rgb(244,247,251) to rgb(252,253,255); worst primary 16.39, secondary 5.66
+light home z16, 450 buses plate: face rgb(235,237,242) to rgb(246,247,250); worst primary 15.04, secondary 5.19, IDA text 5.65, VOLTA text 5.17
+light line 101 selected, route under the sheet chip: face rgb(231,232,233) to rgb(252,253,255); worst primary 14.36, secondary 4.95
+light line 101 selected, route under the sheet ctrl: face rgb(245,247,249) to rgb(252,253,254); worst icon (primary, 3:1) 16.40
+light line 101 selected, route under the sheet nav: face rgb(243,246,250) to rgb(252,253,255); worst primary 16.25, secondary 5.61
+light line 101 selected, route under the sheet plate: face rgb(239,241,244) to rgb(246,247,251); worst primary 15.57, secondary 5.37, IDA text 5.85, VOLTA text 5.35
+dark home z12, 450-bus cluster chip: face rgb(22,23,24) to rgb(32,33,35); worst primary 14.10, secondary 6.88
+dark home z12, 450-bus cluster ctrl: face rgb(24,25,27) to rgb(40,41,43); worst icon (primary, 3:1) 12.74
+dark home z12, 450-bus cluster nav: face rgb(36,38,41) to rgb(55,56,58); worst primary 10.27, secondary 5.01
+dark home z12, 450-bus cluster plate: face rgb(21,24,26) to rgb(23,25,28); worst primary 15.42, secondary 7.52, IDA text 6.48, VOLTA text 8.35
+dark home z16, 450 buses chip: face rgb(23,24,25) to rgb(33,34,36); worst primary 13.94, secondary 6.80
+dark home z16, 450 buses ctrl: face rgb(22,23,25) to rgb(35,36,38); worst icon (primary, 3:1) 13.60
+dark home z16, 450 buses nav: face rgb(35,38,41) to rgb(55,56,58); worst primary 10.27, secondary 5.01
+dark home z16, 450 buses plate: face rgb(21,23,26) to rgb(33,36,39); worst primary 13.65, secondary 6.66, IDA text 5.74, VOLTA text 7.40
+dark line 101 selected, route under the sheet chip: face rgb(22,23,24) to rgb(30,31,33); worst primary 14.44, secondary 7.04
+dark line 101 selected, route under the sheet ctrl: face rgb(22,23,25) to rgb(32,33,35); worst icon (primary, 3:1) 14.10
+dark line 101 selected, route under the sheet nav: face rgb(32,35,38) to rgb(45,48,53); worst primary 11.59, secondary 5.65
+dark line 101 selected, route under the sheet plate: face rgb(19,21,24) to rgb(23,25,28); worst primary 15.42, secondary 7.52, IDA text 6.48, VOLTA text 8.35
+
+lowest sampled text ratio (primary, secondary, IDA, VOLTA on a face): 4.68
+lowest sampled icon ratio (map controls, 3:1): 10.27

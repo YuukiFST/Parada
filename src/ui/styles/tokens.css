@@ -1,0 +1,357 @@
+/*
+ * Parada design tokens, on Geist's foundation (type roles, 4 px spacing, material radii, colour-step
+ * jobs) with Parada's own hues. The measured contrast of every pair is in docs/DESIGN.md.
+ * Tier 1 (primitives) is never used outside this file; components read tier 2 (roles).
+ * The map reads the --map-* and --dir-* roles at style load (src/map/palette.ts), so one value
+ * here drives the panel and the map.
+ */
+
+/* Geist Sans and Geist Mono (SIL OFL 1.1, public/fonts/OFL.txt), self-hosted variable woff2.
+   One file per family covers weights 400 to 600. Mono is fetched only when an identifier or a
+   timetable time is on screen. */
+@font-face {
+  font-family: 'Geist';
+  src: url('/fonts/Geist-Latin.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('/fonts/GeistMono-Latin.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+/* Local face with Geist's width and vertical metrics, so the swap does not reflow rows. Values
+   measured in Chromium against Arial and Courier New on a pt-BR sample
+   (docs/design/review/r1-applied-system.md). Roboto is listed for Android but was not measured. */
+@font-face {
+  font-family: 'Geist Fallback';
+  src: local('Arial'), local('ArialMT'), local('Roboto');
+  size-adjust: 102%;
+  ascent-override: 99%;
+  descent-override: 29.4%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Geist Mono Fallback';
+  src: local('Courier New'), local('CourierNewPSMT'), local('Roboto Mono');
+  size-adjust: 100%;
+  ascent-override: 101%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+}
+
+:root {
+  /* ---------------------------------------------------------------- primitives */
+  --gray-0: #ffffff;
+  --gray-50: #f6f7f8;
+  --gray-100: #eef0f2;
+  --gray-200: #e2e5e9;
+  --gray-300: #c9ced4;
+  --gray-350: #a3aab4; /* dark secondary text: 4.59:1 even on the selected step */
+  --gray-400: #9aa1ab;
+  --gray-500: #858b94;
+  --gray-550: #767c85;
+  --gray-575: #6b7078;
+  --gray-600: #5b636e;
+  --gray-700: #3d4450;
+  --gray-750: #3a3e44;
+  --gray-800: #2e3135;
+  --gray-850: #232528;
+  --gray-900: #1c1e21;
+  --gray-950: #151618;
+  --gray-1000: #0d0e10;
+  --gray-ink: #17191c;
+
+  --blue-50: #e8effc;
+  --blue-400: #5c9dff;
+  --blue-600: #1d5fd6;
+  --blue-700: #1a56c4;
+  --blue-950: #182844;
+  --orange-50: #fdeee3;
+  --orange-400: #ff9a45;
+  --orange-600: #d35400;
+  --orange-700: #a84300;
+  --orange-950: #3a2412;
+  --green-400: #3ccf7f;
+  --green-700: #1b7f45;
+  --amber-50: #fdf3e1;
+  --amber-400: #f2b449;
+  --amber-700: #9a5b00;
+  --amber-950: #33260f;
+
+  /* ---------------------------------------------------------------- type (Geist roles) */
+  --font-sans: 'Geist', 'Geist Fallback', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono:
+    'Geist Mono', 'Geist Mono Fallback', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  /* Each role is a size and a line height in rem, so the rider's browser text size applies. */
+  --size-heading-20: 1.25rem; /* view title */
+  --lh-heading-20: 1.625rem;
+  --size-heading-16: 1rem; /* section titles */
+  --lh-heading-16: 1.5rem;
+  --size-copy-16: 1rem; /* body, input */
+  --lh-copy-16: 1.5rem;
+  --size-label-16: 1rem; /* row titles, buttons, direction cards */
+  --lh-label-16: 1.5rem;
+  --size-copy-14: 0.875rem; /* notices, hints, empty states */
+  --lh-copy-14: 1.25rem;
+  --size-label-14: 0.875rem; /* status chip, direction tag, timetable time */
+  --lh-label-14: 1.25rem;
+  --size-label-13: 0.8125rem; /* meta lines, counts, facts dt, eta unit */
+  --lh-label-13: 1.125rem;
+  --size-label-12: 0.75rem; /* tab labels, tags: the smallest size */
+  --lh-label-12: 1rem;
+  --size-eta: 1.5rem; /* heading-24 size: live minutes */
+  --lh-eta: 2rem;
+  --size-plate: 1rem; /* line plate */
+  --lh-plate: 1.25rem;
+  --size-plate-big: 1.25rem;
+  --lh-plate-big: 1.5rem;
+  --tracking-heading: -0.02em;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-strong: 600;
+
+  /* ---------------------------------------------------------------- space (4 px base) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+
+  /* ---------------------------------------------------------------- shape (Geist materials) */
+  --radius-control: 6px; /* buttons, inputs, icon buttons, tags, line plate */
+  --radius-surface: 12px; /* rows, direction cards, notices */
+  --radius-floating: 12px; /* status chip, theme button, control group, map message, tab bar */
+  --radius-fullscreen: 16px; /* sheet, side panel */
+  --radius-md: var(--radius-surface);
+  --radius-lg: var(--radius-floating);
+  --radius-xl: var(--radius-fullscreen);
+  /* The line plate and the tags keep their shape in both styles (Parada's destination sign). */
+  --radius-plate: 6px;
+  --radius-tag: 6px;
+  --hit: 44px;
+  --control: 48px;
+
+  /* ---------------------------------------------------------------- motion */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-press: 120ms;
+  --dur-press-in: var(--dur-press);
+  --dur-press-out: var(--dur-press);
+  --press-scale: 0.97;
+  --dur-fast: 160ms;
+  --dur-sheet: 320ms;
+
+  /* ---------------------------------------------------------------- layout */
+  --nav-h: 60px;
+  --edge: 8px; /* floating chrome inset from the screen edge */
+  --panel-w: 400px;
+  /* Panel content grid (docs/DESIGN.md → "Alignment"): one leading and one trailing edge. */
+  --pad-x: var(--space-4); /* content edge, from the panel's inner edge */
+  --row-bleed: var(--space-2); /* a row's press fill reaches this far past the edge */
+  --slot: 52px; /* list leading slot: plate, icon, timeline dot, step rail */
+  --slot-gap: var(--space-3);
+  --text-col: calc(var(--slot) + var(--slot-gap)); /* text column, from the content edge */
+  --glyph: 24px; /* icon box inside a 44 px icon button */
+  --press-fill: 32px; /* an icon button's visible press and hover fill, centred on its glyph */
+  /* Icon beside text: flex centring puts the glyph on the line box's middle, which sits 1 px below
+     the cap height's middle for Geist at 13/18 and 16/24 px; 14/20 needs none (app.css; measured
+     with scripts/align-check.ts). */
+  --cap-nudge: -1px;
+  --safe-top: env(safe-area-inset-top, 0px);
+
+  /* ---------------------------------------------------------------- roles: light */
+  /* Geist step jobs: 100 background, 200 hover, 300 active/selected, 400-600 borders, 700-800
+     high-contrast fill and its hover, 900 secondary text, 1000 primary text. */
+  color-scheme: light;
+  --color-bg-page: var(--gray-100);
+  --color-bg-surface: var(--gray-0);
+  --color-bg-raised: var(--gray-0);
+  --color-bg-sunken: var(--gray-50);
+  --color-bg-hover: var(--gray-100);
+  --color-bg-selected: var(--gray-200);
+  --color-bg-indicator: var(--gray-600); /* neutral dots, filled confidence bars, spinner */
+  --color-bg-track: var(--gray-300); /* empty confidence bars, grabber, spinner track */
+  --color-text-primary: var(--gray-ink);
+  --color-text-secondary: var(--gray-600);
+  --color-text-on-ink: var(--gray-0);
+  --color-border-subtle: var(--gray-200);
+  --color-border: var(--gray-300);
+  --color-border-hover: var(--gray-500);
+  --color-border-strong: var(--gray-550);
+  --color-focus: var(--gray-ink);
+  /* The accent is ink: chrome stays monochrome so the direction colours carry the meaning.
+     Hover gains contrast (Geist 800 step). */
+  --color-accent-solid: var(--gray-ink);
+  --color-accent-solid-hover: var(--gray-1000);
+  --color-text-on-accent: var(--gray-0);
+  --color-plate: var(--gray-ink);
+  --color-plate-ring: transparent;
+  --color-live: var(--green-700);
+  --color-warn-solid: var(--amber-700);
+  --color-warn-text: var(--amber-700);
+  --color-warn-subtle: var(--amber-50);
+  --color-offline: var(--gray-550);
+
+  /* Direction system (docs/DESIGN.md, "Direction colours"). */
+  --dir-ida: var(--blue-600);
+  --dir-ida-text: var(--blue-700);
+  --dir-ida-subtle: var(--blue-50);
+  --dir-volta: var(--orange-600);
+  --dir-volta-text: var(--orange-700);
+  --dir-volta-subtle: var(--orange-50);
+  --dir-unico: var(--gray-700);
+  --dir-unico-text: var(--gray-700);
+  --dir-unico-subtle: var(--gray-100);
+  --dir-none: var(--gray-550);
+
+  /* Map roles: drawn by MapLibre, read once per style load. */
+  --map-casing: var(--gray-0);
+  --map-halo: var(--gray-0);
+  --map-text: var(--gray-ink);
+  --map-selected: var(--gray-ink);
+  --map-stop-fill: var(--gray-0);
+  --map-stop-stroke: var(--gray-600);
+  --map-glass: var(--gray-0);
+  --map-user: var(--gray-ink);
+
+  /* Elevation by material level; translucent, multi-layer. */
+  --shadow-menu:
+    0 0 0 1px rgba(16, 18, 22, 0.06), 0 2px 6px rgba(16, 18, 22, 0.08),
+    0 10px 28px rgba(16, 18, 22, 0.12);
+  --shadow-fullscreen: 0 0 0 1px rgba(16, 18, 22, 0.06), 0 -6px 28px rgba(16, 18, 22, 0.14);
+  --shadow-float: var(--shadow-menu);
+  --shadow-sheet: var(--shadow-fullscreen);
+  --theme-color: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --color-bg-page: var(--gray-950);
+    --color-bg-surface: var(--gray-900);
+    --color-bg-raised: var(--gray-850);
+    --color-bg-sunken: var(--gray-950);
+    --color-bg-hover: var(--gray-800);
+    --color-bg-selected: var(--gray-750);
+    --color-bg-indicator: var(--gray-400);
+    --color-bg-track: var(--gray-750);
+    --color-text-primary: var(--gray-100);
+    --color-text-secondary: var(--gray-350);
+    --color-text-on-ink: var(--gray-0);
+    --color-border-subtle: var(--gray-800);
+    --color-border: var(--gray-750);
+    --color-border-hover: var(--gray-575);
+    --color-border-strong: var(--gray-575);
+    --color-focus: var(--gray-100);
+    --color-accent-solid: var(--gray-100);
+    --color-accent-solid-hover: var(--gray-0);
+    --color-text-on-accent: var(--gray-900);
+    --color-plate: var(--gray-1000);
+    --color-plate-ring: rgba(255, 255, 255, 0.16);
+    --color-live: var(--green-400);
+    --color-warn-solid: var(--amber-400);
+    --color-warn-text: var(--amber-400);
+    --color-warn-subtle: var(--amber-950);
+    --color-offline: var(--gray-575);
+    --dir-ida: var(--blue-400);
+    --dir-ida-text: var(--blue-400);
+    --dir-ida-subtle: var(--blue-950);
+    --dir-volta: var(--orange-400);
+    --dir-volta-text: var(--orange-400);
+    --dir-volta-subtle: var(--orange-950);
+    --dir-unico: var(--gray-300);
+    --dir-unico-text: var(--gray-300);
+    --dir-unico-subtle: var(--gray-800);
+    --dir-none: var(--gray-575);
+    --map-casing: var(--gray-1000);
+    --map-halo: var(--gray-1000);
+    --map-text: var(--gray-100);
+    --map-selected: var(--gray-100);
+    --map-stop-fill: var(--gray-900);
+    --map-stop-stroke: var(--gray-400);
+    --map-glass: var(--gray-1000);
+    --map-user: var(--gray-100);
+    --shadow-menu: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 10px 28px rgba(0, 0, 0, 0.55);
+    --shadow-fullscreen: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 -6px 28px rgba(0, 0, 0, 0.5);
+    --theme-color: #1c1e21;
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-bg-page: var(--gray-950);
+  --color-bg-surface: var(--gray-900);
+  --color-bg-raised: var(--gray-850);
+  --color-bg-sunken: var(--gray-950);
+  --color-bg-hover: var(--gray-800);
+  --color-bg-selected: var(--gray-750);
+  --color-bg-indicator: var(--gray-400);
+  --color-bg-track: var(--gray-750);
+  --color-text-primary: var(--gray-100);
+  --color-text-secondary: var(--gray-350);
+  --color-text-on-ink: var(--gray-0);
+  --color-border-subtle: var(--gray-800);
+  --color-border: var(--gray-750);
+  --color-border-hover: var(--gray-575);
+  --color-border-strong: var(--gray-575);
+  --color-focus: var(--gray-100);
+  --color-accent-solid: var(--gray-100);
+  --color-accent-solid-hover: var(--gray-0);
+  --color-text-on-accent: var(--gray-900);
+  --color-plate: var(--gray-1000);
+  --color-plate-ring: rgba(255, 255, 255, 0.16);
+  --color-live: var(--green-400);
+  --color-warn-solid: var(--amber-400);
+  --color-warn-text: var(--amber-400);
+  --color-warn-subtle: var(--amber-950);
+  --color-offline: var(--gray-575);
+  --dir-ida: var(--blue-400);
+  --dir-ida-text: var(--blue-400);
+  --dir-ida-subtle: var(--blue-950);
+  --dir-volta: var(--orange-400);
+  --dir-volta-text: var(--orange-400);
+  --dir-volta-subtle: var(--orange-950);
+  --dir-unico: var(--gray-300);
+  --dir-unico-text: var(--gray-300);
+  --dir-unico-subtle: var(--gray-800);
+  --dir-none: var(--gray-575);
+  --map-casing: var(--gray-1000);
+  --map-halo: var(--gray-1000);
+  --map-text: var(--gray-100);
+  --map-selected: var(--gray-100);
+  --map-stop-fill: var(--gray-900);
+  --map-stop-stroke: var(--gray-400);
+  --map-glass: var(--gray-1000);
+  --map-user: var(--gray-100);
+  --shadow-menu: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 10px 28px rgba(0, 0, 0, 0.55);
+  --shadow-fullscreen: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 -6px 28px rgba(0, 0, 0, 0.5);
+  --theme-color: #1c1e21;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--color-bg-page);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}

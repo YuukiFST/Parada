@@ -1,0 +1,28 @@
+node_modules
+dist
+dev-dist
+.env*
+*.local
+.cache
+e2e/.dist
+e2e/.dist-sub
+e2e/.results
+.perf/.dist
+.perf/.dist-fakes
+.perf/runs
+.perf/.dist-data
+coverage
+*.tsbuildinfo
+*.log
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+.claude/settings.local.json
+
+# Screenshot evidence stays local (about 310 MB); the reports that cite it are versioned
+docs/design/**/*.png
+docs/design/**/*.jpg
+docs/design/**/*.webp
+# Recording of a third-party service, kept local as an evaluation reference
+fixtures/live/2026-12-05-noite/competitor.ndjson

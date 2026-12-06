@@ -1,0 +1,680 @@
+/** The trip detail: header facts, "Acompanhar viagem", the steps, and the itinerary on the map. */
+import { effect } from '@preact/signals';
+import type { JSX } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { Itinerary, LiveDeparture, PlannedDeparture, RideLeg, WalkLeg } from '../../plan';
+import { WALK_ROUTING, walkPath, type WalkPath } from '../../plan/walk';
+import { clock, getEngine, network, offlineNow, schedules } from '../../state/app';
+import { safeLocalStorage } from '../../state/favorites';
+import { NBSP } from '../../state/format';
+import { locStatus, userPos, watchLocation } from '../../state/location';
+import {
+  distM,
+  durationText,
+  followState,
+  missedText,
+  ridesOf,
+  rideText,
+  stopRest,
+  stopsLeftText,
+  walkMin,
+  type FollowRide,
+  type FollowState,
+} from '../../state/plan';
+import { frameTrip, tripAnnounce, tripDraw, tripLines, type TripDraw } from '../../state/trip';
+import { localTime } from '../../state/time';
+import { isInferred } from '../../state/vehicles';
+import {
+  ConfidenceBars,
+  DirTag,
+  Eta,
+  Fleet,
+  LineBadge,
+  Passengers,
+  Planned,
+  RouteLink,
+  ViewHeader,
+  dirClass,
+  etaLabel,
+} from '../common';
+import { liveOf, type Point } from './planner';
+import { clockText, metres, trustOf, type TripRoute } from './shared';
+import type { PlanState } from './TripView';
+
+/** "Acompanhar viagem" is offered within this distance of the first boarding stop. */
+const FOLLOW_NEAR_M = 1000;
+/** The toggle turns itself off this long after the destination is reached. */
+const ARRIVED_OFF_MS = 120_000;
+/** The sheet follows the current step only if the rider has not scrolled for this long. */
+const SCROLL_QUIET_MS = 10_000;
+/** Walking paths asked of the routing server per itinerary. */
+const MAX_ROUTED_WALKS = 3;
+const ROUTE_CONSENT_KEY = 'parada:rota-a-pe';
+
+const storage = safeLocalStorage();
+const readConsent = (): '1' | '0' | null => {
+  try {
+    const v = storage?.getItem(ROUTE_CONSENT_KEY);
+    return v === '1' || v === '0' ? v : null;
+  } catch {
+    return null;
+  }
+};
+
+type Box = [number, number, number, number];
+function boxOf(flat: readonly number[], into?: Box): Box {
+  const b: Box = into ?? [Infinity, Infinity, -Infinity, -Infinity];
+  for (let i = 0; i + 1 < flat.length; i += 2) {
+    b[0] = Math.min(b[0], flat[i]!);
+    b[1] = Math.min(b[1], flat[i + 1]!);
+    b[2] = Math.max(b[2], flat[i]!);
+    b[3] = Math.max(b[3], flat[i + 1]!);
+  }
+  return b;
+}
+const flatOf = (pts: readonly { lng: number; lat: number }[]): number[] =>
+  pts.flatMap((p) => [p.lng, p.lat]);
+
+export function TripDetail({
+  r,
+  plan,
+  it,
+  toName,
+}: {
+  r: TripRoute;
+  plan: PlanState;
+  it: Itinerary;
+  toName: string;
+}) {
+  const net = network.value!;
+  const sch = schedules.value;
+  const now = clock.value;
+  const live = liveOf(it, sch, plan.planned.tomorrow ? plan.planned.at : now);
+  const rides = ridesOf(it);
+  const lo = (live.arriveAt.earliestMs - now) / 1000;
+  const hi = (live.arriveAt.latestMs - now) / 1000;
+  const lineNo = rides[0]?.lineNumber;
+
+  // ------------------------------------------------ walking paths (consent first)
+  const [consent, setConsent] = useState(readConsent);
+  const [paths, setPaths] = useState<Map<number, WalkPath>>(new Map());
+  const optionKey = r.option ?? '';
+  useEffect(() => {
+    if (consent !== '1' || offlineNow()) return;
+    const ctl = new AbortController();
+    const walks = it.legs
+      .map((l, i) => [l, i] as const)
+      .filter((x): x is readonly [WalkLeg, number] => x[0].kind === 'walk' && x[0].distanceM >= 50)
+      .slice(0, MAX_ROUTED_WALKS);
+    void (async () => {
+      for (const [leg, i] of walks) {
+        // walkPath keeps FOSSGIS's one request per second; it falls back to the estimate itself.
+        const p = await walkPath(leg.from, leg.to, { online: true, signal: ctl.signal });
+        if (ctl.signal.aborted) return;
+        setPaths((m) => new Map(m).set(i, p));
+      }
+    })();
+    return () => ctl.abort();
+    // Deps: once per option and consent
+  }, [optionKey, consent]);
+  const decide = (v: '1' | '0') => {
+    try {
+      storage?.setItem(ROUTE_CONSENT_KEY, v);
+    } catch {
+      /* the choice holds for this session */
+    }
+    setConsent(v);
+  };
+  const routed = (i: number) => paths.get(i)?.source === 'rota';
+
+  // ------------------------------------------------ map
+  const drawKey = `${optionKey}|${[...paths.keys()].join(',')}`;
+  // The camera frames the trip once per option; a routed path arriving later only redraws.
+  const framedFor = useRef('');
+  useEffect(() => {
+    const legs: TripDraw['legs'] = [];
+    const points: TripDraw['points'] = [];
+    let box: Box | undefined;
+    it.legs.forEach((l, i) => {
+      if (l.kind === 'ride') {
+        legs.push({
+          kind: 'ride',
+          shape: l.shape,
+          sentido: l.sentido,
+          estimated: l.shapeEstimated,
+        });
+        box = boxOf(l.shape, box);
+        l.stopIds.forEach((id, k) => {
+          const s = net.stopById.get(id);
+          if (!s) return;
+          const kind = k === 0 ? 'board' : k === l.stopIds.length - 1 ? 'alight' : 'stop';
+          points.push({
+            kind,
+            id: s.id,
+            lng: s.lng,
+            lat: s.lat,
+            sentido: l.sentido,
+            ...(kind === 'board'
+              ? { label: 'Pegue aqui' }
+              : kind === 'alight'
+                ? { label: 'Desça aqui' }
+                : {}),
+          });
+        });
+      } else {
+        const p = paths.get(i);
+        const shape = p?.source === 'rota' ? p.geometry.flat() : flatOf([l.from, l.to]);
+        legs.push({ kind: 'walk', shape, routed: p?.source === 'rota' });
+        box = boxOf(shape, box);
+      }
+    });
+    points.push({ kind: 'dest', lng: plan.to.lng, lat: plan.to.lat, label: plan.to.name });
+    if (r.from && r.from.kind !== 'aqui')
+      points.push({ kind: 'origin', lng: plan.from.lng, lat: plan.from.lat, label: 'Partida' });
+    box = boxOf([plan.to.lng, plan.to.lat, plan.from.lng, plan.from.lat], box);
+    tripDraw.value = { legs, points, trajetos: new Set(rides.map((x) => x.trajetoId)) };
+    tripLines.value = [...new Set(rides.map((x) => x.lineId))];
+    if (framedFor.current !== optionKey) {
+      framedFor.current = optionKey;
+      frameTrip(box);
+    }
+    // Deps: drawKey covers it
+  }, [drawKey]);
+
+  const frameLeg = (shape: readonly number[]) => frameTrip(boxOf(shape));
+  const framePoint = (p: { lng: number; lat: number }) =>
+    frameTrip([p.lng - 0.002, p.lat - 0.002, p.lng + 0.002, p.lat + 0.002]);
+
+  // ------------------------------------------------ following
+  const firstBoard = rides[0] ? net.stopById.get(rides[0].boardStopId) : null;
+  const pos = userPos.value;
+  const canFollow =
+    !r.from ||
+    r.from.kind === 'aqui' ||
+    (!!pos && !!firstBoard && distM(pos, firstBoard) <= FOLLOW_NEAR_M);
+  const follow = useFollow(it, plan.to, toName);
+
+  const stepClass = (key: string) => (follow.current === key ? 'step is-current' : 'step');
+  const current = (key: string) => (follow.current === key ? ('step' as const) : undefined);
+
+  // Steps, in order.
+  const steps: JSX.Element[] = [];
+  let rideIdx = 0;
+  it.legs.forEach((l, i) => {
+    if (l.kind === 'walk') {
+      const p = paths.get(i);
+      const m = p?.source === 'rota' ? p.distanceM : l.distanceM;
+      const s = p?.source === 'rota' ? p.durationS : l.durationS;
+      const toStop = l.toStopId ? net.stopById.get(l.toStopId) : null;
+      const key = toStop ? `walk-${rideIdx}` : 'walk-end';
+      const isFirst = i === 0;
+      const atStop = isFirst && toStop && l.distanceM < 30;
+      const shape = p?.source === 'rota' ? p.geometry.flat() : flatOf([l.from, l.to]);
+      steps.push(
+        <li key={`w${i}`} class={`${stepClass(key)} step-walk`} aria-current={current(key)}>
+          <h3>
+            <button type="button" class="step-btn" onClick={() => frameLeg(shape)}>
+              {atStop ? (
+                <>
+                  Você está no ponto <span translate={false}>{stopRest(toStop.nome)}</span>
+                </>
+              ) : toStop ? (
+                <>
+                  Caminhe até o ponto <span translate={false}>{stopRest(toStop.nome)}</span>
+                </>
+              ) : (
+                <>
+                  Caminhe até <span translate={false}>{toName}</span>
+                </>
+              )}
+            </button>
+          </h3>
+          {!atStop && (
+            <p class="muted small meta">
+              <span class="num">{metres(m)}</span>
+              <span aria-hidden="true">·</span>
+              <span class="num">
+                {walkMin(s)}
+                {NBSP}min a pé
+              </span>
+              {!routed(i) && <span class="tag-estimate">caminho estimado</span>}
+            </p>
+          )}
+          {!atStop && !routed(i) && (
+            <p class="hint">Caminho em linha reta: as ruas podem fazer a caminhada ser maior.</p>
+          )}
+        </li>,
+      );
+      return;
+    }
+    const k = rideIdx++;
+    const prev = it.legs[i - 1];
+    // Two rides back to back: the transfer is at the same stop.
+    if (k > 0 && prev?.kind === 'ride')
+      steps.push(
+        <li
+          key={`stay${k}`}
+          class={`${stepClass(`walk-${k}`)} step-walk`}
+          aria-current={current(`walk-${k}`)}
+        >
+          <h3>Fique no mesmo ponto</h3>
+        </li>,
+      );
+    const lr = live.rides.find((x) => x.legIndex === i);
+    steps.push(
+      <WaitStep
+        key={`wait${k}`}
+        leg={l}
+        k={k}
+        departures={lr?.departures}
+        cls={stepClass(`wait-${k}`)}
+        cur={current(`wait-${k}`)}
+        onFrame={() => {
+          const s = net.stopById.get(l.boardStopId);
+          if (s) framePoint(s);
+        }}
+      />,
+    );
+    steps.push(
+      <RideStep
+        key={`ride${k}`}
+        leg={l}
+        cls={stepClass(`ride-${k}`)}
+        cur={current(`ride-${k}`)}
+        meta={
+          follow.state?.kind === 'ride' && follow.state.ride === k
+            ? stopsLeftText(follow.state.stopsLeft)
+            : null
+        }
+        paused={follow.paused && follow.current === `ride-${k}`}
+        onFrame={() => frameLeg(l.shape)}
+      />,
+    );
+    const alight = net.stopById.get(l.alightStopId);
+    const before = net.stopById.get(l.stopIds[l.stopIds.length - 2] ?? '');
+    steps.push(
+      <li key={`alight${k}`} class={`step step-ride ${dirClass(l.sentido)}`}>
+        <h3>
+          Desça no ponto{' '}
+          <RouteLink to={{ view: 'stop', stopId: l.alightStopId, to: r.to }}>
+            <span translate={false}>{stopRest(alight?.nome ?? l.alightStopId)}</span>
+          </RouteLink>
+        </h3>
+        {before && l.stopIds.length > 2 && (
+          <p class="small">
+            O ponto anterior é <span translate={false}>{before.nome}</span>: prepare-se para descer.
+          </p>
+        )}
+      </li>,
+    );
+  });
+  steps.push(
+    <li key="arrive" class={`${stepClass('arrive')} step-arrive`} aria-current={current('arrive')}>
+      <h3>
+        <button type="button" class="step-btn" onClick={() => framePoint(plan.to)}>
+          {live.basis === 'programado'
+            ? `Chegada por volta de ${clockText(live.arriveEstMs)}, entre ${clockText(live.arriveAt.earliestMs)} e ${clockText(live.arriveAt.latestMs)}.`
+            : `Chegada estimada entre ${clockText(live.arriveAt.earliestMs)} e ${clockText(live.arriveAt.latestMs)}.`}
+        </button>
+      </h3>
+    </li>,
+  );
+
+  const transfers = it.totals.transfers;
+  return (
+    <>
+      <ViewHeader
+        title={
+          <>
+            Até <span translate={false}>{toName}</span>
+          </>
+        }
+      />
+      <p class="trip-facts num">
+        {live.basis === 'programado'
+          ? `chegada ~${clockText(live.arriveEstMs)} · entre ${clockText(live.arriveAt.earliestMs)} e ${clockText(live.arriveAt.latestMs)}`
+          : `${durationText(Math.max(0, lo), Math.max(0, hi))} · chegada entre ${clockText(live.arriveAt.earliestMs)} e ${clockText(live.arriveAt.latestMs)}`}
+        {transfers > 0 && ` · ${transfers} ${transfers === 1 ? 'baldeação' : 'baldeações'}`}
+      </p>
+      {canFollow && (
+        <button
+          type="button"
+          class="btn follow-btn"
+          aria-pressed={follow.on}
+          onClick={() => follow.toggle()}
+        >
+          Acompanhar viagem
+        </button>
+      )}
+      {follow.denied && (
+        <p class="hint">Sem permissão de localização: o acompanhamento precisa dela.</p>
+      )}
+      {follow.on && follow.paused && !follow.current.startsWith('ride') && (
+        <p class="hint">
+          Acompanhamento pausado: localização imprecisa. Confira os pontos pelo nome.
+        </p>
+      )}
+      {follow.banner && (
+        <div class="next-stop-banner">
+          <h3>Desça no próximo ponto</h3>
+          <p translate={false}>{follow.banner}</p>
+        </div>
+      )}
+      {consent === null &&
+        it.legs.some((l) => l.kind === 'walk' && l.distanceM >= 50) &&
+        !offlineNow() && (
+          <div class="route-consent">
+            <p class="small">{WALK_ROUTING.notice}</p>
+            <div class="actions">
+              <button type="button" class="btn btn-quiet" onClick={() => decide('1')}>
+                Traçar caminho a pé
+              </button>
+              <button type="button" class="link-btn" onClick={() => decide('0')}>
+                Agora não
+              </button>
+            </div>
+          </div>
+        )}
+      <ol class="steps" aria-label="Passo a passo">
+        {steps}
+      </ol>
+      {[...paths.values()].some((p) => p.source === 'rota') && (
+        <p class="footnote">{WALK_ROUTING.attribution}</p>
+      )}
+      <p class="footnote">
+        Tempos estimados com as posições ao vivo e a tabela de horários. Confira a linha e o destino
+        no letreiro do ônibus.
+      </p>
+      {lineNo && <span hidden data-trip-line={lineNo} />}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- wait and ride steps
+
+function WaitStep({
+  leg,
+  k,
+  departures,
+  cls,
+  cur,
+  onFrame,
+}: {
+  leg: RideLeg;
+  k: number;
+  departures: ReturnType<typeof liveOf>['rides'][number]['departures'] | undefined;
+  cls: string;
+  cur: 'step' | undefined;
+  onFrame: () => void;
+}) {
+  const now = clock.value;
+  const eng = getEngine();
+  const liveItems: LiveDeparture[] = departures?.kind === 'ao-vivo' ? departures.items : [];
+  const planned: PlannedDeparture[] = departures?.kind === 'programado' ? departures.items : [];
+  const missed = liveItems.filter((d) => !d.catchable).length;
+  const liveShown = liveItems.filter((d) => d.catchable).slice(0, 3);
+  const plannedShown = planned.filter((d) => d.catchable).slice(0, 3);
+  return (
+    <li class={`${cls} step-ride ${dirClass(leg.sentido)}`} aria-current={cur}>
+      <h3>
+        <button type="button" class="step-btn" onClick={onFrame}>
+          Pegue a linha <LineBadge numero={leg.lineNumber} sentido={leg.sentido} /> para{' '}
+          <span translate={false}>{leg.headsign}</span>
+        </button>
+      </h3>
+      <DirTag sentido={leg.sentido} />
+      {missed > 0 && liveShown.length > 0 && <p class="hint">{missedText(missed)}</p>}
+      {departures?.kind === 'fora-de-hora' && (
+        <p class="hint">
+          A linha {leg.lineNumber} não está rodando agora. Próxima saída deste ponto{' '}
+          {departures.tomorrow ? 'amanhã ' : ''}às{' '}
+          <Planned secOfDay={localTime(departures.nextAtMs).secOfDay} compact />
+        </p>
+      )}
+      {liveShown.length === 0 && departures?.kind !== 'fora-de-hora' && (
+        <p class="hint">
+          Nenhum ônibus desta linha ao vivo agora. Parte da frota circula sem linha informada, então
+          o horário programado é a referência.
+        </p>
+      )}
+      <ul class="list">
+        {liveShown.map((d) => {
+          const view = eng?.view(d.vehicleId, now);
+          const trust = trustOf(d);
+          return (
+            <li key={d.vehicleId}>
+              <RouteLink
+                to={{ view: 'vehicle', vehicleId: d.vehicleId }}
+                class="row arrival"
+                aria-label={`Linha ${leg.lineNumber}, carro ${d.prefixo}, ${etaLabel(d.etaS, trust)}. Seguir no mapa.`}
+              >
+                <LineBadge numero={leg.lineNumber} sentido={leg.sentido} />
+                <span class="row-main">
+                  <span class="muted small meta">
+                    <Fleet prefixo={d.prefixo} />
+                    <ConfidenceBars c={trust.level} />
+                    {trust.reason === 'old' && <span>posição antiga</span>}
+                    {!isInferred(view) && (
+                      <Passengers p={passengerOf(d.vehicleId, leg.boardStopId)} />
+                    )}
+                  </span>
+                </span>
+                <Eta sec={d.etaS} trust={trust} />
+              </RouteLink>
+            </li>
+          );
+        })}
+        {liveShown.length === 0 &&
+          plannedShown.map((d) => (
+            <li key={d.atMs} class="row">
+              <LineBadge numero={leg.lineNumber} sentido={leg.sentido} />
+              <span class="row-main">
+                <span class="muted small">
+                  {d.atFirstStop ? 'programado' : 'programado, estimado pela distância'}
+                </span>
+              </span>
+              <Planned secOfDay={localTime(d.atMs).secOfDay} compact />
+            </li>
+          ))}
+      </ul>
+      {k > 0 && liveShown.length === 0 && plannedShown.length > 0 && (
+        <p class="small">
+          Conexão estimada: confira o horário ao descer.
+          {plannedShown[1] &&
+            ` Se perder, o próximo é às ${clockText(plannedShown[1].atMs)} (programado).`}
+        </p>
+      )}
+    </li>
+  );
+}
+
+/** Passengers of a bus at the boarding stop, from the engine's own arrival there. */
+function passengerOf(vehicleId: string, stopId: string): number | null {
+  const a = getEngine()
+    ?.arrivals(stopId, clock.peek())
+    .find((x) => x.vehicleId === vehicleId);
+  return a?.passengers ?? null;
+}
+
+function RideStep({
+  leg,
+  cls,
+  cur,
+  meta,
+  paused,
+  onFrame,
+}: {
+  leg: RideLeg;
+  cls: string;
+  cur: 'step' | undefined;
+  meta: string | null;
+  paused: boolean;
+  onFrame: () => void;
+}) {
+  const net = network.value!;
+  const [open, setOpen] = useState(false);
+  const n = leg.stopsCount;
+  const ridden = leg.stopIds.slice(1);
+  return (
+    <li class={`${cls} step-ride ${dirClass(leg.sentido)}`} aria-current={cur}>
+      <h3>
+        <button type="button" class="step-btn" onClick={onFrame}>
+          Siga por {n} {n === 1 ? 'ponto' : 'pontos'}
+        </button>
+      </h3>
+      <p class="muted small meta">
+        <span class="num">{rideText(leg.ridingS)}</span>
+        {meta && (
+          <>
+            <span aria-hidden="true">·</span>
+            <span>{meta}</span>
+          </>
+        )}
+      </p>
+      {paused && (
+        <p class="hint">
+          Acompanhamento pausado: localização imprecisa. Confira os pontos pelo nome.
+        </p>
+      )}
+      <button type="button" class="link-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? 'Esconder os pontos' : `Mostrar os ${n} ${n === 1 ? 'ponto' : 'pontos'}`}
+      </button>
+      {open && (
+        <ol class={`ridden${ridden.length > 50 ? ' long-list' : ''}`}>
+          {ridden.map((id) => (
+            <li key={id} translate={false}>
+              {net.stopById.get(id)?.nome ?? id}
+            </li>
+          ))}
+        </ol>
+      )}
+    </li>
+  );
+}
+
+// ---------------------------------------------------------------- following
+
+interface Follow {
+  on: boolean;
+  denied: boolean;
+  paused: boolean;
+  state: FollowState | null;
+  /** Step key of the current step, '' when off. */
+  current: string;
+  banner: string | null;
+  toggle(): void;
+}
+
+function useFollow(it: Itinerary, dest: Point, destName: string): Follow {
+  const net = network.value!;
+  const [on, setOn] = useState(false);
+  const [denied, setDenied] = useState(false);
+  const [state, setState] = useState<FollowState | null>(null);
+  const prev = useRef<FollowState | null>(null);
+  const cued = useRef(new Set<string>());
+  const lastScroll = useRef(0);
+  const rides: FollowRide[] = ridesOf(it).map((l) => ({
+    shape: l.shape,
+    stops: l.stopIds.flatMap((id) => {
+      const s = net.stopById.get(id);
+      return s ? [{ lat: s.lat, lng: s.lng }] : [];
+    }),
+  }));
+
+  useEffect(() => {
+    if (!on) return;
+    // The location service picks the best fix (docs/localizacao.md); one hold per toggle.
+    const release = watchLocation();
+    const onScroll = () => (lastScroll.current = Date.now());
+    const sheet = document.getElementById('painel');
+    sheet?.addEventListener('scroll', onScroll, { passive: true, capture: true });
+    let offTimer: ReturnType<typeof setTimeout> | null = null;
+    const stop = effect(() => {
+      const st = locStatus.value;
+      if (st === 'denied' || st === 'unavailable') {
+        setOn(false);
+        if (st === 'denied') setDenied(true);
+        return;
+      }
+      const u = userPos.value;
+      if (!u) return;
+      {
+        const next = followState(
+          { lat: u.lat, lng: u.lng, accuracyM: u.accuracyM },
+          rides,
+          dest,
+          prev.current,
+        );
+        if (next.kind !== 'paused') prev.current = next;
+        setState(next);
+        if (next.kind === 'ride' && next.alightNext && !cued.current.has(`r${next.ride}`)) {
+          cued.current.add(`r${next.ride}`);
+          const leg = ridesOf(it)[next.ride]!;
+          tripAnnounce.value = `Desça no próximo ponto: ${stopRest(net.stopById.get(leg.alightStopId)?.nome ?? '')}`;
+          navigator.vibrate?.(200);
+        }
+        if (next.kind === 'arrived' && !cued.current.has('arrived')) {
+          cued.current.add('arrived');
+          tripAnnounce.value = `Você chegou perto de ${destName}.`;
+          offTimer = setTimeout(() => setOn(false), ARRIVED_OFF_MS);
+        }
+        if (next.kind === 'paused' && !cued.current.has('paused')) {
+          cued.current.add('paused');
+          tripAnnounce.value = 'Acompanhamento pausado: localização imprecisa.';
+        } else if (next.kind !== 'paused') cued.current.delete('paused');
+      }
+    });
+    return () => {
+      stop();
+      release();
+      sheet?.removeEventListener('scroll', onScroll, { capture: true });
+      if (offTimer) clearTimeout(offTimer);
+    };
+    // Deps: one watch per toggle
+  }, [on]);
+
+  const s = on ? (state?.kind === 'paused' ? prev.current : state) : null;
+  const current = !s
+    ? ''
+    : s.kind === 'arrived'
+      ? 'arrive'
+      : s.kind === 'ride'
+        ? `ride-${s.ride}`
+        : s.kind === 'wait'
+          ? `wait-${s.ride}`
+          : s.kind === 'walk'
+            ? s.ride < rides.length
+              ? `walk-${s.ride}`
+              : 'walk-end'
+            : '';
+  // Bring the current step into view unless the rider scrolled in the last 10 s.
+  useEffect(() => {
+    if (!current || Date.now() - lastScroll.current < SCROLL_QUIET_MS) return;
+    document
+      .querySelector('#painel .step[aria-current="step"]')
+      ?.scrollIntoView({ block: 'nearest' });
+  }, [current]);
+  const banner =
+    on && state?.kind === 'ride' && state.alightNext
+      ? (net.stopById.get(ridesOf(it)[state.ride]!.alightStopId)?.nome ?? null)
+      : null;
+  return {
+    on,
+    denied,
+    paused: on && state?.kind === 'paused',
+    state: on ? state : null,
+    current,
+    banner,
+    toggle: () => {
+      setDenied(false);
+      if (on) {
+        setOn(false);
+        setState(null);
+        prev.current = null;
+      } else {
+        cued.current.clear();
+        setOn(true);
+      }
+    },
+  };
+}

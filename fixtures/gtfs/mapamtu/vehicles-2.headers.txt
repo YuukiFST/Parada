@@ -1,0 +1,10 @@
+HTTP/1.1 200 OK
+Alt-Svc: h3=":443"; ma=2592000
+Cache-Control: no-store
+Content-Type: application/json; charset=utf-8
+Date: Sat, 05 Dec 2026 15:54:23 GMT
+Etag: W/"20b4c-T15RaEyu6aMzL1DKDF7UoI8/oq4"
+Vary: Accept-Encoding
+Via: 1.1 Caddy
+Transfer-Encoding: chunked
+

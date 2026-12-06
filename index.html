@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <!-- --theme-color in tokens.css; src/state/theme.ts rewrites both once a theme is chosen. -->
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1c1e21" />
+    <!-- The only third-party origin the page contacts: basemap style, tiles, glyphs and sprites.
+         The live feed (/api/vehicles) and network data (/data) are same-origin. -->
+    <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin />
+    <meta name="description" content="Ônibus ao vivo em Cuiabá e Várzea Grande." />
+    <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+    <title>Parada</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,9 @@
+feed buses 280 busiest route ids [["40733",4],["40754",4],["40772",4]]
+home census {"total":279,"by":{"unassigned":131,"off-route":10,"on-route":77,"stale":60,"uncertain":1},"corrected":0,"onRouteWithoutMatch":0}
+line 40733: 309 Picolli / Itamarati / Centro 4 ônibus em operação·~60 min de viagem Ida 2 ônibus em operação neste sentido para Res Picolli Volta 2 ônibus em operação neste sentido para Est Bispo Em operação 4 Carro 2081 Idaposição há 53 s Carro 2085 fora do trajeto cadas
+line 40754: 517 Sao Sebastiao - Bispo (Via Sta. Laura) 4 ônibus em operação·~60 min de viagem Ida 1 ônibus em operação neste sentido para Bispo Volta 3 ônibus em operação neste sentido para Sao Sebastiao Em operação 4 Carro 3016 Idaposição há 1 min Carro 3040 Voltaposição
+line 40772: 711 Pedra 90 - Alencastro (Bispo - M. Luz) 4 ônibus em operação·~60 min de viagem Ida 1 ônibus em operação neste sentido para M. Luz Volta 1 ônibus em operação neste sentido para Pedra 90 Em operação 4 Carro 3025 sem linha informada · atualizada há 1 min Carro
+stop: Av. Getulio Vargas, 12 Ponto 204401909 Próximos ônibus ao vivo 109 Estação Alencastro Ida Carro 4116 em 2 minutos, previsão aproximada 2 min 609B Saída Altos do Parque Ida Carro 4091 em 3 minutos, previsão aproximada 3 min 608 Saída Pq. Residencial Ida Carro 4115 em 6 minutos, previsão aproximada 6 
+vehicle: 109 Para Estação Alencastro Ida Carro 4116 Seguindo no mapa Posição há 1 min Velocidade não informada Ver linha 109 Próximos pontos Av. Getulio Vargas, 12 em 2 minutos, previsão aproximada 2 min
+final census {"total":279,"by":{"unassigned":121,"off-route":10,"on-route":77,"stale":70,"uncertain":1},"corrected":0,"onRouteWithoutMatch":0}
+console errors: none

@@ -1,0 +1,5392 @@
+[
+  {
+    "_id": "5672958ca4756a9957dbd7fb",
+    "habilitado": true,
+    "clienteId": 1170,
+    "id_migracao": 1653,
+    "descr": "711 - PEDRA 90 - ALENCASTRO ( BISPO - M. LUZ )",
+    "numero": "711",
+    "tempoFuga": 10,
+    "qtdTransmFuga": 10,
+    "tipoOperacao": "veiculo",
+    "__v": 0,
+    "integracaoTipo": false,
+    "especieServico": null,
+    "areaOperacao": null,
+    "kmconfig": 60,
+    "classificacao": "0",
+    "tags": null,
+    "transito": false,
+    "circuito": false,
+    "usarPlanejamento": false,
+    "toForecast": true,
+    "tipoGravacao": 2,
+    "flPrincipal": false,
+    "gravado": false,
+    "ultimaAtualizacao": "2026-11-03T09:32:15.473Z",
+    "trajetos": [
+      {
+        "_id": "5672958ca4756a9957dbd7f9",
+        "id_migracao": 2661,
+        "externalId": "0",
+        "nome": "711 - IDA",
+        "startPoint": {
+          "_id": "69c128c6977f7c4a83257aa9",
+          "id_migracao": 308520,
+          "gpsPolygon": {
+            "coordinates": [
+              [
+                [
+                  -55.9423291683197,
+                  -15.63299190751071
+                ],
+                [
+                  -55.94175517559052,
+                  -15.633214044319903
+                ],
+                [
+                  -55.94209849834443,
+                  -15.634112921040604
+                ],
+                [
+                  -55.94269394874573,
+                  -15.63391661496714
+                ],
+                [
+                  -55.9423291683197,
+                  -15.63299190751071
+                ]
+              ]
+            ],
+            "type": "Polygon"
+          },
+          "gps": {
+            "coordinates": [
+              -55.94214409589768,
+              -15.633513670331942
+            ],
+            "type": "Point"
+          },
+          "id": "69c128c6977f7c4a83257aa9"
+        },
+        "endPoint": {
+          "_id": "574dd645557332fc2618b772",
+          "id_migracao": 86751,
+          "gpsPolygon": {
+            "coordinates": [
+              [
+                [
+                  -56.09515607357026,
+                  -15.597663924598256
+                ],
+                [
+                  -56.096727848052986,
+                  -15.596527211051002
+                ],
+                [
+                  -56.097237467765815,
+                  -15.597095568611548
+                ],
+                [
+                  -56.09569251537324,
+                  -15.598232279011109
+                ],
+                [
+                  -56.09515607357026,
+                  -15.597663924598256
+                ]
+              ]
+            ],
+            "type": "Polygon"
+          },
+          "gps": {
+            "coordinates": [
+              -56.09607399999999,
+              -15.597321
+            ],
+            "type": "Point"
+          },
+          "id": "574dd645557332fc2618b772"
+        },
+        "colorIdx": 3,
+        "qtdTransmisoesInicial": 1,
+        "qtdTransmisoesFinal": 1,
+        "percentConclusao": 40,
+        "toleranciaArrasto": 10,
+        "kmTrajeto": 19.7,
+        "tempoMedioViagem": 60,
+        "tempoLimiteViagem": 110,
+        "sentidoTipo": "P",
+        "programado": [],
+        "flPrincipal": true,
+        "consorcioSinoticoUnificado": [],
+        "garagem": [],
+        "despachoSemCor": true,
+        "ativo": true,
+        "wayPoints": [
+          {
+            "_id": "574de78d72a6f6c41b849407",
+            "id_migracao": 87497,
+            "porcentagemTrajeto": 1.8867924528301887,
+            "xptref": "57aa336e9cff7a713682910b",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -55.94292007335207,
+                    -15.63547135352868
+                  ],
+                  [
+                    -55.94292007335207,
+                    -15.635110153528679
+                  ],
+                  [
+                    -55.94330467335203,
+                    -15.635110153528679
+                  ],
+                  [
+                    -55.94330467335203,
+                    -15.63547135352868
+                  ],
+                  [
+                    -55.94292007335207,
+                    -15.63547135352868
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -55.94311237335205,
+                -15.635290753528679
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574de78d72a6f6c41b849407"
+          },
+          {
+            "_id": "574de78d72a6f6c41b849413",
+            "id_migracao": 87459,
+            "porcentagemTrajeto": 3.7735849056603774,
+            "xptref": "57aa33229cff7a7136829101",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -55.944831625000006,
+                    -15.63511875
+                  ],
+                  [
+                    -55.944831625000006,
+                    -15.63466725
+                  ],
+                  [
+                    -55.945312375,
+                    -15.63466725
+                  ],
+                  [
+                    -55.945312375,
+                    -15.63511875
+                  ],
+                  [
+                    -55.944831625000006,
+                    -15.63511875
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -55.945072,
+                -15.634893
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574de78d72a6f6c41b849413"
+          },
+          {
+            "_id": "574de78d72a6f6c41b84939c",
+            "id_migracao": 87448,
+            "porcentagemTrajeto": 5.660377358490566,
+            "xptref": "57aa32e13aa2f27236042c88",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -55.946496625,
+                    -15.63670975
+                  ],
+                  [
+                    -55.946496625,
+                    -15.63625825
+                  ],
+                  [
+                    -55.946977374999996,
+                    -15.63625825
+                  ],
+                  [
+                    -55.946977374999996,
+                    -15.63670975
+                  ],
+                  [
+                    -55.946496625,
+                    -15.63670975
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -55.946737,
+                -15.636484
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574de78d72a6f6c41b84939c"
+          },
+          {
+            "_id": "574de78d72a6f6c41b849405",
+            "id_migracao": 87486,
+            "porcentagemTrajeto": 7.547169811320755,
+            "xptref": "57aa322e3aa2f27236042bd4",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -55.951747625,
+                    -15.63481775
+                  ],
+                  [
+                    -55.951747625,
+                    -15.63436625
+                  ],
+                  [
+                    -55.952228375,
+                    -15.63436625
+                  ],
+                  [
+                    -55.952228375,
+                    -15.63481775
+                  ],
+                  [
+                    -55.951747625,
+                    -15.63481775
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -55.951988,
+                -15.634592
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574de78d72a6f6c41b849405"
+          },
+          {
+            "_id": "574de78d72a6f6c41b8493ee",
+            "id_migracao": 87473,
+            "porcentagemTrajeto": 9.433962264150944,
+            "xptref": "57aa31e49cff7a7136828fde",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -55.953492625,
+                    -15.63407475
+                  ],
+                  [
+                    -55.953492625,
+                    -15.63362325
+                  ],
+                  [
+                    -55.953973375,
+                    -15.63362325
+                  ],
+                  [
+                    -55.953973375,
+                    -15.63407475
+                  ],
+                  [
+                    -55.953492625,
+                    -15.63407475
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -55.953733,
+                -15.633849
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574de78d72a6f6c41b8493ee"
+          },
+          {
+            "_id": "574de78d72a6f6c41b8493f3",
+            "id_migracao": 87496,
+            "porcentagemTrajeto": 11.320754716981131,
+            "xptref": "57aa31969cff7a7136828f89",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -55.955030625000006,
+                    -15.63351475
+                  ],
+                  [
+                    -55.955030625000006,
+                    -15.63306325
+                  ],
+                  [
+                    -55.955511375,
+                    -15.63306325
+                  ],
+                  [
+                    -55.955511375,
+                    -15.63351475
+                  ],
+                  [
+                    -55.955030625000006,
+                    -15.63351475
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -55.955271,
+                -15.633289
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574de78d72a6f6c41b8493f3"
+          },
+          {
+            "_id": "574de78c72a6f6c41b8492df",
+            "id_migracao": 87450,
+            "porcentagemTrajeto": 13.20754716981132,
+            "xptref": "57aa2fda9cff7a7136828f1e",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -55.961700625000006,
+                    -15.63096475
+                  ],
+                  [
+                    -55.961700625000006,
+                    -15.63051325
+                  ],
+                  [
+                    -55.962181375,
+                    -15.63051325
+                  ],
+                  [
+                    -55.962181375,
+                    -15.63096475
+                  ],
+                  [
+                    -55.961700625000006,
+                    -15.63096475
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -55.961941,
+                -15.630739
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574de78c72a6f6c41b8492df"
+          },
+          {
+            "_id": "574de78d72a6f6c41b8493f1",
+            "id_migracao": 87488,
+            "porcentagemTrajeto": 15.09433962264151,
+            "xptref": "57aa2f603aa2f2723604294c",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -55.963176625,
+                    -15.63222875
+                  ],
+                  [
+                    -55.963176625,
+                    -15.631777249999999
+                  ],
+                  [
+                    -55.963657375,
+                    -15.631777249999999
+                  ],
+                  [
+                    -55.963657375,
+                    -15.63222875
+                  ],
+                  [
+                    -55.963176625,
+                    -15.63222875
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -55.963417,
+                -15.632003
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574de78d72a6f6c41b8493f1"
+          },
+          {
+            "_id": "574de78d72a6f6c41b849416",
+            "id_migracao": 87474,
+            "porcentagemTrajeto": 16.9811320754717,
+            "xptref": "57aa2e359cff7a7136828e36",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -55.965346625,
+                    -15.63512875
+                  ],
+                  [
+                    -55.965346625,
+                    -15.63467725
+                  ],
+                  [
+                    -55.965827374999996,
+                    -15.63467725
+                  ],
+                  [
+                    -55.965827374999996,
+                    -15.63512875
+                  ],
+                  [
+                    -55.965346625,
+                    -15.63512875
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -55.965587,
+                -15.634903
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574de78d72a6f6c41b849416"
+          },
+          {
+            "_id": "574de78d72a6f6c41b8493d3",
+            "id_migracao": 87452,
+            "porcentagemTrajeto": 18.867924528301888,
+            "xptref": "57aa2dae3aa2f272360428d0",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -55.968317625000005,
+                    -15.637246750000001
+                  ],
+                  [
+                    -55.968317625000005,
+                    -15.63679525
+                  ],
+                  [
+                    -55.968798375,
+                    -15.63679525
+                  ],
+                  [
+                    -55.968798375,
+                    -15.637246750000001
+                  ],
+                  [
+                    -55.968317625000005,
+                    -15.637246750000001
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -55.968558,
+                -15.637021
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574de78d72a6f6c41b8493d3"
+          },
+          {
+            "_id": "574de78d72a6f6c41b849410",
+            "id_migracao": 87492,
+            "porcentagemTrajeto": 20.754716981132077,
+            "xptref": "57aa2d499cff7a7136828e22",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -55.970984625,
+                    -15.64079075
+                  ],
+                  [
+                    -55.970984625,
+                    -15.64033925
+                  ],
+                  [
+                    -55.971465374999994,
+                    -15.64033925
+                  ],
+                  [
+                    -55.971465374999994,
+                    -15.64079075
+                  ],
+                  [
+                    -55.970984625,
+                    -15.64079075
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -55.971225,
+                -15.640565
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574de78d72a6f6c41b849410"
+          },
+          {
+            "_id": "574de78d72a6f6c41b849403",
+            "id_migracao": 87477,
+            "porcentagemTrajeto": 22.641509433962263,
+            "xptref": "57aa2cd59cff7a7136828df9",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -55.971897625000004,
+                    -15.64267075
+                  ],
+                  [
+                    -55.971897625000004,
+                    -15.64221925
+                  ],
+                  [
+                    -55.972378375,
+                    -15.64221925
+                  ],
+                  [
+                    -55.972378375,
+                    -15.64267075
+                  ],
+                  [
+                    -55.971897625000004,
+                    -15.64267075
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -55.972138,
+                -15.642445
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574de78d72a6f6c41b849403"
+          },
+          {
+            "_id": "574de78d72a6f6c41b849408",
+            "id_migracao": 87502,
+            "porcentagemTrajeto": 24.528301886792452,
+            "xptref": "57aa2c533aa2f2723604288d",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -55.972513625000005,
+                    -15.64390275
+                  ],
+                  [
+                    -55.972513625000005,
+                    -15.64345125
+                  ],
+                  [
+                    -55.972994375,
+                    -15.64345125
+                  ],
+                  [
+                    -55.972994375,
+                    -15.64390275
+                  ],
+                  [
+                    -55.972513625000005,
+                    -15.64390275
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -55.972754,
+                -15.643677
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574de78d72a6f6c41b849408"
+          },
+          {
+            "_id": "574de78d72a6f6c41b849414",
+            "id_migracao": 87464,
+            "porcentagemTrajeto": 26.41509433962264,
+            "xptref": "57aa2b669cff7a713682891e",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -55.975369625000006,
+                    -15.644122750000001
+                  ],
+                  [
+                    -55.975369625000006,
+                    -15.64367125
+                  ],
+                  [
+                    -55.975850375,
+                    -15.64367125
+                  ],
+                  [
+                    -55.975850375,
+                    -15.644122750000001
+                  ],
+                  [
+                    -55.975369625000006,
+                    -15.644122750000001
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -55.97561,
+                -15.643897
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574de78d72a6f6c41b849414"
+          },
+          {
+            "_id": "574de78d72a6f6c41b84939d",
+            "id_migracao": 87453,
+            "porcentagemTrajeto": 28.30188679245283,
+            "xptref": "57aa2b013aa2f27236042379",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -55.978168625,
+                    -15.64322475
+                  ],
+                  [
+                    -55.978168625,
+                    -15.64277325
+                  ],
+                  [
+                    -55.978649374999996,
+                    -15.64277325
+                  ],
+                  [
+                    -55.978649374999996,
+                    -15.64322475
+                  ],
+                  [
+                    -55.978168625,
+                    -15.64322475
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -55.978409,
+                -15.642999
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574de78d72a6f6c41b84939d"
+          },
+          {
+            "_id": "574de78d72a6f6c41b849406",
+            "id_migracao": 87491,
+            "porcentagemTrajeto": 30.18867924528302,
+            "xptref": "57aa2a6a9cff7a7136828659",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -55.978969625000005,
+                    -15.64631075
+                  ],
+                  [
+                    -55.978969625000005,
+                    -15.645859249999999
+                  ],
+                  [
+                    -55.979450375,
+                    -15.645859249999999
+                  ],
+                  [
+                    -55.979450375,
+                    -15.64631075
+                  ],
+                  [
+                    -55.978969625000005,
+                    -15.64631075
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -55.97921,
+                -15.646085
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574de78d72a6f6c41b849406"
+          },
+          {
+            "_id": "574de78d72a6f6c41b8493ef",
+            "id_migracao": 87478,
+            "porcentagemTrajeto": 32.075471698113205,
+            "xptref": "57aa29e83aa2f27236042276",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -55.979315625000005,
+                    -15.64899975
+                  ],
+                  [
+                    -55.979315625000005,
+                    -15.64854825
+                  ],
+                  [
+                    -55.979796375,
+                    -15.64854825
+                  ],
+                  [
+                    -55.979796375,
+                    -15.64899975
+                  ],
+                  [
+                    -55.979315625000005,
+                    -15.64899975
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -55.979556,
+                -15.648774
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574de78d72a6f6c41b8493ef"
+          },
+          {
+            "_id": "574de78d72a6f6c41b8493f4",
+            "id_migracao": 87503,
+            "porcentagemTrajeto": 33.9622641509434,
+            "xptref": "57aa29943aa2f27236042270",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -55.979565625000006,
+                    -15.65171175
+                  ],
+                  [
+                    -55.979565625000006,
+                    -15.65126025
+                  ],
+                  [
+                    -55.980046375,
+                    -15.65126025
+                  ],
+                  [
+                    -55.980046375,
+                    -15.65171175
+                  ],
+                  [
+                    -55.979565625000006,
+                    -15.65171175
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -55.979806,
+                -15.651486
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574de78d72a6f6c41b8493f4"
+          },
+          {
+            "_id": "574de78d72a6f6c41b8493f7",
+            "id_migracao": 87465,
+            "porcentagemTrajeto": 35.84905660377358,
+            "xptref": "57aa29069cff7a7136828598",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -55.97993910312653,
+                    -15.654558717189078
+                  ],
+                  [
+                    -55.97977280616761,
+                    -15.653122722436226
+                  ],
+                  [
+                    -55.98022878170014,
+                    -15.653091729632528
+                  ],
+                  [
+                    -55.98036207310179,
+                    -15.65453269986017
+                  ],
+                  [
+                    -55.97993910312653,
+                    -15.654558717189078
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -55.98016977310181,
+                -15.65435209986017
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574de78d72a6f6c41b8493f7"
+          },
+          {
+            "_id": "574de78c72a6f6c41b8492e0",
+            "id_migracao": 87454,
+            "porcentagemTrajeto": 37.735849056603776,
+            "xptref": "574de78d72a6f6c41b8493f2",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -55.980338625,
+                    -15.65666675
+                  ],
+                  [
+                    -55.980338625,
+                    -15.656215249999999
+                  ],
+                  [
+                    -55.980819374999996,
+                    -15.656215249999999
+                  ],
+                  [
+                    -55.980819374999996,
+                    -15.65666675
+                  ],
+                  [
+                    -55.980338625,
+                    -15.65666675
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -55.980579,
+                -15.656441
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574de78c72a6f6c41b8492e0"
+          },
+          {
+            "_id": "57aa0efb9cff7a713682467b",
+            "id_migracao": 97714,
+            "porcentagemTrajeto": 39.62264150943396,
+            "xptref": "57aa233c3aa2f27236040fe2",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -55.98914526351473,
+                    -15.654217608031615
+                  ],
+                  [
+                    -55.98914526351473,
+                    -15.653856408031615
+                  ],
+                  [
+                    -55.98952986351469,
+                    -15.653856408031615
+                  ],
+                  [
+                    -55.98952986351469,
+                    -15.654217608031615
+                  ],
+                  [
+                    -55.98914526351473,
+                    -15.654217608031615
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -55.98933756351471,
+                -15.654037008031615
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "57aa0efb9cff7a713682467b"
+          },
+          {
+            "_id": "57aa0f359cff7a7136824682",
+            "id_migracao": 97715,
+            "porcentagemTrajeto": 41.509433962264154,
+            "xptref": "57aa233c3aa2f27236040fe2",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -55.99057756312868,
+                    -15.653602919296343
+                  ],
+                  [
+                    -55.99057756312868,
+                    -15.653241719296343
+                  ],
+                  [
+                    -55.99096216312864,
+                    -15.653241719296343
+                  ],
+                  [
+                    -55.99096216312864,
+                    -15.653602919296343
+                  ],
+                  [
+                    -55.99057756312868,
+                    -15.653602919296343
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -55.99076986312866,
+                -15.653422319296343
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "57aa0f359cff7a7136824682"
+          },
+          {
+            "_id": "57aa0f699cff7a7136824688",
+            "id_migracao": 97716,
+            "porcentagemTrajeto": 43.39622641509434,
+            "xptref": "57aa23129cff7a7136826320",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -55.99302160000002,
+                    -15.6527341
+                  ],
+                  [
+                    -55.99302160000002,
+                    -15.6523729
+                  ],
+                  [
+                    -55.99340619999998,
+                    -15.6523729
+                  ],
+                  [
+                    -55.99340619999998,
+                    -15.6527341
+                  ],
+                  [
+                    -55.99302160000002,
+                    -15.6527341
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -55.9932139,
+                -15.6525535
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "57aa0f699cff7a7136824688"
+          },
+          {
+            "_id": "574de78c72a6f6c41b8492e2",
+            "id_migracao": 86844,
+            "porcentagemTrajeto": 45.283018867924525,
+            "xptref": "574de78c72a6f6c41b8491c2",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -55.995539625000006,
+                    -15.651568750000001
+                  ],
+                  [
+                    -55.995539625000006,
+                    -15.65111725
+                  ],
+                  [
+                    -55.996020375,
+                    -15.65111725
+                  ],
+                  [
+                    -55.996020375,
+                    -15.651568750000001
+                  ],
+                  [
+                    -55.995539625000006,
+                    -15.651568750000001
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -55.99578,
+                -15.651343
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574de78c72a6f6c41b8492e2"
+          },
+          {
+            "_id": "574de78c72a6f6c41b84917b",
+            "id_migracao": 86858,
+            "porcentagemTrajeto": 47.16981132075472,
+            "xptref": "574de78c72a6f6c41b8491bd",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -56.002369625,
+                    -15.64877575
+                  ],
+                  [
+                    -56.002369625,
+                    -15.64832425
+                  ],
+                  [
+                    -56.002850374999994,
+                    -15.64832425
+                  ],
+                  [
+                    -56.002850374999994,
+                    -15.64877575
+                  ],
+                  [
+                    -56.002369625,
+                    -15.64877575
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -56.00261,
+                -15.64855
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574de78c72a6f6c41b84917b"
+          },
+          {
+            "_id": "574de78c72a6f6c41b849264",
+            "id_migracao": 86831,
+            "porcentagemTrajeto": 49.056603773584904,
+            "xptref": "574de78c72a6f6c41b849272",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -56.007949625,
+                    -15.646415750000001
+                  ],
+                  [
+                    -56.007949625,
+                    -15.64596425
+                  ],
+                  [
+                    -56.008430374999996,
+                    -15.64596425
+                  ],
+                  [
+                    -56.008430374999996,
+                    -15.646415750000001
+                  ],
+                  [
+                    -56.007949625,
+                    -15.646415750000001
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -56.00819,
+                -15.64619
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574de78c72a6f6c41b849264"
+          },
+          {
+            "_id": "574de78c72a6f6c41b849266",
+            "id_migracao": 86836,
+            "porcentagemTrajeto": 50.943396226415096,
+            "xptref": "574de78c72a6f6c41b8491d0",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -56.012989625,
+                    -15.64456575
+                  ],
+                  [
+                    -56.012989625,
+                    -15.64411425
+                  ],
+                  [
+                    -56.013470375,
+                    -15.64411425
+                  ],
+                  [
+                    -56.013470375,
+                    -15.64456575
+                  ],
+                  [
+                    -56.012989625,
+                    -15.64456575
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -56.01323,
+                -15.64434
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574de78c72a6f6c41b849266"
+          },
+          {
+            "_id": "57aa119f9cff7a7136824708",
+            "id_migracao": 97717,
+            "porcentagemTrajeto": 52.83018867924528,
+            "xptref": "57aa20ca9cff7a7136825ef9",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -56.01733419999994,
+                    -15.6428021
+                  ],
+                  [
+                    -56.01733419999994,
+                    -15.6424409
+                  ],
+                  [
+                    -56.01771880000001,
+                    -15.6424409
+                  ],
+                  [
+                    -56.01771880000001,
+                    -15.6428021
+                  ],
+                  [
+                    -56.01733419999994,
+                    -15.6428021
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -56.017526499999974,
+                -15.6426215
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "57aa119f9cff7a7136824708"
+          },
+          {
+            "_id": "57aa11ce3aa2f2723603ebfa",
+            "id_migracao": 97718,
+            "porcentagemTrajeto": 54.716981132075475,
+            "xptref": "57aa20273aa2f2723604090d",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -56.02267840000002,
+                    -15.6404385
+                  ],
+                  [
+                    -56.02267840000002,
+                    -15.6400773
+                  ],
+                  [
+                    -56.02306299999998,
+                    -15.6400773
+                  ],
+                  [
+                    -56.02306299999998,
+                    -15.6404385
+                  ],
+                  [
+                    -56.02267840000002,
+                    -15.6404385
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -56.0228707,
+                -15.6402579
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "57aa11ce3aa2f2723603ebfa"
+          },
+          {
+            "_id": "574de78c72a6f6c41b84920a",
+            "id_migracao": 86903,
+            "porcentagemTrajeto": 56.60377358490566,
+            "xptref": "574de78c72a6f6c41b849214",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -56.028342056877136,
+                    -15.639696439090205
+                  ],
+                  [
+                    -56.028379607803345,
+                    -15.639286265328227
+                  ],
+                  [
+                    -56.029386070770215,
+                    -15.639368918371895
+                  ],
+                  [
+                    -56.029380706352185,
+                    -15.639768760360278
+                  ],
+                  [
+                    -56.02879803240967,
+                    -15.639727433923364
+                  ],
+                  [
+                    -56.028342056877136,
+                    -15.639696439090205
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -56.028738,
+                -15.639605
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574de78c72a6f6c41b84920a"
+          },
+          {
+            "_id": "574de78c72a6f6c41b84917c",
+            "id_migracao": 86860,
+            "porcentagemTrajeto": 58.49056603773585,
+            "xptref": "5818831bb7cf23e82e242240",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -56.032689625,
+                    -15.64014575
+                  ],
+                  [
+                    -56.032689625,
+                    -15.63969425
+                  ],
+                  [
+                    -56.033170375,
+                    -15.63969425
+                  ],
+                  [
+                    -56.033170375,
+                    -15.64014575
+                  ],
+                  [
+                    -56.032689625,
+                    -15.64014575
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -56.03293,
+                -15.63992
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574de78c72a6f6c41b84917c"
+          },
+          {
+            "_id": "574de78c72a6f6c41b84920f",
+            "id_migracao": 86930,
+            "porcentagemTrajeto": 60.37735849056604,
+            "xptref": "574dd5ab557332fc2618b5fc",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -56.035830625,
+                    -15.64048575
+                  ],
+                  [
+                    -56.035830625,
+                    -15.64003425
+                  ],
+                  [
+                    -56.036311375,
+                    -15.64003425
+                  ],
+                  [
+                    -56.036311375,
+                    -15.64048575
+                  ],
+                  [
+                    -56.035830625,
+                    -15.64048575
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -56.036071,
+                -15.64026
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574de78c72a6f6c41b84920f"
+          },
+          {
+            "_id": "574dd5a8557332fc2618b583",
+            "id_migracao": 86130,
+            "porcentagemTrajeto": 62.264150943396224,
+            "xptref": "58188427b7cf23e82e242411",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -56.039759625,
+                    -15.639095750000001
+                  ],
+                  [
+                    -56.039759625,
+                    -15.63864425
+                  ],
+                  [
+                    -56.040240374999996,
+                    -15.63864425
+                  ],
+                  [
+                    -56.040240374999996,
+                    -15.639095750000001
+                  ],
+                  [
+                    -56.039759625,
+                    -15.639095750000001
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -56.04,
+                -15.63887
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574dd5a8557332fc2618b583"
+          },
+          {
+            "_id": "574dd5ab557332fc2618b5c6",
+            "id_migracao": 86278,
+            "porcentagemTrajeto": 64.15094339622641,
+            "xptref": "574dd5ab557332fc2618b5f7",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -56.042698453519506,
+                    -15.63713346506854
+                  ],
+                  [
+                    -56.042698453519506,
+                    -15.63668196506854
+                  ],
+                  [
+                    -56.04317920351946,
+                    -15.63668196506854
+                  ],
+                  [
+                    -56.04317920351946,
+                    -15.63713346506854
+                  ],
+                  [
+                    -56.042698453519506,
+                    -15.63713346506854
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -56.04293882851948,
+                -15.63690771506854
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574dd5ab557332fc2618b5c6"
+          },
+          {
+            "_id": "574dd5a7557332fc2618b55d",
+            "id_migracao": 86177,
+            "porcentagemTrajeto": 66.0377358490566,
+            "xptref": "574dd5ab557332fc2618b5ed",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -56.044089625000005,
+                    -15.63615575
+                  ],
+                  [
+                    -56.044089625000005,
+                    -15.63570425
+                  ],
+                  [
+                    -56.044570375,
+                    -15.63570425
+                  ],
+                  [
+                    -56.044570375,
+                    -15.63615575
+                  ],
+                  [
+                    -56.044089625000005,
+                    -15.63615575
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -56.04433,
+                -15.63593
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574dd5a7557332fc2618b55d"
+          },
+          {
+            "_id": "574dd5a5557332fc2618b548",
+            "id_migracao": 86081,
+            "porcentagemTrajeto": 67.9245283018868,
+            "xptref": "574dd5ab557332fc2618b631",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -56.048033065475465,
+                    -15.63359574999997
+                  ],
+                  [
+                    -56.04783994642639,
+                    -15.633366386643923
+                  ],
+                  [
+                    -56.0485473430881,
+                    -15.632904032195254
+                  ],
+                  [
+                    -56.048717663462185,
+                    -15.633160778236832
+                  ],
+                  [
+                    -56.048594281745864,
+                    -15.633247047411546
+                  ],
+                  [
+                    -56.048185951389314,
+                    -15.633529884000993
+                  ],
+                  [
+                    -56.04805318204308,
+                    -15.633613830858748
+                  ],
+                  [
+                    -56.048033065475465,
+                    -15.63359574999997
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -56.04836999999998,
+                -15.63337
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574dd5a5557332fc2618b548"
+          },
+          {
+            "_id": "574dd5ab557332fc2618b627",
+            "id_migracao": 86102,
+            "porcentagemTrajeto": 69.81132075471699,
+            "xptref": "574dd5a8557332fc2618b5a0",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -56.04925862499999,
+                    -15.632786750000001
+                  ],
+                  [
+                    -56.0490440482788,
+                    -15.63251089364164
+                  ],
+                  [
+                    -56.04980374801647,
+                    -15.631983962264666
+                  ],
+                  [
+                    -56.05002368921839,
+                    -15.63228461940556
+                  ],
+                  [
+                    -56.04946578968054,
+                    -15.632662766435626
+                  ],
+                  [
+                    -56.04926935383605,
+                    -15.632781584019657
+                  ],
+                  [
+                    -56.04925862499999,
+                    -15.632786750000001
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -56.049499,
+                -15.632561
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574dd5ab557332fc2618b627"
+          },
+          {
+            "_id": "574dd5a8557332fc2618b575",
+            "id_migracao": 86064,
+            "porcentagemTrajeto": 71.69811320754717,
+            "xptref": "574dd5a8557332fc2618b5a0",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -56.05222062500002,
+                    -15.63073975
+                  ],
+                  [
+                    -56.052016777114886,
+                    -15.630443231240871
+                  ],
+                  [
+                    -56.05277647685239,
+                    -15.629993785319249
+                  ],
+                  [
+                    -56.05298568922399,
+                    -15.630309941200244
+                  ],
+                  [
+                    -56.05260481547543,
+                    -15.630533108618655
+                  ],
+                  [
+                    -56.052263540344256,
+                    -15.63075524809519
+                  ],
+                  [
+                    -56.05222062500002,
+                    -15.63073975
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -56.052461,
+                -15.630514
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574dd5a8557332fc2618b575"
+          },
+          {
+            "_id": "574dd5ab557332fc2618b5dc",
+            "id_migracao": 86252,
+            "porcentagemTrajeto": 73.58490566037736,
+            "xptref": "574dd5a5557332fc2618b516",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -56.055659624999976,
+                    -15.62841575
+                  ],
+                  [
+                    -56.05553624338529,
+                    -15.628248385409451
+                  ],
+                  [
+                    -56.05614305720894,
+                    -15.627881592352319
+                  ],
+                  [
+                    -56.05629728423912,
+                    -15.628068596666004
+                  ],
+                  [
+                    -56.05598748908608,
+                    -15.628258184177628
+                  ],
+                  [
+                    -56.055697175926184,
+                    -15.62845449567544
+                  ],
+                  [
+                    -56.055659624999976,
+                    -15.62841575
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -56.0559,
+                -15.62819
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574dd5ab557332fc2618b5dc"
+          },
+          {
+            "_id": "574dd5ab557332fc2618b618",
+            "id_migracao": 86025,
+            "porcentagemTrajeto": 75.47169811320755,
+            "xptref": "574dd5a5557332fc2618b4f9",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -56.058259625000005,
+                    -15.62647575
+                  ],
+                  [
+                    -56.058165747717396,
+                    -15.626327492238381
+                  ],
+                  [
+                    -56.05835082010651,
+                    -15.626179234467337
+                  ],
+                  [
+                    -56.058815476852374,
+                    -15.625879597724717
+                  ],
+                  [
+                    -56.0589925027146,
+                    -15.626128595483678
+                  ],
+                  [
+                    -56.05862772222133,
+                    -15.626403424034535
+                  ],
+                  [
+                    -56.05841519312287,
+                    -15.62655840821498
+                  ],
+                  [
+                    -56.05834813788181,
+                    -15.626594571183055
+                  ],
+                  [
+                    -56.058259625000005,
+                    -15.62647575
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -56.0585,
+                -15.62625
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574dd5ab557332fc2618b618"
+          },
+          {
+            "_id": "574dd5a5557332fc2618b51b",
+            "id_migracao": 86067,
+            "porcentagemTrajeto": 77.35849056603773,
+            "xptref": "574dd5ab557332fc2618b621",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -56.06279869245918,
+                    -15.623070583774728
+                  ],
+                  [
+                    -56.06263775991829,
+                    -15.622892894127105
+                  ],
+                  [
+                    -56.06333845105746,
+                    -15.62230394308037
+                  ],
+                  [
+                    -56.06359326081554,
+                    -15.622614936178474
+                  ],
+                  [
+                    -56.06319361177066,
+                    -15.62296209301372
+                  ],
+                  [
+                    -56.06289525198372,
+                    -15.623163575809865
+                  ],
+                  [
+                    -56.06279869245918,
+                    -15.623070583774728
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -56.0632,
+                -15.62285
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574dd5a5557332fc2618b51b"
+          },
+          {
+            "_id": "574dd5a8557332fc2618b570",
+            "id_migracao": 86039,
+            "porcentagemTrajeto": 79.24528301886792,
+            "xptref": "574dd5a5557332fc2618b53e",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -56.065095625000026,
+                    -15.62120275
+                  ],
+                  [
+                    -56.06496151454928,
+                    -15.62104056168986
+                  ],
+                  [
+                    -56.065636407484135,
+                    -15.620495519060004
+                  ],
+                  [
+                    -56.06582850264738,
+                    -15.620689254584724
+                  ],
+                  [
+                    -56.06532424735258,
+                    -15.621130422173074
+                  ],
+                  [
+                    -56.06516536243441,
+                    -15.621259578988974
+                  ],
+                  [
+                    -56.065095625000026,
+                    -15.62120275
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -56.065336,
+                -15.620977
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574dd5a8557332fc2618b570"
+          },
+          {
+            "_id": "574dd5a8557332fc2618b573",
+            "id_migracao": 86054,
+            "porcentagemTrajeto": 81.13207547169812,
+            "xptref": "574dd5ab557332fc2618b616",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -56.068375174598714,
+                    -15.61797721696473
+                  ],
+                  [
+                    -56.07026140212247,
+                    -15.616380807438352
+                  ],
+                  [
+                    -56.070554852485664,
+                    -15.616692607551915
+                  ],
+                  [
+                    -56.070146068289944,
+                    -15.617061706776147
+                  ],
+                  [
+                    -56.06965254067609,
+                    -15.617470356985104
+                  ],
+                  [
+                    -56.06892770965578,
+                    -15.618095486381765
+                  ],
+                  [
+                    -56.06865948875429,
+                    -15.618304723481213
+                  ],
+                  [
+                    -56.068375174598714,
+                    -15.61797721696473
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -56.06921643018723,
+                -15.617707799912797
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574dd5a8557332fc2618b573"
+          },
+          {
+            "_id": "574dd5a5557332fc2618b53b",
+            "id_migracao": 86013,
+            "porcentagemTrajeto": 83.01886792452831,
+            "xptref": "6502f2f4beb1177908ffcd4a",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -56.07235193252564,
+                    -15.615261513597927
+                  ],
+                  [
+                    -56.072013974189765,
+                    -15.614915363018286
+                  ],
+                  [
+                    -56.071155667305,
+                    -15.615685159780565
+                  ],
+                  [
+                    -56.07148289680482,
+                    -15.61600547704473
+                  ],
+                  [
+                    -56.07235193252564,
+                    -15.615261513597927
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -56.07149362564087,
+                -15.615700658935719
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574dd5a5557332fc2618b53b"
+          },
+          {
+            "_id": "574dd5a5557332fc2618b4ea",
+            "id_migracao": 86029,
+            "porcentagemTrajeto": 84.90566037735849,
+            "xptref": "5755da411eee0a6b7b473c84",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -56.07593962499999,
+                    -15.61177575
+                  ],
+                  [
+                    -56.07580015013116,
+                    -15.611608408480933
+                  ],
+                  [
+                    -56.07643480981733,
+                    -15.611120172570393
+                  ],
+                  [
+                    -56.07669396031952,
+                    -15.61140691432597
+                  ],
+                  [
+                    -56.07631845105743,
+                    -15.611744750937431
+                  ],
+                  [
+                    -56.076064665026706,
+                    -15.611941078335152
+                  ],
+                  [
+                    -56.07593962499999,
+                    -15.61177575
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -56.07618,
+                -15.61155
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574dd5a5557332fc2618b4ea"
+          },
+          {
+            "_id": "574dd5a8557332fc2618b587",
+            "id_migracao": 86152,
+            "porcentagemTrajeto": 86.79245283018868,
+            "xptref": "574dd5a8557332fc2618b578",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -56.077642523147574,
+                    -15.610401749270293
+                  ],
+                  [
+                    -56.0774494040985,
+                    -15.61020183205453
+                  ],
+                  [
+                    -56.07777663359832,
+                    -15.609955415894504
+                  ],
+                  [
+                    -56.078091086639404,
+                    -15.609676421685993
+                  ],
+                  [
+                    -56.07837003637695,
+                    -15.609953837519244
+                  ],
+                  [
+                    -56.078048171295166,
+                    -15.610257085968847
+                  ],
+                  [
+                    -56.07774444709014,
+                    -15.610499913595286
+                  ],
+                  [
+                    -56.077642523147574,
+                    -15.610401749270293
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -56.077958,
+                -15.610145
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574dd5a8557332fc2618b587"
+          },
+          {
+            "_id": "574dd5a5557332fc2618b546",
+            "id_migracao": 86068,
+            "porcentagemTrajeto": 88.67924528301887,
+            "xptref": "574dd5a8557332fc2618b576",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -56.08315962500001,
+                    -15.605685750000001
+                  ],
+                  [
+                    -56.08301612684983,
+                    -15.60550391672961
+                  ],
+                  [
+                    -56.08326959556962,
+                    -15.605311750107772
+                  ],
+                  [
+                    -56.0835971423449,
+                    -15.605052124850408
+                  ],
+                  [
+                    -56.08381203637691,
+                    -15.605267833383614
+                  ],
+                  [
+                    -56.08344457374187,
+                    -15.605582416704818
+                  ],
+                  [
+                    -56.083223998016365,
+                    -15.605765833267943
+                  ],
+                  [
+                    -56.08315962500001,
+                    -15.605685750000001
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -56.0834,
+                -15.60546
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574dd5a5557332fc2618b546"
+          },
+          {
+            "_id": "574dd5ab557332fc2618b61b",
+            "id_migracao": 86040,
+            "porcentagemTrajeto": 90.56603773584905,
+            "xptref": "574dd5a5557332fc2618b513",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -56.08551367162704,
+                    -15.603513832600369
+                  ],
+                  [
+                    -56.08543856980708,
+                    -15.603440500891917
+                  ],
+                  [
+                    -56.0855968201065,
+                    -15.603297418494362
+                  ],
+                  [
+                    -56.08588011041587,
+                    -15.603072666106666
+                  ],
+                  [
+                    -56.086082934524484,
+                    -15.603263834788176
+                  ],
+                  [
+                    -56.085651098873086,
+                    -15.603655917300516
+                  ],
+                  [
+                    -56.085537811508175,
+                    -15.60355774970001
+                  ],
+                  [
+                    -56.08551367162704,
+                    -15.603513832600369
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -56.085746,
+                -15.603363
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574dd5ab557332fc2618b61b"
+          },
+          {
+            "_id": "574dd645557332fc2618b83e",
+            "id_migracao": 86793,
+            "porcentagemTrajeto": 92.45283018867924,
+            "xptref": "574dd5a8557332fc2618b56b",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -56.089561625,
+                    -15.60207975
+                  ],
+                  [
+                    -56.089561625,
+                    -15.60162825
+                  ],
+                  [
+                    -56.090042374999996,
+                    -15.60162825
+                  ],
+                  [
+                    -56.090042374999996,
+                    -15.60207975
+                  ],
+                  [
+                    -56.089561625,
+                    -15.60207975
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -56.089802,
+                -15.601854
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574dd645557332fc2618b83e"
+          },
+          {
+            "_id": "574dd645557332fc2618b846",
+            "id_migracao": 86820,
+            "porcentagemTrajeto": 94.33962264150944,
+            "xptref": "5df7daf1aadf81606e29e7eb",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -56.092978625,
+                    -15.60278475
+                  ],
+                  [
+                    -56.092978625,
+                    -15.60233325
+                  ],
+                  [
+                    -56.093459374999995,
+                    -15.60233325
+                  ],
+                  [
+                    -56.093459374999995,
+                    -15.60278475
+                  ],
+                  [
+                    -56.092978625,
+                    -15.60278475
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -56.093219,
+                -15.602559
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574dd645557332fc2618b846"
+          },
+          {
+            "_id": "574dd645557332fc2618b807",
+            "id_migracao": 86624,
+            "porcentagemTrajeto": 96.22641509433963,
+            "xptref": "5df7daf1aadf81606e29e7eb",
+            "inativo": false,
+            "toleranciaMulta": [],
+            "valorMulta": 0,
+            "kmPonto": 0,
+            "possuiMulta": false,
+            "gpsPolygon": {
+              "coordinates": [
+                [
+                  [
+                    -56.09582126140595,
+                    -15.60078468760388
+                  ],
+                  [
+                    -56.096518635749824,
+                    -15.601182529808073
+                  ],
+                  [
+                    -56.096271872520454,
+                    -15.60159587154088
+                  ],
+                  [
+                    -56.09563519047805,
+                    -15.602795886568185
+                  ],
+                  [
+                    -56.09493613243104,
+                    -15.60250522042206
+                  ],
+                  [
+                    -56.09582126140595,
+                    -15.60078468760388
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "gps": {
+              "coordinates": [
+                -56.09599560499191,
+                -15.601278115157797
+              ],
+              "type": "Point"
+            },
+            "activeWayPoint": false,
+            "id": "574dd645557332fc2618b807"
+          }
+        ],
+        "fence": {
+          "coordinates": [
+            [
+              [
+                -55.968500000000006,
+                -15.6376
+              ],
+              [
+                -55.968500000000006,
+                -15.6375
+              ],
+              [
+                -55.96780000000001,
+                -15.6372
+              ],
+              [
+                -55.96690000000001,
+                -15.6367
+              ],
+              [
+                -55.96640000000002,
+                -15.6365
+              ],
+              [
+                -55.96640000000002,
+                -15.6364
+              ],
+              [
+                -55.966200000000015,
+                -15.6361
+              ],
+              [
+                -55.96350000000001,
+                -15.6334
+              ],
+              [
+                -55.96289999999999,
+                -15.6322
+              ],
+              [
+                -55.96249999999998,
+                -15.6312
+              ],
+              [
+                -55.9624,
+                -15.6311
+              ],
+              [
+                -55.96179999999998,
+                -15.6314
+              ],
+              [
+                -55.96179999999998,
+                -15.6313
+              ],
+              [
+                -55.9597,
+                -15.6322
+              ],
+              [
+                -55.95619999999997,
+                -15.6334
+              ],
+              [
+                -55.953700000000026,
+                -15.6343
+              ],
+              [
+                -55.95330000000001,
+                -15.6345
+              ],
+              [
+                -55.95240000000001,
+                -15.6348
+              ],
+              [
+                -55.94900000000001,
+                -15.6362
+              ],
+              [
+                -55.94780000000003,
+                -15.6366
+              ],
+              [
+                -55.947400000000016,
+                -15.6367
+              ],
+              [
+                -55.947,
+                -15.6369
+              ],
+              [
+                -55.946500000000015,
+                -15.6371
+              ],
+              [
+                -55.94630000000001,
+                -15.6373
+              ],
+              [
+                -55.94579999999996,
+                -15.6372
+              ],
+              [
+                -55.94560000000001,
+                -15.6368
+              ],
+              [
+                -55.945100000000025,
+                -15.6354
+              ],
+              [
+                -55.94319999999999,
+                -15.6361
+              ],
+              [
+                -55.94290000000001,
+                -15.6359
+              ],
+              [
+                -55.940682895545066,
+                -15.634768995236188
+              ],
+              [
+                -55.9402108583967,
+                -15.63362732146319
+              ],
+              [
+                -55.94093318202853,
+                -15.633335189682786
+              ],
+              [
+                -55.94164765526374,
+                -15.63304623245471
+              ],
+              [
+                -55.94205021858216,
+                -15.63288342200468
+              ],
+              [
+                -55.94257056713105,
+                -15.632743940555311
+              ],
+              [
+                -55.94286855296622,
+                -15.633294488164221
+              ],
+              [
+                -55.943023860454566,
+                -15.63382104483693
+              ],
+              [
+                -55.9434,
+                -15.635
+              ],
+              [
+                -55.94489999999996,
+                -15.6345
+              ],
+              [
+                -55.945299999999975,
+                -15.6343
+              ],
+              [
+                -55.94560000000001,
+                -15.6345
+              ],
+              [
+                -55.94630000000001,
+                -15.6362
+              ],
+              [
+                -55.94659999999999,
+                -15.6361
+              ],
+              [
+                -55.947,
+                -15.6359
+              ],
+              [
+                -55.94709999999998,
+                -15.6359
+              ],
+              [
+                -55.94749999999999,
+                -15.6358
+              ],
+              [
+                -55.9486,
+                -15.6354
+              ],
+              [
+                -55.952,
+                -15.634
+              ],
+              [
+                -55.95209999999997,
+                -15.634
+              ],
+              [
+                -55.9529,
+                -15.6337
+              ],
+              [
+                -55.961799088525765,
+                -15.630219821631478
+              ],
+              [
+                -55.958853542041766,
+                -15.62715287433019
+              ],
+              [
+                -55.94695430088041,
+                -15.631909064600881
+              ],
+              [
+                -55.94283878803254,
+                -15.63318304850053
+              ],
+              [
+                -55.94262957572938,
+                -15.632712944664783
+              ],
+              [
+                -55.953081756591814,
+                -15.628260526624372
+              ],
+              [
+                -55.95917125396727,
+                -15.626295913310107
+              ],
+              [
+                -55.96174250793456,
+                -15.629287453064926
+              ],
+              [
+                -55.96249999999998,
+                -15.63
+              ],
+              [
+                -55.96260000000001,
+                -15.63
+              ],
+              [
+                -55.96350000000001,
+                -15.6297
+              ],
+              [
+                -55.962800000000016,
+                -15.6285
+              ],
+              [
+                -55.96170000000001,
+                -15.6262
+              ],
+              [
+                -55.96179999999998,
+                -15.6259
+              ],
+              [
+                -55.96350000000001,
+                -15.6251
+              ],
+              [
+                -55.96379999999999,
+                -15.6252
+              ],
+              [
+                -55.96600000000001,
+                -15.6294
+              ],
+              [
+                -55.96590000000003,
+                -15.6297
+              ],
+              [
+                -55.963300000000004,
+                -15.6308
+              ],
+              [
+                -55.96370000000002,
+                -15.6318
+              ],
+              [
+                -55.96429999999998,
+                -15.633
+              ],
+              [
+                -55.966800000000035,
+                -15.6355
+              ],
+              [
+                -55.96690000000001,
+                -15.6355
+              ],
+              [
+                -55.966999999999985,
+                -15.6358
+              ],
+              [
+                -55.96730000000002,
+                -15.6359
+              ],
+              [
+                -55.968200000000024,
+                -15.6364
+              ],
+              [
+                -55.96889999999996,
+                -15.6367
+              ],
+              [
+                -55.968999999999994,
+                -15.6368
+              ],
+              [
+                -55.969100000000026,
+                -15.6368
+              ],
+              [
+                -55.9692,
+                -15.6367
+              ],
+              [
+                -55.969799999999964,
+                -15.6367
+              ],
+              [
+                -55.9701,
+                -15.637
+              ],
+              [
+                -55.9701,
+                -15.6371
+              ],
+              [
+                -55.97019999999998,
+                -15.6373
+              ],
+              [
+                -55.97019999999998,
+                -15.6377
+              ],
+              [
+                -55.970399999999984,
+                -15.638
+              ],
+              [
+                -55.970699999999965,
+                -15.6387
+              ],
+              [
+                -55.97149999999999,
+                -15.6402
+              ],
+              [
+                -55.97180000000003,
+                -15.641
+              ],
+              [
+                -55.97339999999997,
+                -15.6442
+              ],
+              [
+                -55.974800000000016,
+                -15.6437
+              ],
+              [
+                -55.9787,
+                -15.6425
+              ],
+              [
+                -55.97890000000001,
+                -15.6426
+              ],
+              [
+                -55.97919999999999,
+                -15.6428
+              ],
+              [
+                -55.97919999999999,
+                -15.643
+              ],
+              [
+                -55.97929999999997,
+                -15.6446
+              ],
+              [
+                -55.97950000000003,
+                -15.6457
+              ],
+              [
+                -55.97989999999999,
+                -15.6489
+              ],
+              [
+                -55.98019999999997,
+                -15.6517
+              ],
+              [
+                -55.98040000000003,
+                -15.6542
+              ],
+              [
+                -55.980999999999995,
+                -15.6568
+              ],
+              [
+                -55.98118633031846,
+                -15.656792753723044
+              ],
+              [
+                -55.98170667886735,
+                -15.656697194278596
+              ],
+              [
+                -55.98630000000003,
+                -15.6549
+              ],
+              [
+                -55.98860000000002,
+                -15.6539
+              ],
+              [
+                -55.99000000000001,
+                -15.6533
+              ],
+              [
+                -55.990200000000016,
+                -15.6533
+              ],
+              [
+                -55.990999999999985,
+                -15.653
+              ],
+              [
+                -55.99199999999996,
+                -15.6526
+              ],
+              [
+                -55.994399999999985,
+                -15.6516
+              ],
+              [
+                -55.994699999999966,
+                -15.6514
+              ],
+              [
+                -55.9948,
+                -15.6514
+              ],
+              [
+                -55.99549999999999,
+                -15.6512
+              ],
+              [
+                -55.99680000000001,
+                -15.6505
+              ],
+              [
+                -55.997900000000016,
+                -15.65
+              ],
+              [
+                -55.999000000000024,
+                -15.6494
+              ],
+              [
+                -55.99959999999999,
+                -15.6492
+              ],
+              [
+                -56.00030000000004,
+                -15.6489
+              ],
+              [
+                -56.00170000000003,
+                -15.6484
+              ],
+              [
+                -56.002399999999966,
+                -15.6481
+              ],
+              [
+                -56.0025,
+                -15.6481
+              ],
+              [
+                -56.00310000000002,
+                -15.6479
+              ],
+              [
+                -56.00829999999996,
+                -15.6459
+              ],
+              [
+                -56.00970000000001,
+                -15.6452
+              ],
+              [
+                -56.01030000000003,
+                -15.645
+              ],
+              [
+                -56.01080000000002,
+                -15.6448
+              ],
+              [
+                -56.01170000000002,
+                -15.6445
+              ],
+              [
+                -56.011799999999994,
+                -15.6445
+              ],
+              [
+                -56.0136,
+                -15.6437
+              ],
+              [
+                -56.018100000000004,
+                -15.6419
+              ],
+              [
+                -56.019000000000005,
+                -15.6415
+              ],
+              [
+                -56.01980000000003,
+                -15.6411
+              ],
+              [
+                -56.02109999999999,
+                -15.6406
+              ],
+              [
+                -56.022500000000036,
+                -15.6399
+              ],
+              [
+                -56.02260000000001,
+                -15.6399
+              ],
+              [
+                -56.02289999999999,
+                -15.6398
+              ],
+              [
+                -56.02369999999996,
+                -15.6395
+              ],
+              [
+                -56.023799999999994,
+                -15.6395
+              ],
+              [
+                -56.024699999999996,
+                -15.6392
+              ],
+              [
+                -56.02499999999998,
+                -15.6388
+              ],
+              [
+                -56.02510000000001,
+                -15.6387
+              ],
+              [
+                -56.025199999999984,
+                -15.6383
+              ],
+              [
+                -56.025300000000016,
+                -15.6382
+              ],
+              [
+                -56.02570000000003,
+                -15.6379
+              ],
+              [
+                -56.02620000000002,
+                -15.6379
+              ],
+              [
+                -56.02639999999997,
+                -15.638
+              ],
+              [
+                -56.02679999999998,
+                -15.6387
+              ],
+              [
+                -56.02690000000001,
+                -15.6388
+              ],
+              [
+                -56.02729999999997,
+                -15.639
+              ],
+              [
+                -56.02760000000001,
+                -15.6391
+              ],
+              [
+                -56.02940000000001,
+                -15.6393
+              ],
+              [
+                -56.03059999999999,
+                -15.6394
+              ],
+              [
+                -56.032100000000014,
+                -15.6395
+              ],
+              [
+                -56.03309999999999,
+                -15.6396
+              ],
+              [
+                -56.03370000000001,
+                -15.6396
+              ],
+              [
+                -56.03449999999998,
+                -15.6397
+              ],
+              [
+                -56.03499999999997,
+                -15.6397
+              ],
+              [
+                -56.03620000000001,
+                -15.6399
+              ],
+              [
+                -56.0369,
+                -15.6399
+              ],
+              [
+                -56.03739999999999,
+                -15.6398
+              ],
+              [
+                -56.03769999999997,
+                -15.6397
+              ],
+              [
+                -56.03820000000002,
+                -15.6395
+              ],
+              [
+                -56.03880000000004,
+                -15.6392
+              ],
+              [
+                -56.039300000000026,
+                -15.6388
+              ],
+              [
+                -56.0394,
+                -15.6388
+              ],
+              [
+                -56.039999999999964,
+                -15.6384
+              ],
+              [
+                -56.04140000000001,
+                -15.6374
+              ],
+              [
+                -56.041499999999985,
+                -15.6374
+              ],
+              [
+                -56.04259999999999,
+                -15.6367
+              ],
+              [
+                -56.04309999999998,
+                -15.6363
+              ],
+              [
+                -56.04309999999998,
+                -15.6362
+              ],
+              [
+                -56.043499999999995,
+                -15.6359
+              ],
+              [
+                -56.04359999999997,
+                -15.6359
+              ],
+              [
+                -56.0446,
+                -15.6353
+              ],
+              [
+                -56.044899999999984,
+                -15.635
+              ],
+              [
+                -56.04509999999999,
+                -15.6349
+              ],
+              [
+                -56.045600000000036,
+                -15.6346
+              ],
+              [
+                -56.04599999999999,
+                -15.6344
+              ],
+              [
+                -56.04829999999998,
+                -15.6329
+              ],
+              [
+                -56.050700000000006,
+                -15.6313
+              ],
+              [
+                -56.05309999999997,
+                -15.6296
+              ],
+              [
+                -56.05309999999997,
+                -15.6297
+              ],
+              [
+                -56.05369999999999,
+                -15.6292
+              ],
+              [
+                -56.05420000000004,
+                -15.6287
+              ],
+              [
+                -56.05430000000001,
+                -15.6287
+              ],
+              [
+                -56.05510000000004,
+                -15.6282
+              ],
+              [
+                -56.0564,
+                -15.6273
+              ],
+              [
+                -56.05650000000003,
+                -15.6273
+              ],
+              [
+                -56.05770000000001,
+                -15.6265
+              ],
+              [
+                -56.05860000000001,
+                -15.6258
+              ],
+              [
+                -56.059799999999996,
+                -15.6249
+              ],
+              [
+                -56.05989999999997,
+                -15.6249
+              ],
+              [
+                -56.0607,
+                -15.6244
+              ],
+              [
+                -56.06110000000001,
+                -15.624
+              ],
+              [
+                -56.06110000000001,
+                -15.6239
+              ],
+              [
+                -56.061800000000005,
+                -15.6234
+              ],
+              [
+                -56.061800000000005,
+                -15.6235
+              ],
+              [
+                -56.06209999999999,
+                -15.6232
+              ],
+              [
+                -56.06330000000003,
+                -15.6222
+              ],
+              [
+                -56.06579999999997,
+                -15.6201
+              ],
+              [
+                -56.06579999999997,
+                -15.62
+              ],
+              [
+                -56.06630000000001,
+                -15.6195
+              ],
+              [
+                -56.06709999999998,
+                -15.6188
+              ],
+              [
+                -56.06709999999998,
+                -15.6189
+              ],
+              [
+                -56.067499999999995,
+                -15.6185
+              ],
+              [
+                -56.0677,
+                -15.6184
+              ],
+              [
+                -56.06830000000002,
+                -15.618
+              ],
+              [
+                -56.0693,
+                -15.6171
+              ],
+              [
+                -56.07069999999999,
+                -15.6158
+              ],
+              [
+                -56.07069999999999,
+                -15.6157
+              ],
+              [
+                -56.07139999999998,
+                -15.6152
+              ],
+              [
+                -56.07139999999998,
+                -15.6153
+              ],
+              [
+                -56.072400000000016,
+                -15.6144
+              ],
+              [
+                -56.073800000000006,
+                -15.6131
+              ],
+              [
+                -56.07420000000002,
+                -15.6129
+              ],
+              [
+                -56.074299999999994,
+                -15.6128
+              ],
+              [
+                -56.0745,
+                -15.6127
+              ],
+              [
+                -56.074900000000014,
+                -15.6123
+              ],
+              [
+                -56.075800000000015,
+                -15.6115
+              ],
+              [
+                -56.07740000000001,
+                -15.6102
+              ],
+              [
+                -56.07929999999999,
+                -15.6085
+              ],
+              [
+                -56.08050000000003,
+                -15.6075
+              ],
+              [
+                -56.08179999999999,
+                -15.6064
+              ],
+              [
+                -56.085800000000006,
+                -15.6029
+              ],
+              [
+                -56.087699999999984,
+                -15.6013
+              ],
+              [
+                -56.087800000000016,
+                -15.6011
+              ],
+              [
+                -56.08839999999998,
+                -15.6011
+              ],
+              [
+                -56.08850000000001,
+                -15.6012
+              ],
+              [
+                -56.08940000000001,
+                -15.6014
+              ],
+              [
+                -56.09159999999997,
+                -15.6019
+              ],
+              [
+                -56.09309999999999,
+                -15.6022
+              ],
+              [
+                -56.094299999999976,
+                -15.6024
+              ],
+              [
+                -56.094764471054084,
+                -15.602184882071443
+              ],
+              [
+                -56.0951,
+                -15.6018
+              ],
+              [
+                -56.09503906745908,
+                -15.601165991167449
+              ],
+              [
+                -56.09491638755799,
+                -15.600779332852984
+              ],
+              [
+                -56.093999999999994,
+                -15.5989
+              ],
+              [
+                -56.094100000000026,
+                -15.5985
+              ],
+              [
+                -56.09530000000001,
+                -15.5975
+              ],
+              [
+                -56.095500000000015,
+                -15.5973
+              ],
+              [
+                -56.09556437301637,
+                -15.597215500630822
+              ],
+              [
+                -56.095699999999965,
+                -15.5971
+              ],
+              [
+                -56.09631690807339,
+                -15.596579652899628
+              ],
+              [
+                -56.096711754798896,
+                -15.596268866185046
+              ],
+              [
+                -56.09769344329835,
+                -15.59735907931017
+              ],
+              [
+                -56.09636328398349,
+                -15.598568220801239
+              ],
+              [
+                -56.0951,
+                -15.5987
+              ],
+              [
+                -56.09699999999998,
+                -15.6006
+              ],
+              [
+                -56.09699999999998,
+                -15.601
+              ],
+              [
+                -56.096255779266365,
+                -15.602277883579584
+              ],
+              [
+                -56.09590000000003,
+                -15.6028
+              ],
+              [
+                -56.095699999999965,
+                -15.6031
+              ],
+              [
+                -56.095500000000015,
+                -15.6032
+              ],
+              [
+                -56.094100000000026,
+                -15.6032
+              ],
+              [
+                -56.092899999999986,
+                -15.603
+              ],
+              [
+                -56.09140000000002,
+                -15.6027
+              ],
+              [
+                -56.089200000000005,
+                -15.6022
+              ],
+              [
+                -56.088300000000004,
+                -15.602
+              ],
+              [
+                -56.08820000000003,
+                -15.602
+              ],
+              [
+                -56.086400000000026,
+                -15.6035
+              ],
+              [
+                -56.08240000000001,
+                -15.607
+              ],
+              [
+                -56.08109999999999,
+                -15.6081
+              ],
+              [
+                -56.07990000000001,
+                -15.6091
+              ],
+              [
+                -56.077999999999975,
+                -15.6108
+              ],
+              [
+                -56.076400000000035,
+                -15.6121
+              ],
+              [
+                -56.075500000000034,
+                -15.6129
+              ],
+              [
+                -56.074900000000014,
+                -15.6135
+              ],
+              [
+                -56.07470000000001,
+                -15.6136
+              ],
+              [
+                -56.07470000000001,
+                -15.6137
+              ],
+              [
+                -56.074299999999994,
+                -15.6139
+              ],
+              [
+                -56.07299999999998,
+                -15.615
+              ],
+              [
+                -56.072,
+                -15.6159
+              ],
+              [
+                -56.072,
+                -15.616
+              ],
+              [
+                -56.07130000000001,
+                -15.6165
+              ],
+              [
+                -56.07130000000001,
+                -15.6164
+              ],
+              [
+                -56.06989999999996,
+                -15.6177
+              ],
+              [
+                -56.06880000000001,
+                -15.6187
+              ],
+              [
+                -56.06880000000001,
+                -15.6188
+              ],
+              [
+                -56.068100000000015,
+                -15.6192
+              ],
+              [
+                -56.06790000000001,
+                -15.6193
+              ],
+              [
+                -56.0677,
+                -15.6195
+              ],
+              [
+                -56.0677,
+                -15.6196
+              ],
+              [
+                -56.06690000000003,
+                -15.6202
+              ],
+              [
+                -56.066599999999994,
+                -15.6206
+              ],
+              [
+                -56.06639999999999,
+                -15.6208
+              ],
+              [
+                -56.06389999999999,
+                -15.6229
+              ],
+              [
+                -56.06389999999999,
+                -15.6228
+              ],
+              [
+                -56.06270000000001,
+                -15.6238
+              ],
+              [
+                -56.062400000000025,
+                -15.6241
+              ],
+              [
+                -56.062400000000025,
+                -15.6242
+              ],
+              [
+                -56.06169999999997,
+                -15.6247
+              ],
+              [
+                -56.06169999999997,
+                -15.6246
+              ],
+              [
+                -56.061199999999985,
+                -15.6251
+              ],
+              [
+                -56.061199999999985,
+                -15.6252
+              ],
+              [
+                -56.060400000000016,
+                -15.6257
+              ],
+              [
+                -56.05920000000003,
+                -15.6266
+              ],
+              [
+                -56.05830000000003,
+                -15.6273
+              ],
+              [
+                -56.0582,
+                -15.6273
+              ],
+              [
+                -56.057000000000016,
+                -15.6281
+              ],
+              [
+                -56.05560000000003,
+                -15.629
+              ],
+              [
+                -56.0548,
+                -15.6295
+              ],
+              [
+                -56.05430000000001,
+                -15.6299
+              ],
+              [
+                -56.05430000000001,
+                -15.6298
+              ],
+              [
+                -56.05369999999999,
+                -15.6304
+              ],
+              [
+                -56.05129999999997,
+                -15.6321
+              ],
+              [
+                -56.051199999999994,
+                -15.6321
+              ],
+              [
+                -56.0487,
+                -15.6337
+              ],
+              [
+                -56.046400000000006,
+                -15.6352
+              ],
+              [
+                -56.04599999999999,
+                -15.6354
+              ],
+              [
+                -56.045500000000004,
+                -15.6357
+              ],
+              [
+                -56.0453,
+                -15.6358
+              ],
+              [
+                -56.04509999999999,
+                -15.636
+              ],
+              [
+                -56.04509999999999,
+                -15.6361
+              ],
+              [
+                -56.044100000000014,
+                -15.6367
+              ],
+              [
+                -56.0437,
+                -15.637
+              ],
+              [
+                -56.0437,
+                -15.6369
+              ],
+              [
+                -56.04309999999998,
+                -15.6375
+              ],
+              [
+                -56.04200000000003,
+                -15.6382
+              ],
+              [
+                -56.04059999999998,
+                -15.6392
+              ],
+              [
+                -56.04050000000001,
+                -15.6392
+              ],
+              [
+                -56.03989999999999,
+                -15.6396
+              ],
+              [
+                -56.0394,
+                -15.64
+              ],
+              [
+                -56.039300000000026,
+                -15.64
+              ],
+              [
+                -56.03880000000004,
+                -15.6402
+              ],
+              [
+                -56.038599999999974,
+                -15.6403
+              ],
+              [
+                -56.038099999999986,
+                -15.6405
+              ],
+              [
+                -56.03800000000001,
+                -15.6405
+              ],
+              [
+                -56.0376,
+                -15.6406
+              ],
+              [
+                -56.03710000000001,
+                -15.6407
+              ],
+              [
+                -56.036,
+                -15.6407
+              ],
+              [
+                -56.03480000000002,
+                -15.6405
+              ],
+              [
+                -56.034400000000005,
+                -15.6405
+              ],
+              [
+                -56.03359999999998,
+                -15.6404
+              ],
+              [
+                -56.03309999999999,
+                -15.6404
+              ],
+              [
+                -56.032100000000014,
+                -15.6403
+              ],
+              [
+                -56.03059999999999,
+                -15.6402
+              ],
+              [
+                -56.02940000000001,
+                -15.6401
+              ],
+              [
+                -56.0274,
+                -15.6399
+              ],
+              [
+                -56.02699999999999,
+                -15.6398
+              ],
+              [
+                -56.02690000000001,
+                -15.6398
+              ],
+              [
+                -56.02639999999997,
+                -15.6396
+              ],
+              [
+                -56.02629999999999,
+                -15.6395
+              ],
+              [
+                -56.02600000000001,
+                -15.6391
+              ],
+              [
+                -56.02589999999998,
+                -15.6389
+              ],
+              [
+                -56.02589999999998,
+                -15.6391
+              ],
+              [
+                -56.025800000000004,
+                -15.6393
+              ],
+              [
+                -56.025800000000004,
+                -15.6394
+              ],
+              [
+                -56.025300000000016,
+                -15.6399
+              ],
+              [
+                -56.02289999999999,
+                -15.6407
+              ],
+              [
+                -56.0215,
+                -15.6414
+              ],
+              [
+                -56.02139999999997,
+                -15.6414
+              ],
+              [
+                -56.02019999999999,
+                -15.6419
+              ],
+              [
+                -56.01940000000002,
+                -15.6423
+              ],
+              [
+                -56.01850000000002,
+                -15.6427
+              ],
+              [
+                -56.01400000000001,
+                -15.6445
+              ],
+              [
+                -56.01210000000003,
+                -15.6453
+              ],
+              [
+                -56.012,
+                -15.6453
+              ],
+              [
+                -56.01120000000003,
+                -15.6456
+              ],
+              [
+                -56.010699999999986,
+                -15.6458
+              ],
+              [
+                -56.01060000000001,
+                -15.6458
+              ],
+              [
+                -56.010099999999966,
+                -15.646
+              ],
+              [
+                -56.008699999999976,
+                -15.6467
+              ],
+              [
+                -56.00350000000003,
+                -15.6487
+              ],
+              [
+                -56.0034,
+                -15.6487
+              ],
+              [
+                -56.00279999999998,
+                -15.6489
+              ],
+              [
+                -56.002099999999984,
+                -15.6492
+              ],
+              [
+                -56.000699999999995,
+                -15.6497
+              ],
+              [
+                -56,
+                -15.65
+              ],
+              [
+                -55.99940000000004,
+                -15.6502
+              ],
+              [
+                -55.99829999999997,
+                -15.6508
+              ],
+              [
+                -55.99720000000002,
+                -15.6513
+              ],
+              [
+                -55.995900000000006,
+                -15.652
+              ],
+              [
+                -55.99580000000003,
+                -15.652
+              ],
+              [
+                -55.99509999999998,
+                -15.6522
+              ],
+              [
+                -55.9948,
+                -15.6524
+              ],
+              [
+                -55.992399999999975,
+                -15.6534
+              ],
+              [
+                -55.9914,
+                -15.6538
+              ],
+              [
+                -55.9905,
+                -15.6541
+              ],
+              [
+                -55.99029999999999,
+                -15.6541
+              ],
+              [
+                -55.98900000000003,
+                -15.6547
+              ],
+              [
+                -55.986699999999985,
+                -15.6557
+              ],
+              [
+                -55.982200000000034,
+                -15.6576
+              ],
+              [
+                -55.9812,
+                -15.6579
+              ],
+              [
+                -55.98070000000001,
+                -15.6579
+              ],
+              [
+                -55.98040000000003,
+                -15.6578
+              ],
+              [
+                -55.9803,
+                -15.6576
+              ],
+              [
+                -55.98019999999997,
+                -15.657
+              ],
+              [
+                -55.979600000000005,
+                -15.6543
+              ],
+              [
+                -55.9794,
+                -15.6517
+              ],
+              [
+                -55.97910000000002,
+                -15.649
+              ],
+              [
+                -55.9787,
+                -15.6459
+              ],
+              [
+                -55.9785,
+                -15.6447
+              ],
+              [
+                -55.9785,
+                -15.6446
+              ],
+              [
+                -55.978399999999965,
+                -15.6435
+              ],
+              [
+                -55.97500000000002,
+                -15.6445
+              ],
+              [
+                -55.97320000000002,
+                -15.6452
+              ],
+              [
+                -55.97289999999998,
+                -15.6451
+              ],
+              [
+                -55.97180000000003,
+                -15.643
+              ],
+              [
+                -55.971000000000004,
+                -15.6414
+              ],
+              [
+                -55.970699999999965,
+                -15.6406
+              ],
+              [
+                -55.969899999999996,
+                -15.6391
+              ],
+              [
+                -55.969600000000014,
+                -15.6384
+              ],
+              [
+                -55.96940000000001,
+                -15.6381
+              ],
+              [
+                -55.96940000000001,
+                -15.6376
+              ],
+              [
+                -55.968500000000006,
+                -15.6376
+              ]
+            ]
+          ],
+          "type": "Polygon"
+        },
+        "way": {
+          "coordinates": [
+            [
+              -55.94206094741822,
+              -15.633601491666157
+            ],
+            [
+              -55.94212263822556,
+              -15.633738389553223
+            ],
+            [
+              -55.94216287136078,
+              -15.633779717199255
+            ],
+            [
+              -55.94222456216813,
+              -15.63382104483693
+            ],
+            [
+              -55.942337214946754,
+              -15.633826210791067
+            ],
+            [
+              -55.942452549934394,
+              -15.633818461859823
+            ],
+            [
+              -55.942483208494195,
+              -15.633881879211312
+            ],
+            [
+              -55.94317000000001,
+              -15.635579668180641
+            ],
+            [
+              -55.94505740262031,
+              -15.63489384731192
+            ],
+            [
+              -55.94532000000004,
+              -15.63479
+            ],
+            [
+              -55.94603000000001,
+              -15.636550000000002
+            ],
+            [
+              -55.94612000000001,
+              -15.636830000000002
+            ],
+            [
+              -55.94614999999999,
+              -15.636800000000001
+            ],
+            [
+              -55.94623999999999,
+              -15.636750000000001
+            ],
+            [
+              -55.94654000000003,
+              -15.636650000000001
+            ],
+            [
+              -55.946770000000015,
+              -15.63653
+            ],
+            [
+              -55.947220000000016,
+              -15.636330000000001
+            ],
+            [
+              -55.947670000000016,
+              -15.636160000000002
+            ],
+            [
+              -55.94875000000002,
+              -15.635760000000001
+            ],
+            [
+              -55.950469999999996,
+              -15.635100000000001
+            ],
+            [
+              -55.95224000000002,
+              -15.634450000000001
+            ],
+            [
+              -55.953100000000006,
+              -15.634110000000002
+            ],
+            [
+              -55.953520000000026,
+              -15.63395
+            ],
+            [
+              -55.95607908794403,
+              -15.633030540639975
+            ],
+            [
+              -55.959461483783684,
+              -15.631754582038933
+            ],
+            [
+              -55.962445735931404,
+              -15.630538054630833
+            ],
+            [
+              -55.96255838871003,
+              -15.630478645196536
+            ],
+            [
+              -55.96259862184525,
+              -15.630478645196536
+            ],
+            [
+              -55.962638854980476,
+              -15.630481228215778
+            ],
+            [
+              -55.96266835927963,
+              -15.630507058406398
+            ],
+            [
+              -55.96269518136979,
+              -15.630535471612303
+            ],
+            [
+              -55.96285385076999,
+              -15.630936488684128
+            ],
+            [
+              -55.96332854348179,
+              -15.631952258797055
+            ],
+            [
+              -55.96383000000003,
+              -15.63301
+            ],
+            [
+              -55.96393999999998,
+              -15.63319
+            ],
+            [
+              -55.96429999999998,
+              -15.633600000000001
+            ],
+            [
+              -55.966470000000015,
+              -15.635840000000002
+            ],
+            [
+              -55.96672000000001,
+              -15.63606
+            ],
+            [
+              -55.967089999999985,
+              -15.636310000000002
+            ],
+            [
+              -55.96800000000002,
+              -15.636770000000002
+            ],
+            [
+              -55.968650000000025,
+              -15.637110000000002
+            ],
+            [
+              -55.96879999999999,
+              -15.63718
+            ],
+            [
+              -55.96888000000001,
+              -15.637190000000002
+            ],
+            [
+              -55.96895000000001,
+              -15.637210000000001
+            ],
+            [
+              -55.96904000000001,
+              -15.63723
+            ],
+            [
+              -55.96923000000004,
+              -15.637240000000002
+            ],
+            [
+              -55.969359999999995,
+              -15.637200000000002
+            ],
+            [
+              -55.96941000000004,
+              -15.637160000000002
+            ],
+            [
+              -55.969479999999976,
+              -15.63713
+            ],
+            [
+              -55.969569999999976,
+              -15.63713
+            ],
+            [
+              -55.96964000000003,
+              -15.637150000000002
+            ],
+            [
+              -55.96969999999999,
+              -15.637200000000002
+            ],
+            [
+              -55.96974,
+              -15.637260000000001
+            ],
+            [
+              -55.969749999999976,
+              -15.637350000000001
+            ],
+            [
+              -55.969780000000014,
+              -15.637500000000001
+            ],
+            [
+              -55.96983999999998,
+              -15.637900000000002
+            ],
+            [
+              -55.96998000000002,
+              -15.638190000000002
+            ],
+            [
+              -55.97034000000002,
+              -15.638930000000002
+            ],
+            [
+              -55.97108000000003,
+              -15.64042
+            ],
+            [
+              -55.97144000000003,
+              -15.641200000000001
+            ],
+            [
+              -55.97222999999997,
+              -15.642800000000001
+            ],
+            [
+              -55.97315000000003,
+              -15.644680000000001
+            ],
+            [
+              -55.97561,
+              -15.643897
+            ],
+            [
+              -55.978409,
+              -15.642999
+            ],
+            [
+              -55.97879111766815,
+              -15.642892259398819
+            ],
+            [
+              -55.97899496555329,
+              -15.644571113216196
+            ],
+            [
+              -55.97921,
+              -15.646085
+            ],
+            [
+              -55.979556,
+              -15.648774
+            ],
+            [
+              -55.979806,
+              -15.651486
+            ],
+            [
+              -55.98006784915925,
+              -15.654212633045143
+            ],
+            [
+              -55.98026633262635,
+              -15.655307703255968
+            ],
+            [
+              -55.9806901216507,
+              -15.656924470721883
+            ],
+            [
+              -55.98078131675721,
+              -15.657244723463087
+            ],
+            [
+              -55.98121315240861,
+              -15.657125920085374
+            ],
+            [
+              -55.981854200363166,
+              -15.656965793684433
+            ],
+            [
+              -55.98227262496949,
+              -15.656805667158054
+            ],
+            [
+              -55.986381769180305,
+              -15.655137244599159
+            ],
+            [
+              -55.98879039287568,
+              -15.654150647763474
+            ],
+            [
+              -55.990110039711006,
+              -15.653613441201895
+            ],
+            [
+              -55.99057756312868,
+              -15.653411988377439
+            ],
+            [
+              -55.991874933242805,
+              -15.652864448928634
+            ],
+            [
+              -55.993607640266426,
+              -15.652130950388306
+            ],
+            [
+              -55.994873642921455,
+              -15.651604069531391
+            ],
+            [
+              -55.99620401859284,
+              -15.651082352835493
+            ],
+            [
+              -55.99795281887055,
+              -15.65034884790309
+            ],
+            [
+              -55.99844098091126,
+              -15.650162888488126
+            ],
+            [
+              -55.99915312813755,
+              -15.64984762272421
+            ],
+            [
+              -55.999808648724525,
+              -15.649577317851925
+            ],
+            [
+              -56.00050172023771,
+              -15.649292402202532
+            ],
+            [
+              -56.00186612268453,
+              -15.64875853885608
+            ],
+            [
+              -56.00262342576025,
+              -15.648528132850789
+            ],
+            [
+              -56.00303292274476,
+              -15.648393682819927
+            ],
+            [
+              -56.00352108478547,
+              -15.648292953861588
+            ],
+            [
+              -56.00589672023773,
+              -15.647342697415178
+            ],
+            [
+              -56.00814521312714,
+              -15.646415750000001
+            ],
+            [
+              -56.00908000000004,
+              -15.646030000000001
+            ],
+            [
+              -56.00989000000004,
+              -15.645640000000002
+            ],
+            [
+              -56.01048000000003,
+              -15.645410000000002
+            ],
+            [
+              -56.011030000000005,
+              -15.64516
+            ],
+            [
+              -56.011750000000006,
+              -15.64492
+            ],
+            [
+              -56.01198999999997,
+              -15.644850000000002
+            ],
+            [
+              -56.01323,
+              -15.64434
+            ],
+            [
+              -56.013829999999984,
+              -15.64413
+            ],
+            [
+              -56.017526499999974,
+              -15.6426215
+            ],
+            [
+              -56.01922000000002,
+              -15.641930000000002
+            ],
+            [
+              -56.01956999999999,
+              -15.64173
+            ],
+            [
+              -56.02001999999999,
+              -15.641480000000001
+            ],
+            [
+              -56.021169999999984,
+              -15.641040000000002
+            ],
+            [
+              -56.02134000000001,
+              -15.640970000000001
+            ],
+            [
+              -56.02217853069306,
+              -15.640632242123388
+            ],
+            [
+              -56.02261573076249,
+              -15.64048501727497
+            ],
+            [
+              -56.02316290140153,
+              -15.640244808084347
+            ],
+            [
+              -56.02390463558197,
+              -15.639932277646755
+            ],
+            [
+              -56.02453377546317,
+              -15.639716111259037
+            ],
+            [
+              -56.025103906745926,
+              -15.63946341684082
+            ],
+            [
+              -56.02526843547822,
+              -15.63926588814459
+            ],
+            [
+              -56.025386452674866,
+              -15.639069587012601
+            ],
+            [
+              -56.025456355819756,
+              -15.638858554613682
+            ],
+            [
+              -56.02549642324448,
+              -15.638687315846846
+            ],
+            [
+              -56.02555811405182,
+              -15.638514260422172
+            ],
+            [
+              -56.0256627202034,
+              -15.638429024114448
+            ],
+            [
+              -56.02580755949021,
+              -15.638359285290813
+            ],
+            [
+              -56.025930941104896,
+              -15.638359285290813
+            ],
+            [
+              -56.026051640510566,
+              -15.638387697407008
+            ],
+            [
+              -56.02615892887116,
+              -15.638436772871167
+            ],
+            [
+              -56.02624475955964,
+              -15.638511677504274
+            ],
+            [
+              -56.02631717920304,
+              -15.638697647509352
+            ],
+            [
+              -56.02635750793456,
+              -15.638899748912124
+            ],
+            [
+              -56.026483476161964,
+              -15.639116079402978
+            ],
+            [
+              -56.0266336798668,
+              -15.63926588814459
+            ],
+            [
+              -56.026834845542915,
+              -15.639353707011104
+            ],
+            [
+              -56.02707356214524,
+              -15.63942602840229
+            ],
+            [
+              -56.027486622333534,
+              -15.639488018145833
+            ],
+            [
+              -56.02855414152146,
+              -15.63956808820345
+            ],
+            [
+              -56.02940000000001,
+              -15.63972
+            ],
+            [
+              -56.030629999999974,
+              -15.639830000000002
+            ],
+            [
+              -56.03214000000003,
+              -15.639930000000001
+            ],
+            [
+              -56.03307000000001,
+              -15.639980000000001
+            ],
+            [
+              -56.03372999999999,
+              -15.640030000000001
+            ],
+            [
+              -56.03439000000003,
+              -15.640070000000001
+            ],
+            [
+              -56.03485999999998,
+              -15.640120000000001
+            ],
+            [
+              -56.035529999999994,
+              -15.64023
+            ],
+            [
+              -56.03610000000003,
+              -15.64028
+            ],
+            [
+              -56.03699,
+              -15.640260000000001
+            ],
+            [
+              -56.037450000000035,
+              -15.64019
+            ],
+            [
+              -56.03786000000002,
+              -15.64009
+            ],
+            [
+              -56.038400000000024,
+              -15.63991
+            ],
+            [
+              -56.03863999999999,
+              -15.63981
+            ],
+            [
+              -56.03907000000004,
+              -15.639600000000002
+            ],
+            [
+              -56.03960000000001,
+              -15.63925
+            ],
+            [
+              -56.04030999999998,
+              -15.638770000000001
+            ],
+            [
+              -56.041709999999966,
+              -15.637800000000002
+            ],
+            [
+              -56.04275999999999,
+              -15.637080000000001
+            ],
+            [
+              -56.04341999999997,
+              -15.636580000000002
+            ],
+            [
+              -56.04376000000002,
+              -15.636300000000002
+            ],
+            [
+              -56.04476,
+              -15.635660000000001
+            ],
+            [
+              -56.04514,
+              -15.6354
+            ],
+            [
+              -56.04530999999997,
+              -15.635280000000002
+            ],
+            [
+              -56.045830000000024,
+              -15.634970000000001
+            ],
+            [
+              -56.04617999999999,
+              -15.634770000000001
+            ],
+            [
+              -56.04854999999998,
+              -15.633270000000001
+            ],
+            [
+              -56.05096000000003,
+              -15.631660000000002
+            ],
+            [
+              -56.05260481547543,
+              -15.630533108618655
+            ],
+            [
+              -56.053999999999974,
+              -15.629500000000002
+            ],
+            [
+              -56.05450999999999,
+              -15.629120000000002
+            ],
+            [
+              -56.05538999999999,
+              -15.628630000000001
+            ],
+            [
+              -56.05673999999999,
+              -15.627740000000001
+            ],
+            [
+              -56.05795999999998,
+              -15.626900000000001
+            ],
+            [
+              -56.058899999999994,
+              -15.626210000000002
+            ],
+            [
+              -56.06006000000002,
+              -15.625340000000001
+            ],
+            [
+              -56.06088999999997,
+              -15.624760000000002
+            ],
+            [
+              -56.06121000000002,
+              -15.624530000000002
+            ],
+            [
+              -56.06139000000002,
+              -15.62433
+            ],
+            [
+              -56.062059999999974,
+              -15.62381
+            ],
+            [
+              -56.06241,
+              -15.623540000000002
+            ],
+            [
+              -56.06362999999999,
+              -15.62254
+            ],
+            [
+              -56.06560000000002,
+              -15.620870000000002
+            ],
+            [
+              -56.06606999999997,
+              -15.62048
+            ],
+            [
+              -56.06621999999999,
+              -15.620300000000002
+            ],
+            [
+              -56.06660999999997,
+              -15.619840000000002
+            ],
+            [
+              -56.067020000000014,
+              -15.619520000000001
+            ],
+            [
+              -56.067409999999995,
+              -15.61917
+            ],
+            [
+              -56.06772999999998,
+              -15.618910000000001
+            ],
+            [
+              -56.067920000000015,
+              -15.61879
+            ],
+            [
+              -56.06819999999999,
+              -15.618620000000002
+            ],
+            [
+              -56.068460000000016,
+              -15.61841
+            ],
+            [
+              -56.06960000000004,
+              -15.61743
+            ],
+            [
+              -56.07104000000004,
+              -15.616150000000001
+            ],
+            [
+              -56.07168999999999,
+              -15.615570000000002
+            ],
+            [
+              -56.072670000000016,
+              -15.614740000000001
+            ],
+            [
+              -56.073440000000005,
+              -15.614060000000002
+            ],
+            [
+              -56.07407999999998,
+              -15.61353
+            ],
+            [
+              -56.07439999999997,
+              -15.613270000000002
+            ],
+            [
+              -56.0745,
+              -15.613220000000002
+            ],
+            [
+              -56.07465000000002,
+              -15.61311
+            ],
+            [
+              -56.07487000000003,
+              -15.612910000000001
+            ],
+            [
+              -56.07523000000003,
+              -15.6126
+            ],
+            [
+              -56.07612,
+              -15.61184
+            ],
+            [
+              -56.077958,
+              -15.610145
+            ],
+            [
+              -56.07961,
+              -15.608830000000001
+            ],
+            [
+              -56.080780000000004,
+              -15.607800000000001
+            ],
+            [
+              -56.08213000000001,
+              -15.606650000000002
+            ],
+            [
+              -56.0834,
+              -15.60546
+            ],
+            [
+              -56.08578175306321,
+              -15.603461065753635
+            ],
+            [
+              -56.087900698184974,
+              -15.601688873315997
+            ],
+            [
+              -56.08804821968079,
+              -15.601613955222668
+            ],
+            [
+              -56.08814477920533,
+              -15.60160878845661
+            ],
+            [
+              -56.088268160820014,
+              -15.601593288157629
+            ],
+            [
+              -56.08838000000003,
+              -15.60161
+            ],
+            [
+              -56.08932000000004,
+              -15.601820000000002
+            ],
+            [
+              -56.09004237499999,
+              -15.601952378116623
+            ],
+            [
+              -56.091499999999996,
+              -15.602250000000002
+            ],
+            [
+              -56.092989999999986,
+              -15.60256
+            ],
+            [
+              -56.093219,
+              -15.602559
+            ],
+            [
+              -56.094209999999975,
+              -15.60279
+            ],
+            [
+              -56.094780000000014,
+              -15.60284
+            ],
+            [
+              -56.09537,
+              -15.602800000000002
+            ],
+            [
+              -56.09546,
+              -15.602590000000001
+            ],
+            [
+              -56.09549000000004,
+              -15.602330000000002
+            ],
+            [
+              -56.09554000000003,
+              -15.60204
+            ],
+            [
+              -56.09564,
+              -15.601780000000002
+            ],
+            [
+              -56.09581053256989,
+              -15.601528703565954
+            ],
+            [
+              -56.09623432159424,
+              -15.601156695922132
+            ],
+            [
+              -56.09648376703262,
+              -15.600950024717465
+            ],
+            [
+              -56.09655886888505,
+              -15.600844105644402
+            ],
+            [
+              -56.096601784229286,
+              -15.600733019728542
+            ],
+            [
+              -56.095494031906135,
+              -15.599725493559573
+            ],
+            [
+              -56.09448485746384,
+              -15.59867017243758
+            ],
+            [
+              -56.09557543601039,
+              -15.597784781566189
+            ],
+            [
+              -56.095775521164,
+              -15.597622749458472
+            ],
+            [
+              -56.096124351024635,
+              -15.597361662746714
+            ]
+          ],
+          "type": "LineString"
+        },
+        "metaCampos": [],
+        "sentido": "ida",
+        "codigosIntegracao": [
+          "89"
+        ],
+        "raioTrajeto": 50,
+        "id": "5672958ca4756a9957dbd7f9"
+      }
+    ],
+    "veiculos": [
+      {
+        "descModeloVeiculo": "Onibus urbano - Ar Condicionado",
+        "idModeloVeiculo": 89,
+        "nomeEmpresa": "Caribus Transportes",
+        "idEmpresa": 2270,
+        "prefixo": "3506",
+        "id": 74778
+      },
+      {
+        "descModeloVeiculo": "Onibus urbano - Ar Condicionado",
+        "idModeloVeiculo": 89,
+        "nomeEmpresa": "Caribus Transportes",
+        "idEmpresa": 2270,
+        "prefixo": "3020",
+        "id": 63309
+      },
+      {
+        "descModeloVeiculo": "Onibus urbano - Ar Condicionado",
+        "idModeloVeiculo": 89,
+        "nomeEmpresa": "Caribus Transportes",
+        "idEmpresa": 2270,
+        "prefixo": "3503",
+        "id": 74783
+      },
+      {
+        "descModeloVeiculo": "Onibus urbano - Ar Condicionado",
+        "idModeloVeiculo": 89,
+        "nomeEmpresa": "Caribus Transportes",
+        "idEmpresa": 2270,
+        "prefixo": "3098",
+        "id": 63769
+      },
+      {
+        "descModeloVeiculo": "Onibus urbano - Ar Condicionado",
+        "idModeloVeiculo": 89,
+        "nomeEmpresa": "Caribus Transportes",
+        "idEmpresa": 2270,
+        "prefixo": "3056",
+        "id": 63756
+      },
+      {
+        "descModeloVeiculo": "Onibus urbano - Ar Condicionado",
+        "idModeloVeiculo": 89,
+        "nomeEmpresa": "Caribus Transportes",
+        "idEmpresa": 2270,
+        "prefixo": "3028",
+        "id": 63314
+      },
+      {
+        "descModeloVeiculo": "Onibus urbano - Ar Condicionado",
+        "idModeloVeiculo": 89,
+        "nomeEmpresa": "Caribus Transportes",
+        "idEmpresa": 2270,
+        "prefixo": "3022",
+        "id": 62872
+      },
+      {
+        "descModeloVeiculo": "Onibus urbano - Ar Condicionado",
+        "idModeloVeiculo": 89,
+        "nomeEmpresa": "Caribus Transportes",
+        "idEmpresa": 2270,
+        "prefixo": "3092",
+        "id": 63763
+      },
+      {
+        "descModeloVeiculo": "Onibus urbano - Ar Condicionado",
+        "idModeloVeiculo": 89,
+        "nomeEmpresa": "Caribus Transportes",
+        "idEmpresa": 2270,
+        "prefixo": "3089",
+        "id": 63760
+      },
+      {
+        "descModeloVeiculo": "Onibus urbano - Ar Condicionado",
+        "idModeloVeiculo": 89,
+        "nomeEmpresa": "Caribus Transportes",
+        "idEmpresa": 2270,
+        "prefixo": "3015",
+        "id": 63318
+      },
+      {
+        "descModeloVeiculo": "Onibus urbano - Ar Condicionado",
+        "idModeloVeiculo": 89,
+        "nomeEmpresa": "Caribus Transportes",
+        "idEmpresa": 2270,
+        "prefixo": "3041",
+        "id": 62896
+      },
+      {
+        "descModeloVeiculo": "Onibus urbano - Ar Condicionado",
+        "idModeloVeiculo": 89,
+        "nomeEmpresa": "Caribus Transportes",
+        "idEmpresa": 2270,
+        "prefixo": "3054",
+        "id": 62905
+      },
+      {
+        "descModeloVeiculo": "Onibus urbano - Ar Condicionado",
+        "idModeloVeiculo": 89,
+        "nomeEmpresa": "Caribus Transportes",
+        "idEmpresa": 2270,
+        "prefixo": "3093",
+        "id": 63764
+      },
+      {
+        "descModeloVeiculo": "Onibus urbano - Ar Condicionado",
+        "idModeloVeiculo": 89,
+        "nomeEmpresa": "Caribus Transportes",
+        "idEmpresa": 2270,
+        "prefixo": "3042",
+        "id": 74368
+      },
+      {
+        "descModeloVeiculo": "Onibus urbano - Ar Condicionado",
+        "idModeloVeiculo": 89,
+        "nomeEmpresa": "Caribus Transportes",
+        "idEmpresa": 2270,
+        "prefixo": "3053",
+        "id": 63754
+      },
+      {
+        "descModeloVeiculo": "Onibus urbano - Ar Condicionado",
+        "idModeloVeiculo": 89,
+        "nomeEmpresa": "Caribus Transportes",
+        "idEmpresa": 2270,
+        "prefixo": "3044",
+        "id": 74364
+      },
+      {
+        "descModeloVeiculo": "Onibus urbano - Ar Condicionado",
+        "idModeloVeiculo": 89,
+        "nomeEmpresa": "Caribus Transportes",
+        "idEmpresa": 2270,
+        "prefixo": "3033",
+        "id": 72599
+      }
+    ],
+    "empresas": [
+      {
+        "id": 2270,
+        "nome": "Expresso NS"
+      },
+      {
+        "nome": "Caribus Transportes",
+        "id": 2270
+      }
+    ],
+    "validaViagemFinal": 0,
+    "velocidadePontoControle": 0,
+    "copilotoHabilitado": false,
+    "validaVelocidadePontoControle": false,
+    "excluido": false,
+    "dataGeracaoCarga": null,
+    "atualizacao": "2015-12-17T10:59:24.134Z",
+    "arrastoAutomatico": false,
+    "consorcios": [
+      {
+        "_id": "69e966f3a7c92833f3335779",
+        "consorcio": "Linhas NS",
+        "consorcioId": 99
+      }
+    ],
+    "consorcio": {
+      "consorcioId": 99,
+      "consorcio": "Linhas NS"
+    },
+    "inverterLinha": false,
+    "id": "5672958ca4756a9957dbd7fb"
+  }
+]

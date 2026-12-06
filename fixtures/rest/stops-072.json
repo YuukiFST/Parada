@@ -1,0 +1,67 @@
+{
+  "_note": "one GET /mapaExterno/linha/1170/pontos/{trajetoId} per trajeto, keyed here by sentido",
+  "unico": [
+    {
+      "_id": "577acd906c412bd61a7aaee5",
+      "nome": "GARAGEM CARIBUS",
+      "id_migracao": 95259,
+      "identificador": "GARAGEM CARIBUS",
+      "id": "577acd906c412bd61a7aaee5",
+      "porcentagemTrajeto": -0.08,
+      "isIncial": true,
+      "isFinal": true
+    },
+    {
+      "_id": "57a74dd40a45025f7437b7e6",
+      "nome": "1  NOVO MILÊNIO",
+      "id_migracao": 97611,
+      "id": "57a74dd40a45025f7437b7e6",
+      "porcentagemTrajeto": 0.7997129293967469
+    },
+    {
+      "_id": "574dd644557332fc2618b709",
+      "nome": "TERMINAL CPA 3",
+      "id_migracao": 86530,
+      "identificador": "",
+      "id": "574dd644557332fc2618b709",
+      "porcentagemTrajeto": 11.432651812184272
+    },
+    {
+      "_id": "574de78c72a6f6c41b849261",
+      "nome": "1 P. AV. CURIO C",
+      "id_migracao": 87332,
+      "identificador": "",
+      "id": "574de78c72a6f6c41b849261",
+      "porcentagemTrajeto": 15.310260506025402
+    },
+    {
+      "_id": "574de78c72a6f6c41b849223",
+      "nome": "1ª ROTATÓRIA",
+      "id_migracao": 87025,
+      "id": "574de78c72a6f6c41b849223",
+      "porcentagemTrajeto": 28.75818524668005
+    },
+    {
+      "_id": "57817ced83c8d5886f8c757d",
+      "nome": "IGREJA CATÓLICA - JD. UMURAMA",
+      "id_migracao": 96743,
+      "id": "57817ced83c8d5886f8c757d",
+      "porcentagemTrajeto": 43.6830683835314
+    },
+    {
+      "_id": "574de78c72a6f6c41b84920a",
+      "nome": "ATACADÃO - F. CORREA",
+      "id_migracao": 86903,
+      "identificador": "",
+      "id": "574de78c72a6f6c41b84920a",
+      "porcentagemTrajeto": 63.636471988591225
+    },
+    {
+      "_id": "574de78c72a6f6c41b84917c",
+      "nome": "BEIRA RIO MAT. DE CONTRUÇÃO",
+      "id_migracao": 86860,
+      "id": "574de78c72a6f6c41b84917c",
+      "porcentagemTrajeto": 64.53277676930263
+    }
+  ]
+}

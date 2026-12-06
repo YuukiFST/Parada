@@ -1,0 +1,5 @@
+{
+  "_request": "/mapaExterno/forecast/trajeto/previsao/1170/574de78c72a6f6c41b849223/5b6b0924d9a53c0a13d63258",
+  "_note": "path = /{clienteId}/{pontoId}/{trajetoId}",
+  "response": []
+}

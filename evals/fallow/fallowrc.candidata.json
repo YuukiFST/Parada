@@ -1,0 +1,25 @@
+{
+  "$schema": "../../node_modules/fallow/schema.json",
+  "ignorePatterns": [
+    "docs/**",
+    "fixtures/**",
+    "public/data/**",
+    "e2e/.dist/**",
+    ".perf/.dist/**",
+    "evals/**"
+  ],
+  "entry": [
+    "index.html",
+    "functions/api/*.ts",
+    "scripts/*.ts",
+    "scripts/*.mjs",
+    "scripts/eval/*.ts",
+    "e2e/run.mjs",
+    "e2e/playwright.config.ts",
+    "e2e/vite.config.ts",
+    "e2e/specs/*.spec.ts",
+    "e2e/support/make-snapshot.mjs",
+    ".perf/perf.mjs"
+  ],
+  "ignoreDependencies": ["bun", "@playwright/test"]
+}
