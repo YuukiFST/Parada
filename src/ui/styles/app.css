@@ -1156,12 +1156,6 @@ body > #app > .nav {
   margin: 0;
   font-weight: var(--weight-medium);
 }
-.follow {
-  display: flex;
-}
-.follow .btn {
-  flex: none;
-}
 
 /* ---------------------------------------------------------------- states */
 
@@ -1501,15 +1495,16 @@ body > #app > .nav {
   right: 0;
 }
 
-/* Map card: the line or bus over the map, where the status chip sits (phone); inline at the top of
-   the side panel (desktop). */
+/* Map card: the line over the map, one row, where the status chip sits (phone); inline at the top
+   of the side panel (desktop). 56 px with a name of up to two lines. */
 .map-card {
   flex: 1;
   min-width: 0;
   display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-1) 0 var(--space-2);
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 56px;
+  padding: var(--space-1) 0;
   background: var(--color-bg-surface);
   border: 1px solid transparent;
   border-radius: var(--radius-floating);
@@ -1521,94 +1516,30 @@ body > #app > .nav {
   border-radius: 0;
   padding-top: 0;
 }
-.map-card-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--space-2);
-  min-height: var(--hit);
+.map-card > .badge:first-child {
+  margin-inline-start: var(--space-2);
 }
-.map-card-row > .badge:first-child {
+.map-card.is-inline > .badge:first-child {
   margin-inline-start: var(--pad-x);
 }
-/* The name on its own row, whole, with the destination under it. */
 .map-card-title {
-  order: 1;
-  flex: 0 0 100%;
+  flex: 1;
   min-width: 0;
   margin: 0;
-  padding: var(--space-1) var(--pad-x) 0;
   overflow-wrap: anywhere;
-  font-size: var(--size-label-16);
-  line-height: var(--lh-label-16);
+  text-wrap: balance;
+  font-size: var(--size-label-14);
+  line-height: var(--lh-label-13);
   font-weight: var(--weight-strong);
-}
-.map-card-dest:not(.sr-only) {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  margin: 0 var(--pad-x);
-  font-size: var(--size-label-14);
-  line-height: var(--lh-label-14);
-  font-weight: var(--weight-medium);
-}
-/* The bus beside its plate: "Carro 4114" and the direction. */
-.map-card-aside {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--space-2);
-  padding-inline-end: var(--pad-x);
-  font-size: var(--size-label-14);
-  line-height: var(--lh-label-14);
-  font-weight: var(--weight-medium);
-}
-/* Sheet at full (foldedCardPx in src/state/layout.ts): one row, swapped with no animation. */
-.map-card.is-folded {
-  padding-bottom: var(--space-1);
-}
-.is-folded > .map-card-row {
-  flex-wrap: nowrap;
-}
-.map-card-warn {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-}
-.map-card-aside > .map-card-facts:not(.sr-only) {
-  flex: 0 0 100%;
-  padding: 0;
-}
-/* The long half of a fact: the open card only. */
-.is-folded .fact-more {
-  display: none;
-}
-.is-folded .map-card-dest:not(.sr-only) {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  display: block;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 /* The actions end with an edge button (the star), whose own margin puts its ink on the edge. */
 .map-card-actions {
   flex: none;
-  margin-inline-start: auto;
   display: flex;
   align-items: center;
 }
-.map-card-facts:not(.sr-only) {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-2);
-  padding: 0 var(--pad-x);
+.map-card-actions > * + * {
+  margin-inline-start: calc(-1 * var(--space-2));
 }
 
 /* A notification shown on screen (no permission, src/state/notify.ts). */
@@ -1636,4 +1567,16 @@ body > #app > .nav {
     --color-border: var(--color-text-primary);
     --color-border-subtle: var(--color-text-primary);
   }
+}
+
+/* A view arriving in the sheet, and a live figure replaced by its new value. */
+@keyframes view-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+.tick {
+  display: inline-block;
+  animation: view-in var(--dur-swap) var(--ease-out);
 }

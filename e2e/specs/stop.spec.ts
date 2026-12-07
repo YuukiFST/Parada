@@ -181,11 +181,13 @@ test('offline, the stop and the bus never say "ao vivo"', async ({ page, context
 
   // A bus opened while online, then the connection drops: the card names the cause, not "ao vivo".
   await liveRows(page).first().click();
-  const card = page.locator('.map-card');
-  await expect(card).toContainText('ao vivo');
+  const bus = panel(page).getByRole('region', { name: 'Este ônibus' });
+  await expect(bus.locator('.live-dot')).toHaveCount(1);
   await context.setOffline(true);
-  await expect(card).toContainText('sem conexão: posição da última atualização');
-  await expect(card).not.toContainText('ao vivo');
+  await expect(bus.getByRole('heading', { level: 2 })).toContainText(
+    'sem conexão: posição da última atualização',
+  );
+  await expect(bus.locator('.live-dot')).toHaveCount(0);
 });
 
 test('at rest, a bus shows its direction, next stop with its trust and the stop it passed', async ({
@@ -207,8 +209,8 @@ test('at rest, a bus shows its direction, next stop with its trust and the stop 
     }),
   ).toBeVisible();
   await expect(rest).toContainText(/Passou por .+/);
-  // The whole block is above the tab bar at rest.
-  const box = await rest.boundingBox();
+  // Everything down to speed, route and interval is above the tab bar at rest.
+  const box = await rest.locator('[data-peek-end]').boundingBox();
   const nav = await page.getByRole('navigation', { name: 'Navegação principal' }).boundingBox();
   expect(box!.y + box!.height).toBeLessThanOrEqual(nav!.y + 0.5);
 });

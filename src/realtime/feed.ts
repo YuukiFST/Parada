@@ -94,6 +94,7 @@ interface ParsedVehicle {
   lineNumber: string | null;
   trajetoId: string | null;
   dir: 0 | 1 | null;
+  empresa?: string | null;
 }
 
 /** Defensive validation of one slim vehicle; null drops it. */
@@ -119,6 +120,7 @@ export function parseVehicle(x: unknown): ParsedVehicle | null {
     lineNumber: optId(x.n),
     trajetoId: optId(x.p),
     dir: x.d === 0 || x.d === 1 ? x.d : null,
+    empresa: optId(x.e),
   };
 }
 
@@ -298,6 +300,7 @@ export function createFeedWith(deps: FeedDeps, handlers: FeedHandlers): SubsetFe
       sentido: p.dir === 0 ? 'ida' : p.dir === 1 ? 'volta' : null,
       progressPct: null,
       passengers: null,
+      empresa: p.empresa ?? null,
       etaByStopSec: {},
       ignition: true,
       offRoute: false,

@@ -16,7 +16,7 @@
  *
  * Compact wire format (`f: 2`), one array per vehicle in a fixed order:
  *
- *   { now, stale?, updatedAt, f: 2, v: [[i, l, a, o, b, s, dt, r, n, p, d], ...] }
+ *   { now, stale?, updatedAt, f: 2, v: [[i, l, a, o, b, s, dt, r, n, p, d, e], ...] }
  *
  * `a`/`o` are lat/lon × 1e6 as integers (the same 6 decimals as the legacy format, no precision
  * lost), `dt` the fix time in seconds relative to `round(updatedAt / 1000)`; the other fields are
@@ -184,6 +184,7 @@ export type CompactVehicle = [
   string | null,
   string | null,
   0 | 1 | null,
+  (string | null)?,
 ];
 
 /** Compact JSON (`f: 2`) of a body, without the response-time fields. */
@@ -201,6 +202,7 @@ export function compactJson(body: SlimBody): string {
     x.n,
     x.p,
     x.d,
+    x.e ?? null,
   ]);
   return JSON.stringify({ updatedAt: body.updatedAt, f: 2, v });
 }
@@ -215,7 +217,7 @@ export function expandCompact(updatedAt: number, rows: unknown[]): unknown[] {
   const base = Math.round(updatedAt / 1000);
   return rows.map((r): Obj | null => {
     if (!Array.isArray(r)) return null;
-    const [i, l, a, o, b, s, dt, rr, n, p, d] = r as unknown[];
+    const [i, l, a, o, b, s, dt, rr, n, p, d, e] = r as unknown[];
     return {
       i,
       l,
@@ -228,6 +230,7 @@ export function expandCompact(updatedAt: number, rows: unknown[]): unknown[] {
       n,
       p,
       d,
+      e,
     };
   });
 }

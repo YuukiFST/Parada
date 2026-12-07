@@ -153,7 +153,7 @@ Tokens in `tokens.css` → "Panel content grid"; `node scripts/align-check.ts` m
   Map controls stack at the trailing edge and ride on top of the sheet.
 - **Snaps end on content boundaries** (owner, 2026-12-06: at 360 px the peek cut the "Favoritos" title in half).
   A snap height never cuts a text line or a control: what lies below the fold is hidden whole behind it.
-  Peek is measured from the open view, never a fixed value: the handle plus the view's header block, which ends at the last element marked `data-peek-end` (the tab's search field, the hint on Favoritos, the line view's direction selector), else at its `ViewHeader`, plus that block's bottom margin.
+  Peek is measured from the open view, never a fixed value: the handle plus the view's header block, which ends at the last element marked `data-peek-end` (the tab's search field, the hint on Favoritos, the line view's direction selector, the bus view's speed, route and interval), else at its `ViewHeader`, plus that block's bottom margin.
   Half is 50 % of the viewport moved up to the top of the first text line or control it would cut (or, when that would bring it within 40 px of the peek, down past it); full shows the panel to 64 px under the top, and its content scrolls.
   In the stop view half also reaches the end of the first live arrival row (`data-half-end`) when that fits under full, so a short phone opens on an arrival and not only on the header; with a destination (`para`) the destination's answer comes first and half keeps the plain rule.
   No snap is taller than the view's content (owner, 2026-12-06: "no wasted space"): a short list, a search with few results or an empty state ends the sheet under its last row, and the map and its controls take the rest.
@@ -169,18 +169,20 @@ Tokens in `tokens.css` → "Panel content grid"; `node scripts/align-check.ts` m
   With a back arrow the title starts after its 44 px hit area; the subtitle goes under them on the leading edge.
   Under the title, the facts flow as prose: the live dot (only when live), the bus count, "~48 min de viagem", the destination for single-direction lines.
 - Stop view order: header, arrivals by line, the timetable ("Mais tarde"), then "Como chegar aqui" and "Me avise" with its alerts, then the lines of the stop (owner, 2026-12-06: arrivals first).
-- Line card (owner, 2026-12-06: long names wrap, never cut): plate and actions on the first row, the line name whole on its own row (three lines for the longest, 78 characters, at 320 and 360 px), then "para <destino>" of the selected direction, two lines at most, then the facts.
-  With the sheet at full (or dragged over the card) it folds to one 54 px row: plate, destination on one line with an ellipsis, actions; the name and the facts stay for screen readers (owner, 2026-12-06).
-  While the positions are late or the live feed is down, the folded row shows that ("posições atrasadas", "posições indisponíveis", "sem posições ao vivo") in `--color-warn-text` in the destination's place, and the open card's count takes the same colour.
-  The swap has no animation, since it changes the layout, and the map keeps the unfolded card's padding, so folding never moves the camera.
-- Bus card: back, plate, "Carro 4091" and the direction on the first row, then the line name whole, the destination (two lines at most) and the facts, as in the line card.
-  Folded it keeps back, plate, "Carro 4091" and the direction, with the facts under them, so "posição antiga", "sem sinal" and "linha provável" are never hidden; at 320 px two of them may take one more line, and the sheet stops under it.
-  A bus with no line has its "Carro 4091" beside the empty plate.
-  Its sheet rests on one 56 px row, the next stop (two lines of name at most) with its `Eta` over the confidence bars, or on why there is no prediction.
-  The trust in words, the stop it passed and the position's age join the resting height only where the map still keeps 70 % of the screen (`data-peek-more`); an old position is named in the card at every size.
-- Direction selector: two equal segments, each with direction word and icon in its colour and a bus count; each segment's accessible name also says "para <destino>", and choosing one changes the destination in the card.
+- Line card: one row, over the map: plate, the line name whole (14/18 px), the timetable button and the star.
+  It is 56 px tall when the name fits two lines; a longer name grows it and is never cut.
+  It does not change with the sheet's height, and opening a bus of the line keeps it.
+  A bus with no line has the empty plate and "Sem linha informada".
+- The line's facts (bus count, trip time, length) open the sheet, above the direction selector.
+  While positions are late or the live feed is down they take `--color-warn-text` and stick to the top of the sheet.
+- Bus sheet, two heights (`data-two-snaps`: half and full are the same).
+  At rest: "Carro 4091", direction and destination, follow and close; the next stop with its `Eta` and confidence bars; a rail from the last stop to the next with the bus on it; "Passou por <ponto> às HH:MM" (the time only when two positions bracket the stop) and the position's age; speed, share and length of the route covered, and the timetable interval with "~".
+  At full: also the nearest stop, the next planned departure back ("programado"), the company, the time of the last position and the next stops.
+  The header sticks to the top, so "posição antiga", "sem sinal" and "sem conexão" are never scrolled away.
+- Direction selector: two equal segments, each with direction word and icon in its colour, a bus count and the destination.
+  The selected destination is shown whole, the other in two lines at most; the selection slides between them.
   With a probable count ("~2") the bus glyph is hidden under 360 px wide.
-- The sheet handle takes 36 px of the sheet and its 44 px touch target reaches 7 px over the map, so at rest the line view leaves the map at least 70 % of the height down to 320 × 568 px.
+- The sheet handle takes 36 px of the sheet and its 44 px touch target reaches 7 px over the map.
 - List rows share one leading slot 52 px wide, so names in a scanned list start on one edge ("Alignment").
   A vehicle row starts with "Carro 4091"; its meta line carries the direction tag and the position note, wrapping at a word.
 - Lines at a stop are plates without a frame; a duplicated line number adds its first destination on a second line under the plate.
@@ -211,7 +213,8 @@ The rules it follows:
 
 ## Motion
 
-- Sheet and the map-control stack: `--dur-sheet` 320 ms on `--ease-drawer`; round 1 rules that a drag release springs from its velocity and reduced motion snaps (shell engineer).
+- A view's content arrives with a fade and a 10 px rise over `--dur-enter` 320 ms; a new figure on the bus sheet enters over `--dur-swap` 260 ms.
+- Sheet and the map-control stack: `--dur-sheet` 420 ms on `--ease-drawer`, which overshoots slightly; round 1 rules that a drag release springs from its velocity and reduced motion snaps (shell engineer).
 - Press feedback: filled buttons `scale(0.97)` over `--dur-press` 120 ms; rows, cards, icon buttons and links take the selected step on `:active`, since the tap highlight is off.
 - Map camera: 600–700 ms eases on selection, 250 ms zoom steps, all zero under reduced motion.
 - `prefers-reduced-motion` removes every CSS transition and animation except the loading spinner.

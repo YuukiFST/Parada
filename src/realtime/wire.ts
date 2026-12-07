@@ -4,7 +4,7 @@
  * Upstream: GET https://mapamtu.hopto.org/api/vehicles (~135 KB, ~310 buses, refreshed every ~16 s).
  * The proxy keeps only what the client needs, under short keys:
  *
- *   { now, stale?, updatedAt, v: [{ i, l, a, o, b, s, t, r, n, p, d }] }
+ *   { now, stale?, updatedAt, v: [{ i, l, a, o, b, s, t, r, n, p, d, e }] }
  *
  * `now` is the proxy clock (ms epoch) at response time, so the client can estimate its own clock
  * offset. `updatedAt` is the upstream refresh instant (ms epoch). Speeds are km/h: checked against
@@ -25,6 +25,19 @@ export const patternKey = (headsign: string): string =>
     .toString(36)
     .padStart(3, '0');
 
+/**
+ * Bus companies: the upstream `empresa.id`, the one-letter code that travels and the name a rider
+ * reads. A company not listed here travels as null and is not shown.
+ */
+export const COMPANIES = [
+  ['vpar', 'v', 'VPAR'],
+  ['rapido', 'r', 'Rápido Cuiabá'],
+  ['caribus', 'b', 'Caribus'],
+  ['integracao', 'i', 'Integração'],
+  ['cmt', 'm', 'CMT'],
+  ['uniao', 'u', 'União'],
+] as const;
+
 export interface SlimVehicle {
   i: string; // upstream vehicle id
   l: string; // fleet number (label / prefixo)
@@ -37,6 +50,7 @@ export interface SlimVehicle {
   n: string | null; // route.short -> lineNumber
   p: string | null; // patternKey(headsign) when the bus has a pattern -> trajetoId
   d: 0 | 1 | null; // dir: 0 ida, 1 volta
+  e?: string | null; // company code (COMPANIES)
 }
 
 export interface SlimPayload {
@@ -59,6 +73,11 @@ function idString(x: unknown): string | null {
   if (typeof x === 'string') return x.length > 0 && x.length <= 64 ? x : null;
   if (finite(x)) return String(x);
   return null;
+}
+
+function companyCode(x: unknown): string | null {
+  const id = isObj(x) ? x.id : null;
+  return COMPANIES.find((c) => c[0] === id)?.[1] ?? null;
 }
 
 /** One upstream vehicle record -> slim record, or null when unusable (no id, position or time). */
@@ -88,6 +107,7 @@ export function slimVehicle(raw: unknown): SlimVehicle | null {
         ? null
         : patternKey(typeof raw.headsign === 'string' ? raw.headsign : ''),
     d: raw.dir === 0 || raw.dir === 1 ? raw.dir : null,
+    e: companyCode(raw.empresa),
   };
 }
 

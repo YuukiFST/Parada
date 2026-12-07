@@ -1,13 +1,12 @@
 import '../styles/line.css';
 import { useEffect } from 'preact/hooks';
-import type { Arrival, Line, Network, Trajeto, VehicleView } from '../../core/types';
+import type { Arrival, Network, Trajeto, VehicleView } from '../../core/types';
 import {
   offlineNow,
   online,
   liveUnavailable,
   clock,
   ensureSchedules,
-  favorites,
   feedStale,
   fleetLoaded,
   getEngine,
@@ -15,12 +14,11 @@ import {
   network,
   schedules,
   schedulesError,
-  toggleFavLine,
 } from '../../state/app';
 import { formatBusCount, formatDistance, formatTripMin } from '../../state/format';
-import { isWide, sheetSnap, type Snap } from '../../state/layout';
+import { isWide } from '../../state/layout';
 import { activeTrajetoId, lineName } from '../../state/lines';
-import { goBack, hrefFor, navigate, route, type Route } from '../../state/router';
+import { navigate, route } from '../../state/router';
 import { saverOn } from '../../state/saver';
 import { holidayOf, holidayText } from '../../data/holidays';
 import { offPathStops } from '../../data/offPath';
@@ -45,9 +43,7 @@ import {
   DirTag,
   Empty,
   Eta,
-  FavButton,
   Fleet,
-  LineBadge,
   Passengers,
   Planned,
   ViewHeader,
@@ -55,19 +51,11 @@ import {
   positionShort,
   RouteLink,
 } from '../common';
-import { IconBus, Svg, type P } from '../icons';
-import { MapCard } from '../MapCard';
-import { Timetable, todayTimetableDay } from './line/Timetable';
+import { IconBus } from '../icons';
+import { LineCard, liveWarning } from './shared/LineCard';
+import { Timetable } from './line/Timetable';
 
 const DIR_WORD = { ida: 'Ida', volta: 'Volta', unico: 'Circular' } as const;
-
-/** Clock glyph for "Horários" (track 1B draws its own, per docs/design/r4/CONTRATOS.md). */
-const IconClock = (p: P) => (
-  <Svg {...p}>
-    <circle cx="12" cy="12" r="9" />
-    <path d="M12 7v5l3.5 2" />
-  </Svg>
-);
 
 /** Live data is arriving and current: the only state allowed to read as live (the green dot). */
 const liveNow = (): boolean => fleetLoaded.value && !offlineNow() && !feedStale.value;
@@ -105,16 +93,6 @@ function countFacts(c: BusCount): string[] {
   return facts.length ? facts : ['nenhum ônibus localizado'];
 }
 
-/** Why the positions are not live now, in the card's words; null while they are. */
-const liveWarning = (): string | null =>
-  online.value && liveUnavailable.value
-    ? 'posições indisponíveis'
-    : offlineNow()
-      ? 'sem posições ao vivo'
-      : feedStale.value
-        ? 'posições atrasadas'
-        : null;
-
 /** Tolerance behind a bus within which a stop still counts as "ahead" (matches the engine's). */
 const BEHIND_TOL_M = 30;
 
@@ -122,9 +100,6 @@ const WEEKDAY = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', timeZone: 'U
 /** "segunda-feira" for a YYYYMMDD date. */
 const weekdayOf = (ymd: string): string =>
   WEEKDAY.format(Date.UTC(+ymd.slice(0, 4), +ymd.slice(4, 6) - 1, +ymd.slice(6, 8)));
-
-/** Snap to return to when the rider closes the timetable with its own back button. */
-let snapBeforeTimetable: Snap | null = null;
 
 const firstStopName = (net: Network, t: Trajeto): string =>
   net.stopById.get(t.stops[0]?.stopId ?? '')?.nome ?? 'início da linha';
@@ -170,14 +145,7 @@ export function LineView({ lineId, trajetoId }: { lineId: string; trajetoId: str
 
   return (
     <>
-      <LineCard
-        tripMin={tripMin}
-        line={line}
-        t={t}
-        count={countOf(shown, t, trajetos.length === 1)}
-        horarios={horarios}
-        wide={wide}
-      />
+      <LineCard line={line} t={t} horarios={horarios} />
       {/* Phone: the title is in the card over the map; the panel keeps a heading for the skip link
           and for screen readers that jump by heading inside it. */}
       {!wide && !horarios && (
@@ -185,6 +153,7 @@ export function LineView({ lineId, trajetoId }: { lineId: string; trajetoId: str
           {lineName(line)}
         </h2>
       )}
+      <LineFacts tripMin={tripMin} t={t} count={countOf(shown, t, trajetos.length === 1)} />
       {horarios && t ? (
         <>
           <ViewHeader title="Horários" />
@@ -218,23 +187,16 @@ export function LineView({ lineId, trajetoId }: { lineId: string; trajetoId: str
   );
 }
 
-/** The card over the map (phone) or at the top of the side panel (desktop). */
-function LineCard({
+/** Top of the sheet: live count, trip time and length of the selected direction. */
+function LineFacts({
   tripMin,
-  line,
   t,
   count,
-  horarios,
-  wide,
 }: {
   tripMin: number | undefined;
-  line: Line;
   t: Trajeto | undefined;
   count: BusCount;
-  horarios: TimetableDay | undefined;
-  wide: boolean;
 }) {
-  const isFav = favorites.value.lines.includes(line.id);
   const facts = [
     ...countFacts(count),
     tripMin ? formatTripMin(tripMin) : null,
@@ -242,75 +204,21 @@ function LineCard({
     saverOn.value && fleetLoaded.value && !offlineNow() ? 'atualiza a cada 1 min' : null,
   ].filter((x) => x !== null);
   const warning = liveWarning();
-  const timetable: Route = {
-    view: 'line',
-    lineId: line.id,
-    ...(t ? { trajetoId: t.id } : {}),
-    horarios: todayTimetableDay(localNow.value.date),
-  };
   return (
-    <MapCard
-      back={wide}
-      badge={<LineBadge numero={line.numero} big />}
-      warning={warning}
-      title={lineName(line)}
-      translateTitle={false}
-      destination={
-        t && (
-          <>
-            para <span translate={false}>{t.headsign}</span>
-          </>
-        )
-      }
-      facts={
-        <span class="facts-line num">
-          {liveNow() && count.running > 0 && <span class="live-dot" aria-hidden="true" />}
-          {facts.map((f, i) => (
-            <span key={i} class={warning && i === 0 ? 'warn-text' : undefined}>
-              {i > 0 && (
-                <span class="fact-sep" aria-hidden="true">
-                  ·
-                </span>
-              )}
-              {f}
+    <div class={`line-facts muted small num${warning ? ' is-warn' : ''}`}>
+      {liveNow() && count.running > 0 && <span class="live-dot" aria-hidden="true" />}
+      {facts.map((f, i) => (
+        <span key={i} class={warning && i === 0 ? 'warn-text' : undefined}>
+          {i > 0 && (
+            <span class="fact-sep" aria-hidden="true">
+              ·
             </span>
-          ))}
+          )}
+          {f}
         </span>
-      }
-      actions={
-        <>
-          <a
-            class={`icon-btn line-hours${horarios ? ' is-on' : ''}`}
-            href={hrefFor(timetable)}
-            aria-label={`Quadro de horários da linha ${line.numero}`}
-            aria-current={horarios ? 'page' : undefined}
-            onClick={(e) => {
-              if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-              e.preventDefault();
-              if (horarios) return closeTimetable();
-              snapBeforeTimetable = sheetSnap.peek();
-              navigate(timetable);
-              // A grid of times needs the room; the rider asked for it with this tap.
-              sheetSnap.value = 'full';
-            }}
-          >
-            <IconClock />
-          </a>
-          <FavButton
-            on={isFav}
-            onToggle={() => toggleFavLine(line.id)}
-            what={`a linha ${line.numero}`}
-          />
-        </>
-      }
-    />
+      ))}
+    </div>
   );
-}
-
-function closeTimetable(): void {
-  goBack();
-  if (snapBeforeTimetable) sheetSnap.value = snapBeforeTimetable;
-  snapBeforeTimetable = null;
 }
 
 /**
@@ -361,6 +269,9 @@ function Directions({
             </span>
           )}
         </span>
+        <span class="line-dir-dest" translate={false}>
+          {x.headsign}
+        </span>
       </>
     );
     return { said, body };
@@ -377,7 +288,14 @@ function Directions({
     );
   }
   return (
-    <div class="segmented line-dirs" role="group" aria-label="Sentido" data-peek-end>
+    <div
+      class={`segmented line-dirs ${dirClass(trajetos.find((x) => x.id === tId)?.sentido)}${
+        trajetos.findIndex((x) => x.id === tId) > 0 ? ' at-end' : ''
+      }`}
+      role="group"
+      aria-label="Sentido"
+      data-peek-end
+    >
       {trajetos.map((x) => {
         const { said, body } = segment(x);
         return (

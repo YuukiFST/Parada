@@ -106,3 +106,25 @@ export function plannedAtStop(
 export const hasSchedule = (s: Schedules, trajetoId: string): boolean =>
   !!s.byTrajeto.get(trajetoId) &&
   DAY_TYPES.some((d) => s.byTrajeto.get(trajetoId)![d].depSecs.length > 0);
+
+/**
+ * Minutes between the timetable's departures around now, from the first stop; null with fewer than
+ * two departures today or a gap over 3 h (a break in service, not an interval).
+ */
+export function headwayMin(
+  schedules: Schedules,
+  t: Trajeto,
+  today: string,
+  nowSec: number,
+): number | null {
+  const rec = schedules.byTrajeto.get(t.id);
+  if (!rec) return null;
+  const deps = dayPasses(rec, dayTypeOfYmd(today), dayTypeOfYmd(prevYmd(today)), 0).filter(
+    (at) => at >= 0,
+  );
+  if (deps.length < 2) return null;
+  const next = deps.findIndex((at) => at >= nowSec);
+  const i = Math.max(1, next < 0 ? deps.length - 1 : next);
+  const gap = deps[i]! - deps[i - 1]!;
+  return gap > 0 && gap <= 3 * 3600 ? Math.round(gap / 60) : null;
+}

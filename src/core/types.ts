@@ -57,6 +57,7 @@ export interface VehicleFix {
   sentido: Sentido | null;
   progressPct: number | null; // upstream 0..100 along trajeto
   passengers: number | null;
+  empresa?: string | null; // short company code (src/realtime/wire.ts, COMPANIES)
   etaByStopSec: Record<string, number>; // upstream forecast per stopId, seconds from transmittedAt
   ignition: boolean;
   offRoute: boolean;

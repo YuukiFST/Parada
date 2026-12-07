@@ -129,7 +129,6 @@ export function measureAlignment(tol: number): Report {
     '.dest-bar',
     '.panel-body > .btn',
     'section > .btn',
-    '.follow > .btn',
     '.next-stop-banner',
     '.route-consent',
     '.footnote',
@@ -222,8 +221,7 @@ export function measureAlignment(tol: number): Report {
   // ---------------------------------------------------------------- map card (line and bus)
   // Phone: over the map, on the sheet's edges, so its content shares the panel's content grid;
   // desktop: inline at the panel's top. The back ink (or the plate) starts on the leading edge, the
-  // last action's ink ends on the trailing one, facts start on the leading edge, and back, plate
-  // and actions share one centre line.
+  // last action's ink ends on the trailing one, and back, plate and actions share one centre line.
   for (const card of [...document.querySelectorAll('.map-card')].filter(visible)) {
     const row = card.querySelector(':scope > .map-card-row');
     const kids = row ? [...row.children].filter(visible) : [];
@@ -248,11 +246,11 @@ export function measureAlignment(tol: number): Report {
         if (i) eq('card-centre', `${label(card)} ${label(a)}`, cy, i.top + i.height / 2);
       }
     }
-    const facts = card.querySelector(':scope > .map-card-facts');
-    if (facts && visible(facts)) {
-      const pl = parseFloat(getComputedStyle(facts).paddingLeft) || 0;
-      eq('card-facts-start', label(card), L, rect(facts).left + pl);
-    }
+  }
+  // The line's facts at the top of the sheet start on the leading edge.
+  for (const facts of [...body.querySelectorAll('.line-facts')].filter(visible)) {
+    const pl = parseFloat(getComputedStyle(facts).paddingLeft) || 0;
+    eq('facts-start', label(facts), L, rect(facts).left + pl);
   }
   // Direction selector: equal segments.
   for (const sel of [...body.querySelectorAll('.segmented.line-dirs')].filter(visible)) {

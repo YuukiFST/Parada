@@ -276,8 +276,8 @@ function Notices() {
   const saver = saverOn.value && !liveIdle.value && !off && !unavailable;
   const told = screenNotice.value;
   const holiday = holidayOf(localNow.value.date);
-  // Phone line and bus views: the map card's facts row carries the feed's state (offline, late,
-  // unavailable, the saver), so the sheet at rest holds only the view (owner, 2026-12-06).
+  // Phone line and bus views: the view's own top row carries the feed's state (offline, late,
+  // unavailable, the saver), so no notice repeats it (owner, 2026-12-06).
   const v = route.value.view;
   if (!isWide.value && (v === 'line' || v === 'vehicle')) {
     const here = v === 'line' && holiday;
@@ -596,7 +596,7 @@ function MapControls() {
   const [gone, setGone] = useState(!show);
   useEffect(() => {
     if (show) return setGone(false);
-    const t = setTimeout(() => setGone(true), reducedMotion.peek() ? 0 : 320); // --dur-sheet
+    const t = setTimeout(() => setGone(true), reducedMotion.peek() ? 0 : 420); // --dur-sheet
     return () => clearTimeout(t);
   }, [show]);
   const ref = useRef<HTMLDivElement>(null);
@@ -750,7 +750,7 @@ export function App() {
       <MapView />
       {pickMode.value && tripModule.value && <tripModule.value.PickCrosshair />}
       <div class="topbar">
-        {/* A map card (line, bus) carries the feed's words: the chip steps aside for it. */}
+        {/* A line or bus view says the feed's state itself: the chip steps aside for its card. */}
         {mapCardShown() ? <MapCardSlot /> : <StatusChip />}
       </div>
       <Panel nav={<NavBar />}>

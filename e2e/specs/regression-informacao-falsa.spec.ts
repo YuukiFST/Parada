@@ -9,7 +9,7 @@ import { FRAME_FILE, vehiclesBody } from '../support/network.ts';
 
 test.use({ baseURL: PROD_URL });
 
-const card = (page: Page) => page.locator('.map-card');
+const facts = (page: Page) => page.locator('.line-facts');
 const at = (local: string) => new Date(`${local}-04:00`);
 
 /** Opens `query` at Cuiabá time `local`, every position in the feed `ageSec` old. */
@@ -27,7 +27,7 @@ async function open(page: Page, query: string, local: string, ageSec = 20) {
     return route.fulfill({ json: body });
   });
   await page.goto(`/?${query}`);
-  await expect(card(page)).toContainText(/ônibus (em operação|com|sem|localizado)/);
+  await expect(facts(page)).toContainText(/ônibus (em operação|com|sem|localizado)/);
 }
 
 /** A bus the recorded frame reports on line 205. */
@@ -41,8 +41,8 @@ test('a bus silent for 200 s has no next stop, no arrival and is not "em operaç
   page,
 }) => {
   await open(page, 'linha=40721', '2026-12-07T10:00:00', 200);
-  await expect(card(page)).toContainText('sem sinal');
-  await expect(card(page)).not.toContainText('em operação');
+  await expect(facts(page)).toContainText('sem sinal');
+  await expect(facts(page)).not.toContainText('em operação');
   await expandSheet(page);
   await expect(panel(page).getByRole('heading', { name: 'Sem sinal' })).toBeVisible();
   await expect(panel(page).locator('.eta')).toHaveCount(0);
@@ -51,7 +51,7 @@ test('a bus silent for 200 s has no next stop, no arrival and is not "em operaç
   await expect(panel(page).getByText('Próximos pontos')).toHaveCount(0);
   await expect(panel(page).getByText(/Passou por/)).toHaveCount(0);
   // One silent bus is not a late feed.
-  await expect(card(page)).toContainText('sem sinal há');
+  await expect(panel(page).locator('.veh-title')).toContainText('sem sinal há');
   await expect(page.getByText(/atrasad/)).toHaveCount(0);
 });
 
