@@ -72,6 +72,19 @@ Sem escolha do passageiro, o modo segue `navigator.connection.saveData`, que é 
 O pedido de "não pré-carregar blocos do mapa" não tem o que desligar: o MapLibre GL 6.21 não tem opção de prefetch (nenhuma ocorrência de "prefetch" no `.d.ts` nem no bundle).
 Os blocos do mapa base são de terceiros e ficam fora das medidas abaixo.
 
+### Ritmo de agora (`/api/ritmo`)
+
+`src/realtime/ritmo.ts` lê quanto os últimos ônibus levaram em cada trecho das linhas na tela (`coletor/README.md`).
+**Nenhuma tela o usa ainda**; as regras já estão no leitor:
+
+- com "Economia de dados", aba escondida, sem conexão ou sem linha na tela: nenhum pedido (quem ligar o leitor informa isso em `paused`);
+- um pedido ao abrir e outro a cada 5 min; 10 min quando o servidor não tem ritmo;
+- uma linha nova na tela pede antes, mas nunca dois pedidos no mesmo minuto;
+- cerca de 435 B (gzip, sem cabeçalhos) para uma linha e 3,0 kB para dez, com ETag e 304.
+
+São 1 ou 2 pedidos a mais numa sessão de 5 minutos, que hoje faz de 23 a 25 ao feed, e 12 por hora numa linha aberta, sobre 225.
+O limite de 100.000 pedidos por dia passa de cerca de 440 para 420 horas de uso.
+
 ### Rede estática e horários
 
 - O build calcula um hash do conteúdo de `network.json` e `schedules.json` (`vite.config.ts`, `VITE_DATA_VERSION`) e o app pede `data/<arquivo>?v=<hash>`.
