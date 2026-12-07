@@ -1,0 +1,19 @@
+{
+  "gravacao": "fixtures/live/vehicles-2026-12-05-b.ndjson",
+  "contagens": {
+    "validas": 1571,
+    "semLinha": 228,
+    "segundosMediana": 50,
+    "desvios": 37,
+    "eventos": 3,
+    "linha-trocada": 0,
+    "garagem": 0,
+    "fora-do-trajeto": 52,
+    "contramao": 22,
+    "salto": 40,
+    "posicao-antiga": 0,
+    "lacuna": 47,
+    "terminal": 0,
+    "parado": 1
+  }
+}
