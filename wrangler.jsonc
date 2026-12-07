@@ -16,4 +16,6 @@
     "run_worker_first": ["/api/*"],
   },
   "observability": { "enabled": true },
+  // `wrangler preview` (the build of every branch but main) refuses a config without this block; empty is enough.
+  "previews": {},
 }
