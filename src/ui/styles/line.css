@@ -216,7 +216,7 @@
   align-items: center;
   gap: 0 var(--space-2);
   margin: 0;
-  padding: 0 var(--pad-x) var(--space-2);
+  padding: 0 var(--pad-x);
   animation: view-in var(--dur-enter) var(--ease-out);
 }
 /* The dot sits on the words' cap centre, as close to them as in the other fact rows. */

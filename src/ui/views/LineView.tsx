@@ -153,7 +153,10 @@ export function LineView({ lineId, trajetoId }: { lineId: string; trajetoId: str
           {lineName(line)}
         </h2>
       )}
-      <LineFacts tripMin={tripMin} t={t} count={countOf(shown, t, trajetos.length === 1)} />
+      {/* The timetable takes the height; a warning about the positions still shows over it. */}
+      {(!horarios || liveWarning()) && (
+        <LineFacts tripMin={tripMin} t={t} count={countOf(shown, t, trajetos.length === 1)} />
+      )}
       {horarios && t ? (
         <>
           <ViewHeader title="Horários" />

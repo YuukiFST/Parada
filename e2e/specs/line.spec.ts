@@ -654,13 +654,9 @@ test('line 604: its card is one 56 px row, and a tapped bus tells where it is an
   ).toBe(true);
 
   await expandSheet(page);
-  await panel(page)
-    .getByRole('link', { name: /4128/ })
-    .or(panel(page).getByRole('link', { name: /4114/ }))
-    .first()
-    .click();
+  await panel(page).getByRole('link', { name: /4128/ }).click();
   const bus = panel(page).getByRole('region', { name: 'Este ônibus' });
-  await expect(bus.getByRole('heading', { level: 2 })).toHaveText(/^Carro\s41(28|14) /);
+  await expect(bus.getByRole('heading', { level: 2 })).toHaveText(/^Carro\s4128 /);
   await settled(page);
   expect((await card(page).boundingBox())!.height, 'the card does not change').toBeLessThanOrEqual(
     56,

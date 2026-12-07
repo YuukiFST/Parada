@@ -509,7 +509,7 @@ function Sheet({ children }: { children: ComponentChildren }) {
         <button
           type="button"
           class="grabber"
-          aria-label={`Painel ${SNAP_LABEL[snap === 'half' && shown(snap) === shown('full') ? 'full' : snap]}. Toque para alternar o tamanho.`}
+          aria-label={`Painel ${SNAP_LABEL[snap === 'half' && route.value.view === 'vehicle' ? 'full' : snap]}. Toque para alternar o tamanho.`}
           onClick={onClick}
           onKeyDown={onKey}
         >

@@ -242,7 +242,13 @@ function Found({ net, v, now }: { net: Network; v: View; now: number }) {
             </span>
           </h2>
           <FollowButton />
-          <button type="button" class="icon-btn edge-end" onClick={goBack} aria-label="Voltar">
+          <button
+            type="button"
+            class="icon-btn edge-end"
+            style={{ '--ink': '5px' }}
+            onClick={goBack}
+            aria-label="Voltar"
+          >
             <IconClose />
           </button>
         </div>
