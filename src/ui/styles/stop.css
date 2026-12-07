@@ -49,6 +49,7 @@
 }
 .stop-after .eta-value,
 .stop-after .eta-word,
+.stop-after .eta-range,
 .stop-after .eta-approx {
   font-size: var(--size-label-13);
   line-height: var(--lh-label-13);

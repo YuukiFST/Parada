@@ -7,13 +7,15 @@
  * the map), so their buses keep arriving on any screen. Loaded only once an alert exists.
  *
  * Firing rules (docs/design/r4/LACUNAS-PONTOOS.md 3.a): the soonest bus of the alert's group whose
- * line the feed reported; "confiável" fires, "aproximada" fires worded "Previsão aproximada", an old
- * position waits, an inferred line never fires; once (`markFired`).
+ * line the feed reported and whose position is not old; "confiável" fires, "aproximada" fires worded
+ * "Previsão aproximada", an inferred line never fires; once (`markFired`). "Faltar 5 min" means the early
+ * end of the range on screen ("5 a 9 min"), so the rider is told before the bus can be there.
  */
 import { effect, untracked } from '@preact/signals';
 import type { Network } from '../core/types';
 import { clock, network, watchLines } from './app';
-import { NBSP } from './format';
+import { earliestSec, etaRange } from './etaRange';
+import { NBSP, formatEtaRange } from './format';
 import {
   ALERT_TTL_MS,
   alerts,
@@ -23,16 +25,21 @@ import {
   markFired,
   notify,
 } from './notify';
-import { groupArrivals } from './stopArrivals';
+import { groupArrivals, type Bus } from './stopArrivals';
 
-const minutes = (sec: number) => Math.max(1, Math.round(sec / 60));
+/** "5 a 9 min", or "2 min" where the screen shows one number. */
+function minutes({ a, trust }: Bus): string {
+  const r = etaRange(a.etaSec, trust);
+  const value = r ? formatEtaRange(r).value : String(Math.max(1, Math.floor(a.etaSec / 60)));
+  return `${value.replace(/ /g, NBSP)}${NBSP}min`;
+}
 
 function checkStopAlerts(net: Network, now: number): void {
   expireAlerts(now);
   for (const a of alerts.peek()) {
     if (a.firedAt) {
-      // The bus has had time to arrive: the alert is done.
-      if (now - a.firedAt > (a.leadMin * 60 + 120) * 1000) cancelAlert(a.id);
+      // It fired on the early end of the range; past about twice that the bus has arrived.
+      if (now - a.firedAt > (2 * a.leadMin * 60 + 120) * 1000) cancelAlert(a.id);
       continue;
     }
     const stop = net.stopById.get(a.stopId);
@@ -40,27 +47,27 @@ function checkStopAlerts(net: Network, now: number): void {
     const g = groupArrivals(net, stop, now).find(
       (x) => x.trajetoId === a.trajetoId && x.lineId === a.lineId && !x.probable,
     );
-    const bus = g?.buses[0];
-    if (!g || !bus || bus.a.etaSec > a.leadMin * 60) continue;
+    // An old position may be wrong: it neither fires nor holds back the bus behind it.
+    const bus = g?.buses.find((b) => b.trust.level !== 'baixa');
+    if (!g || !bus || earliestSec(bus.a.etaSec, bus.trust) > a.leadMin * 60) continue;
     const where = `Ponto ${stop.nome}, linha ${g.numero} para ${g.headsign}.`;
     if (bus.trust.level === 'alta') {
       notify(
         bus.a.etaSec < 60
           ? `O ${g.numero} está chegando`
-          : `O ${g.numero} chega em ${minutes(bus.a.etaSec)}${NBSP}min`,
+          : `O ${g.numero} chega em ${minutes(bus)}`,
         where,
         { tag: a.id },
       );
       markFired(a.id, now);
-    } else if (bus.trust.level === 'media') {
+    } else {
       notify(
         'Previsão aproximada',
-        `O ${g.numero} deve chegar em cerca de ${minutes(bus.a.etaSec)}${NBSP}min. ${where}`,
+        `O ${g.numero} deve chegar em ${etaRange(bus.a.etaSec, bus.trust) ? '' : 'cerca de '}${minutes(bus)}. ${where}`,
         { tag: a.id },
       );
       markFired(a.id, now);
     }
-    // "baixa" (old position): no alert from a position that may be wrong; wait for a newer one.
   }
 }
 

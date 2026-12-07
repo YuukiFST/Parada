@@ -105,7 +105,7 @@ test('an alert fires from a bus whose line was reported', async ({ page }) => {
   await panel(page).getByRole('button', { name: 'Ativar aviso' }).click();
   // No permission: the screen notice (and vibration) carry it.
   await expect(notice(page)).toContainText(
-    /O 101 (chega em \d+\smin|está chegando)|Previsão aproximada/,
+    /O 101 (chega em \d+(\sa\s\d+)?\smin|está chegando)|Previsão aproximada/,
   );
   await expect(panel(page).getByRole('list', { name: 'Avisos neste ponto' })).toContainText(
     /Avisado às \d\d:\d\d/,
@@ -142,7 +142,7 @@ test('an alert set at a stop fires while the rider is on another tab', async ({ 
   await openApp(page, 'aba=ajustes&frota=40');
   await expect(page).toHaveURL(/aba=ajustes/);
   await expect(notice(page)).toContainText(
-    /O 101 (chega em \d+\smin|está chegando)|Previsão aproximada/,
+    /O 101 (chega em \d+(\sa\s\d+)?\smin|está chegando)|Previsão aproximada/,
   );
   // Fetched for the alert, never drawn: Ajustes shows no bus on the map.
   await expect(page.locator('.maplibregl-map')).toHaveAttribute('data-onibus', '0');

@@ -1,4 +1,5 @@
 /** Display formatting helpers (pt-BR). Pure. */
+import type { EtaRange } from './etaRange';
 
 /** Non-breaking space: a number never wraps away from its unit. */
 export const NBSP = ' ';
@@ -36,6 +37,12 @@ export function formatEta(sec: number): EtaText {
     unit: '',
     label: m === 0 ? `em ${hours}` : `em ${hours} e ${count(m, 'minuto', 'minutos')}`,
   };
+}
+
+/** "6 a 9 min"; "até 4 min" when the bus may already be arriving. Always in minutes. */
+export function formatEtaRange({ lowMin, highMin }: EtaRange): EtaText {
+  const value = lowMin > 0 ? `${lowMin} a ${highMin}` : `até ${highMin}`;
+  return { value, unit: 'min', label: `em ${value.replace(/ /g, NBSP)}${NBSP}minutos` };
 }
 
 /** Age of a GPS fix: "agora", "12 s", "3 min", "2 h" (number and unit never split). */
