@@ -40,6 +40,8 @@ test('app shell and panel render before the map chunk arrives', async ({ page })
 });
 
 test('home: every control is named, chrome matches the snapshot', async ({ page }) => {
+  // The rows show today's timetable: a Sunday at 10:00 in Cuiabá, when line 620 has no departure.
+  await page.clock.setFixedTime(new Date('2026-12-06T10:00:00-04:00'));
   await page.goto('/?fake=1');
   await networkReady(page);
   await expect(page.locator('.maplibregl-canvas')).toBeVisible();
