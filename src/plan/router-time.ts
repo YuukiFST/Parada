@@ -4,6 +4,7 @@
  */
 import type { DaySchedule, DayType, Schedules } from '../data/codec';
 import { DEFAULT_SPEED_KMH } from '../engine/params';
+import { dayPasses, fracAt } from '../state/schedule';
 import type { PlanIndex } from './index-build';
 import type { AfterTimetable, LiveBus, PlanPace, RideBasis, WaitBasis, WalkParams } from './types';
 import { DETOUR_FACTOR, WALK_SPEED_MPS } from './walk-params';
@@ -177,6 +178,8 @@ export interface QueryCtx {
   /** Local midnight of the departure day, ms epoch. */
   midnightMs: number;
   dayType: DayType;
+  dayBefore: DayType;
+  schedules: Schedules | null;
   sched: SchedView | null;
   fromX: number;
   fromY: number;
@@ -216,6 +219,7 @@ export function makeCtx(
     return wd === 0 ? 'domingo' : wd === 6 ? 'sabado' : 'util';
   };
   const dayType = dayTypeAt(localMs);
+  const dayBefore = dayTypeAt(localMs - DAY_S * 1000);
   ix.scratch.stamp++;
   return {
     ix,
@@ -226,9 +230,9 @@ export function makeCtx(
     depLocalS,
     midnightMs: departAtMs - depLocalS * 1000,
     dayType,
-    sched: schedules
-      ? schedViewOf(ix, schedules, dayType, dayTypeAt(localMs - DAY_S * 1000))
-      : null,
+    dayBefore,
+    schedules: schedules ?? null,
+    sched: schedules ? schedViewOf(ix, schedules, dayType, dayBefore) : null,
     fromX: from.x,
     fromY: from.y,
     notRunning: 0,
@@ -400,23 +404,21 @@ function liveWait(ctx: QueryCtx, t: number, pos: number, atLocalS: number): numb
   return best < Infinity ? best : bestGuess;
 }
 
-/** Planned passes of trajeto t at stop-position pos, local seconds, from `fromLocalS` on. */
+/**
+ * Planned passes of trajeto t at stop-position pos on ctx's local day, local seconds, ascending,
+ * from `fromLocalS` on: the times the stop screen shows (`dayPasses`). Null without a timetable.
+ */
 export function plannedPasses(
   ctx: QueryCtx,
   t: number,
   pos: number,
   fromLocalS: number,
-  count: number,
-): number[] {
-  const deps = ctx.sched?.deps[t] ?? null;
-  if (!deps) return [];
-  const ix = ctx.ix;
-  const traj = ix.trajetos[t]!;
-  const med = ctx.sched!.medDurS[t]!;
-  const frac = traj.lengthM > 0 ? ix.posDistM[ix.trajStart[t]! + pos]! / traj.lengthM : 0;
-  const offset = Number.isFinite(med) ? frac * med : 0;
-  const out: number[] = [];
-  for (let k = lowerBound(deps, fromLocalS - offset); k < deps.length && out.length < count; k++)
-    out.push(deps[k]! + offset);
-  return out;
+): number[] | null {
+  const traj = ctx.ix.trajetos[t]!;
+  const rec = ctx.schedules?.byTrajeto.get(traj.id);
+  if (!rec) return null;
+  const frac = pos === 0 ? 0 : fracAt(traj, traj.stops[pos]!.distM);
+  return dayPasses(rec, ctx.dayType, ctx.dayBefore, frac).filter(
+    (s) => s >= Math.max(0, fromLocalS) && s < DAY_S,
+  );
 }

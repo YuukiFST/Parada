@@ -9,7 +9,7 @@ import type {
 } from '../../plan';
 import { holidayOf, holidayText } from '../../data/holidays';
 import { TABLE_PACE_BIAS } from '../../plan/router-time';
-import { clock, getEngine, localNow } from '../../state/app';
+import { clock, getEngine, localNow, offlineNow } from '../../state/app';
 import { NBSP } from '../../state/format';
 import { durationSpoken, durationText } from '../../state/plan';
 import { navigate, route, type Route } from '../../state/router';
@@ -97,6 +97,16 @@ export const IconCrosshair = (p: P) => (
   </Svg>
 );
 
+/** What the times on screen rest on, true for the state; under the list and the steps. */
+export const TripFootnote = () => (
+  <p class="footnote">
+    {offlineNow()
+      ? 'Tempos estimados com a tabela de horários, sem posições ao vivo.'
+      : 'Tempos estimados com as posições ao vivo e a tabela de horários.'}{' '}
+    Confira a linha e o destino no letreiro do ônibus.
+  </p>
+);
+
 // ---------------------------------------------------------------- departures
 
 export type FirstDeparture =
@@ -105,19 +115,22 @@ export type FirstDeparture =
   | { kind: 'provavel'; d: ProbableDeparture }
   | null;
 
-/** The next departure the rider can catch: live, planned, or a bus on an inferred line. */
-export function firstCatchable(dep: Departures | undefined): FirstDeparture {
+/**
+ * The next departure the rider can catch: live, planned, or a bus on an inferred line. `walkS`: a
+ * walk starting now that it must also leave time for, a live bus by the early end of its range.
+ */
+export function firstCatchable(dep: Departures | undefined, walkS = 0): FirstDeparture {
   if (!dep) return null;
   if (dep.kind === 'ao-vivo') {
-    const d = dep.items.find((x) => x.catchable);
+    const d = dep.items.find((x) => x.catchable && x.earliestS >= walkS);
     return d ? { kind: 'live', d } : null;
   }
   if (dep.kind === 'programado') {
-    const d = dep.items.find((x) => x.catchable);
+    const d = dep.items.find((x) => x.catchable && x.atMs >= clock.peek() + walkS * 1000);
     return d ? { kind: 'planned', d } : null;
   }
   if (dep.kind === 'provavel') {
-    const d = dep.items.find((x) => x.catchable);
+    const d = dep.items.find((x) => x.catchable && x.earliestS >= walkS);
     return d ? { kind: 'provavel', d } : null;
   }
   return null;

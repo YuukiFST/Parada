@@ -194,5 +194,8 @@ test.describe('offline', () => {
       ),
     ).toBeVisible();
     await expect(panel(page).locator('.trip-options .eta')).toHaveCount(0);
+    await expect(panel(page).locator('.footnote')).toHaveText(
+      /^Tempos estimados com a tabela de horários, sem posições ao vivo\./,
+    );
   });
 });

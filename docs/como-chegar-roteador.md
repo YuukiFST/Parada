@@ -79,7 +79,7 @@ Since 2026-12-06 (last section): every way with the fewest buses, no cap, least 
 `enrichWithLive` reads the engine's arrivals at each boarding stop and keeps only buses on the leg's trajeto and line id.
 If any is there, the ride's departures are `ao-vivo` (each with the engine's confidence and whether the rider reaches the stop first); otherwise they are `programado` from the timetable, otherwise `sem-dados`.
 The two kinds are never mixed in one list.
-The arrival range adds: walking times 0.9 to 1.3; for live buses the ETA plus or minus 40 s + 33 % (fitted to the engine's ratcheted p90 ETA errors, widened 1.5 times for `media` and 2 times for `baixa`); for planned buses plus or minus 12 min (`PLANNED_*_S`); ride time times 0.6 to 1.2 (`RIDE_FACTOR_*`, measured below).
+The arrival range adds: walking times 0.9 to 1.3; for live buses the measured range of `src/state/faixas.ts`, the one on screen; for planned buses plus or minus 12 min (`PLANNED_*_S`); ride time times 0.6 to 1.2 (`RIDE_FACTOR_*`, measured below).
 The itinerary's basis is `ao-vivo` only when every ride rests on a live bus.
 
 ## Evaluation
@@ -184,7 +184,10 @@ Other limits:
 - Show the basis: a ride time from `tabela` or `padrao` is "estimado pela tabela" or "estimado"; a wait with `desconhecido` is "intervalo desconhecido".
 - Planned departures at stops after the first (`atFirstStop: false`) are estimates by distance; never call them "horário oficial".
 - Live departures keep the engine's confidence wording; an inferred-line bus never shows more than "aproximada".
-- `suspectTrajeto`: say that the line's stop data may be off ("pontos desta linha podem estar fora do lugar").
+- `suspectTrajeto`: the row says "Trajeto da linha N pode estar errado no cadastro", and the ride step asks the rider to confirm with the driver where to get off.
+- A live bus is `catchable` by the early end of its measured range (`etaBounds`); "Saia em" goes by `earliestS`.
+- Planned passes come from `dayPasses` (`src/state/schedule.ts`), each trip at its own duration, the same function as the stop screen.
+- "Primeira saída": the first pass whose connections leave within 60 min of the rider surely being there (within 3 h when that one is over 3 h later). `node scripts/eval/plan-options.ts` exits 1 when an earlier one exists.
 - `passesTerminal`: say that the bus passes the terminal and may stop there for a while.
 - When `noRoute` is set, say why in words (no stop near the origin, near the destination, no connection, no bus at this hour) and offer to raise the walking limit or allow another transfer.
 - The arrival range (`arriveAt`) is a range: show both ends when it rests on the timetable.

@@ -5,8 +5,8 @@
  * a later stop is interpolated by distance along the shape: dep + dur × (stopDistM / lengthM).
  * That is an estimate of the timetable, not of the bus; the UI labels it "programado".
  */
-import type { DayType, DaySchedule, Schedules } from '../data';
-import { DAY_TYPES } from '../data';
+import type { DayType, DaySchedule, Schedules } from '../data/codec';
+import { DAY_TYPES } from '../data/codec';
 import { offPathStops } from '../data/offPath';
 import type { Network, Trajeto, TrajetoStop } from '../core/types';
 
@@ -36,6 +36,35 @@ function prevYmd(ymd: string): string {
 }
 
 /**
+ * Every planned pass at `frac` of the trajeto's length on one day, whole seconds after its local
+ * midnight, ascending: each trip at its own duration, the day before's shifted by -24 h (line 711's
+ * 25:00 is today's 01:00). The only place a pass time is computed: the stop screen and "Como
+ * chegar" must say the same minute for the same bus.
+ */
+export function dayPasses(
+  rec: Record<DayType, DaySchedule>,
+  day: DayType,
+  dayBefore: DayType,
+  frac: number,
+): number[] {
+  const out: number[] = [];
+  const collect = (d: DaySchedule, shift: number) => {
+    for (let i = 0; i < d.depSecs.length; i++) {
+      // Duration unknown: the departure is known, a time further along is not.
+      if (frac > 0 && !d.durMin[i]) continue;
+      out.push(Math.round(d.depSecs[i]! + (d.durMin[i] ?? 0) * 60 * frac) + shift);
+    }
+  };
+  collect(rec[dayBefore], -86400);
+  collect(rec[day], 0);
+  return out.sort((a, b) => a - b);
+}
+
+/** Share of the trajeto behind `distM`, 0 to 1. */
+export const fracAt = (t: Trajeto, distM: number): number =>
+  t.lengthM > 0 ? Math.min(1, Math.max(0, distM / t.lengthM)) : 0;
+
+/**
  * Next `limit` planned passes of trajeto `t` at along-shape distance `distM`, from `nowSec`
  * (seconds after local midnight on `today`). Includes yesterday's trips that run past midnight.
  */
@@ -49,20 +78,10 @@ export function nextPlanned(
 ): PlannedTime[] {
   const rec = schedules.byTrajeto.get(t.id);
   if (!rec) return [];
-  const frac = t.lengthM > 0 ? Math.min(1, Math.max(0, distM / t.lengthM)) : 0;
-  const out: PlannedTime[] = [];
-  const collect = (day: DaySchedule, shift: number) => {
-    for (let i = 0; i < day.depSecs.length; i++) {
-      // Duration unknown: the departure is known, a time further along is not.
-      if (frac > 0 && !day.durMin[i]) continue;
-      const at = day.depSecs[i]! + (day.durMin[i] ?? 0) * 60 * frac + shift;
-      if (at >= nowSec - 30) out.push({ secOfDay: at, inSec: at - nowSec });
-    }
-  };
-  collect(rec[dayTypeOfYmd(prevYmd(today))], -86400);
-  collect(rec[dayTypeOfYmd(today)], 0);
-  out.sort((a, b) => a.secOfDay - b.secOfDay);
-  return out.slice(0, limit);
+  return dayPasses(rec, dayTypeOfYmd(today), dayTypeOfYmd(prevYmd(today)), fracAt(t, distM))
+    .filter((at) => at >= nowSec - 30)
+    .slice(0, limit)
+    .map((at) => ({ secOfDay: at, inSec: at - nowSec }));
 }
 
 /**

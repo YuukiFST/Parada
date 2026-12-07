@@ -59,6 +59,7 @@ import {
   onHoliday,
   plannedText,
   trustOf,
+  TripFootnote,
   type TripRoute,
 } from './shared';
 import type { PlanState } from './TripView';
@@ -315,6 +316,7 @@ export function TripDetail({
         leg={l}
         k={k}
         departures={lr?.departures}
+        walkS={k === 0 ? firstWalkS : 0}
         cls={stepClass(`wait-${k}`)}
         cur={current(`wait-${k}`)}
         onFrame={() => {
@@ -429,10 +431,7 @@ export function TripDetail({
       {walkMod && [...paths.values()].some((p) => p.source === 'rota') && (
         <p class="footnote">{walkMod.WALK_ROUTING.attribution}</p>
       )}
-      <p class="footnote">
-        Tempos estimados com as posições ao vivo e a tabela de horários. Confira a linha e o destino
-        no letreiro do ônibus.
-      </p>
+      <TripFootnote />
       {lineNo && <span hidden data-trip-line={lineNo} />}
     </>
   );
@@ -569,6 +568,7 @@ function WaitStep({
   leg,
   k,
   departures,
+  walkS,
   cls,
   cur,
   onFrame,
@@ -576,6 +576,8 @@ function WaitStep({
   leg: RideLeg;
   k: number;
   departures: ReturnType<typeof liveOf>['rides'][number]['departures'] | undefined;
+  /** The walk ahead, routed when traced: the buses listed leave time for it, as "Saia em" does. */
+  walkS: number;
   cls: string;
   cur: 'step' | undefined;
   onFrame: () => void;
@@ -584,11 +586,14 @@ function WaitStep({
   const eng = getEngine();
   const liveItems: LiveDeparture[] = departures?.kind === 'ao-vivo' ? departures.items : [];
   const planned: PlannedDeparture[] = departures?.kind === 'programado' ? departures.items : [];
+  const caught = (d: LiveDeparture | ProbableDeparture) => d.catchable && d.earliestS >= walkS;
   const probable: ProbableDeparture[] =
-    departures?.kind === 'provavel' ? departures.items.filter((d) => d.catchable).slice(0, 3) : [];
-  const missed = liveItems.filter((d) => !d.catchable).length;
-  const liveShown = liveItems.filter((d) => d.catchable).slice(0, 3);
-  const plannedShown = planned.filter((d) => d.catchable).slice(0, 3);
+    departures?.kind === 'provavel' ? departures.items.filter(caught).slice(0, 3) : [];
+  const missed = liveItems.filter((d) => !caught(d)).length;
+  const liveShown = liveItems.filter(caught).slice(0, 3);
+  const plannedShown = planned
+    .filter((d) => d.catchable && d.atMs >= now + walkS * 1000)
+    .slice(0, 3);
   return (
     <li class={`${cls} step-ride ${dirClass(leg.sentido)}`} aria-current={cur}>
       <h3>
@@ -603,7 +608,7 @@ function WaitStep({
         </button>
       </h3>
       <DirTag sentido={leg.sentido} />
-      {missed > 0 && liveShown.length > 0 && <p class="hint">{missedText(missed)}</p>}
+      {missed > 0 && <p class="hint">{missedText(missed)}</p>}
       {departures?.kind === 'fora-de-hora' && (
         <p class="hint">
           Pela tabela, a linha {leg.lineNumber} não roda agora. Próxima saída deste ponto{' '}
@@ -617,7 +622,7 @@ function WaitStep({
             : 'Depois do último horário: um ônibus desta linha ainda está na rua.'}
         </p>
       )}
-      {liveShown.length === 0 &&
+      {liveItems.length === 0 &&
         probable.length === 0 &&
         !leg.afterTimetable &&
         departures?.kind !== 'fora-de-hora' && (
@@ -745,6 +750,12 @@ function RideStep({
         <p class="small">
           Continuação não confirmada: o ônibus chega ao ponto final e deve seguir viagem com você a
           bordo. Confirme com o motorista ao embarcar.
+        </p>
+      )}
+      {leg.suspectTrajeto && (
+        <p class="small">
+          O trajeto da linha {leg.lineNumber} pode estar errado no cadastro: pontos podem estar fora
+          do lugar e os tempos são menos certos. Confirme com o motorista onde descer.
         </p>
       )}
       {paused && (

@@ -4,6 +4,7 @@
  * from recordings (`pnpm eval:faixas`, docs/avaliacao-previsoes.md, "Faixa na tela"). Pure.
  */
 import { FAIXAS, type Faixa } from './faixas';
+import type { Confidence } from '../core/types';
 import type { PredictionTrust } from './vehicles';
 
 export interface EtaRange {
@@ -12,7 +13,7 @@ export interface EtaRange {
   highMin: number;
 }
 
-const faixaOf = (t: PredictionTrust): Faixa => (t.level === 'baixa' ? FAIXAS.baixa : FAIXAS.normal);
+const faixaOf = (level: Confidence): Faixa => (level === 'baixa' ? FAIXAS.baixa : FAIXAS.normal);
 
 /** Seconds to take off and add at `sec`: linear between knots, proportional past the last one. */
 function marginsAt(knots: Faixa['knots'], sec: number): [early: number, late: number] {
@@ -34,12 +35,24 @@ export function rangeIn(faixa: Faixa, sec: number): EtaRange | null {
 }
 
 export const etaRange = (sec: number, trust: PredictionTrust): EtaRange | null =>
-  rangeIn(faixaOf(trust), sec);
+  rangeIn(faixaOf(trust.level), sec);
 
 /**
- * The soonest the screen says the bus may come: what "Me avise" goes by. A leave time must too.
+ * The soonest the screen says the bus may come: what "Me avise" goes by.
  */
 export function earliestSec(sec: number, trust: PredictionTrust): number {
   const r = etaRange(sec, trust);
   return r ? r.lowMin * 60 : sec;
+}
+
+/**
+ * Seconds between which the bus is expected, for what rests on catching it ("Como chegar", "Saia
+ * em"): the range on screen, or the measured margins where the screen shows one number.
+ */
+export function etaBounds(sec: number, level: Confidence): { loS: number; hiS: number } {
+  const faixa = faixaOf(level);
+  const r = rangeIn(faixa, sec);
+  if (r) return { loS: r.lowMin * 60, hiS: r.highMin * 60 };
+  const [early, late] = marginsAt(faixa.knots, sec);
+  return { loS: Math.max(0, sec - early), hiS: sec + late };
 }

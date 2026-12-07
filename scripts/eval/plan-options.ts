@@ -12,6 +12,9 @@
  * and each one not listed is charged to the rule that dropped it. `oneMoreBus` compares the list
  * with the trips that take one more bus, which the rule "fewest buses only" hides.
  *
+ * Exits 1 when a listed trip leaves later than an earlier service of the same lines and stops would
+ * allow (`earlierService`): "Primeira saída" must be the first one.
+ *
  * `--root` measures another checkout with this same script (the "before" column in
  * docs/como-chegar-roteador.md); rules and `oneMoreBus` need this version's router.
  */
@@ -52,6 +55,8 @@ const readJson = <T>(rel: string): T => JSON.parse(readFileSync(join(root, rel),
 
 const { decodeNetwork, decodeSchedules, dayTypeOf } =
   await load<typeof import('../../src/data/codec')>('src/data/codec.ts');
+const { nextPlanned } =
+  await load<typeof import('../../src/state/schedule')>('src/state/schedule.ts');
 const { pacePriorFromSchedules } =
   await load<typeof import('../../src/engine/prior')>('src/engine/prior.ts');
 const { buildPlanIndex, planTrips, enrichWithLive } =
@@ -191,13 +196,14 @@ function listOf(q: PlanQuery) {
         }
       : enrichWithLive(ix, it, () => [], schedules, AT);
     const first = ridesOf(it)[0];
+    const waitS = live.startsLater ? Math.max(0, (live.startsLater.leaveAtMs - AT) / 1000) : 0;
     return {
       key: state.optionKey(it),
       walkOnly: it.walkOnly,
       transfers: it.totals.transfers,
       walkM: it.totals.walkM,
-      loS: live.tripS!.lo,
-      hiS: live.tripS!.hi,
+      loS: live.tripS!.lo + waitS,
+      hiS: live.tripS!.hi + waitS,
       arriveMs: live.arriveEstMs,
       firstLine: first?.lineId ?? '',
       boardStopId: first?.boardStopId ?? '',
@@ -206,6 +212,55 @@ function listOf(q: PlanQuery) {
     };
   });
   return ui ? ui.orderByWalking(rows) : (state.orderOptions?.(rows) ?? rows);
+}
+
+/**
+ * The first pass before the listed departure from which every connection is surely made and leaves
+ * within an hour, walking every pass of the timetable one by one; null when the listed one is the
+ * first. Shares only the timetable lookup with the router.
+ */
+function earlierService(it: Itinerary, live: LiveItinerary): number | null {
+  const HOUR = 3_600_000;
+  const passes = (leg: RideLeg, fromMs: number, untilMs: number): number[] => {
+    const t = net.trajetoById.get(leg.trajetoId)!;
+    const at = t.stops.findIndex(
+      (s, i) => s.stopId === leg.boardStopId && t.stops[i + 1]?.stopId === leg.stopIds[1],
+    );
+    const out: number[] = [];
+    for (let ms = fromMs; ;) {
+      const local = new Date(ms - 4 * HOUR);
+      const midnight = ms - (local.getTime() % (24 * HOUR));
+      const ymd = local.toISOString().slice(0, 10).replaceAll('-', '');
+      const distM = at === 0 ? 0 : t.stops[at]!.distM;
+      for (const p of nextPlanned(schedules, t, distM, ymd, 0, 1000)) {
+        const abs = midnight + p.secOfDay * 1000;
+        if (p.secOfDay >= 0 && p.secOfDay < 86_400 && abs >= fromMs && abs < untilMs) out.push(abs);
+      }
+      ms = midnight + 24 * HOUR;
+      if (ms >= untilMs) return out;
+    }
+  };
+  const rides = ridesOf(it);
+  const first = it.legs.indexOf(rides[0]!);
+  const walkMs = (l: Itinerary['legs'][number]) => (l.kind === 'walk' ? l.durationS * 1300 : 0);
+  const ready = AT + it.legs.slice(0, first).reduce((ms, l) => ms + walkMs(l), 0);
+  const listed = live.startsLater?.departureMs ?? live.rides[0]!.boardAt.earliestMs;
+  for (const start of passes(rides[0]!, ready, listed - 1000)) {
+    let at: number | undefined = start;
+    for (const l of it.legs.slice(first)) {
+      if (l.kind === 'walk') at += walkMs(l);
+      else {
+        if (l !== rides[0]) {
+          at += 60_000;
+          at = passes(l, at, at + HOUR)[0];
+          if (at === undefined) break;
+        }
+        at += l.ridingS * 1400;
+      }
+    }
+    if (at !== undefined) return start;
+  }
+  return null;
 }
 
 /** Every line sequence with up to one transfer, by brute force: its cheapest itinerary. */
@@ -317,6 +372,7 @@ function soonest(lives: LiveItinerary[]) {
 }
 
 const lost = new Map<string, number>();
+const notFirst: string[] = [];
 const queryMs: number[] = [];
 const rows = PAIRS.map(([a, b]) => {
   const pair = `${a} → ${b}`;
@@ -329,6 +385,15 @@ const rows = PAIRS.map(([a, b]) => {
   });
   queryMs.push(pct(runs, 0.5));
   const trips = list.filter((o) => !o.walkOnly);
+  for (const o of trips) {
+    if (o.live.basis !== 'programado') continue;
+    const sooner = earlierService(o.it, o.live);
+    const says = o.live.startsLater?.departureMs ?? o.live.rides[0]!.boardAt.earliestMs;
+    if (sooner !== null)
+      notFirst.push(
+        `${pair}, ${numbersOf(o.it)}: +${min(says - AT)} min, mas há +${min(sooner - AT)} min`,
+      );
+  }
   const transfers = trips.length ? Math.min(...trips.map((o) => o.transfers)) : null;
   const ref = reference(q).filter((it) => it.totals.transfers === transfers);
   const listed = new Set(trips.map((o) => seqOf(o.it)));
@@ -395,6 +460,7 @@ const summary = {
     max: r2(Math.max(...queryMs)),
   },
   missingByRule: Object.fromEntries(lost),
+  leavesLaterThanFirst: notFirst,
   oneMoreBus: {
     pairs: rows.filter((r) => r.oneMoreBus).length,
     leaves30MinSooner: later('leaves', 30),
@@ -409,3 +475,4 @@ else {
     for (const r of rows)
       console.log(`${r.pair} [${r.options}, ${r.reference} na referência]: ${r.list.join(' | ')}`);
 }
+if (notFirst.length) process.exitCode = 1;

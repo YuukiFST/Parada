@@ -13,6 +13,7 @@ import {
   schedules,
 } from '../../state/app';
 import { NBSP } from '../../state/format';
+import { etaBounds } from '../../state/etaRange';
 import { nearestStops, userPos } from '../../state/location';
 import { plannedAtStop } from '../../state/schedule';
 import { formatClock } from '../../state/time';
@@ -101,23 +102,21 @@ function LineOption({
   const n = stopsBetween(net, o.trajetoId, stop.id, o.alightStopId);
   const ts = t?.stops.find((s) => s.stopId === stop.id);
   const ta = t?.stops.find((s, i) => s.stopId === o.alightStopId && i > 0);
-  // Next departure: a live bus the rider can catch (never one whose line was inferred), else the
-  // timetable. No live bus offline.
+  // Next departure: a live bus the rider can catch (never one whose line was inferred) even if it
+  // comes at the early end of its range, else the timetable. No live bus offline.
+  const leadS = walkS > 0 ? walkS + 60 : 0;
   const live = offlineNow()
     ? undefined
-    : eng
-        ?.arrivals(stop.id, now)
-        .find(
-          (a) =>
-            a.trajetoId === o.trajetoId &&
-            a.etaSec >= walkS + 60 &&
-            !isInferred(eng.view(a.vehicleId, now)),
-        );
+    : eng?.arrivals(stop.id, now).find((a) => {
+        const v = eng.view(a.vehicleId, now);
+        if (a.trajetoId !== o.trajetoId || isInferred(v)) return false;
+        return etaBounds(a.etaSec, predictionTrust(a.confidence, v).level).loS >= leadS;
+      });
   const sch = schedules.value;
   const today = localNow.value;
   const planned =
     !live && sch && t && ts
-      ? plannedAtStop(net, sch, t, ts, today.date, today.secOfDay + walkS + 60, 1)[0]
+      ? plannedAtStop(net, sch, t, ts, today.date, today.secOfDay + leadS, 1)[0]
       : undefined;
   const trust = live ? predictionTrust(live.confidence, eng?.view(live.vehicleId, now)) : null;
   const rideS = withRide && t && ts && ta ? rideEstimateS(net, t.id, ts.distM, ta.distM, now) : 0;

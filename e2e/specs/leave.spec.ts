@@ -46,6 +46,13 @@ test('linha informada ao vivo: "Saia em N min" e o aviso pede permissão só ao 
   const line = panel(page).locator('.leave-line');
   await expect(line).toHaveText(/^Saia em \d+\s*min para pegar o 101 · ao vivo$/);
   expect(await page.evaluate(() => (window as unknown as { asked: number }).asked)).toBe(0);
+  // Standing at the stop, the rider is never told to leave later than the bus may come: "Saia em"
+  // goes by the early end of the range beside it, not its middle.
+  const [leaveIn, earliest] = await panel(page).evaluate((el) => [
+    Number(/em (\d+)/.exec(el.querySelector('.leave-line')!.textContent)![1]),
+    Number(/^\d+/.exec(el.querySelector('.steps .eta-value')!.textContent)![0]),
+  ]);
+  expect(leaveIn).toBeLessThanOrEqual(earliest!);
 
   const alert = panel(page).getByRole('button', { name: 'Me avise na hora de sair' });
   await alert.click();

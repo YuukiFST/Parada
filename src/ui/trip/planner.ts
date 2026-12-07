@@ -25,7 +25,7 @@ import { locStatus, userPos } from '../../state/location';
 import { optionKey, ridesOf } from '../../state/plan';
 import { recents, saved } from '../../state/trip';
 import type { Endpoint } from '../../state/url';
-import { isInferred } from '../../state/vehicles';
+import { isInferred, predictionTrust } from '../../state/vehicles';
 import { orderByWalking, type TripOrder } from './options';
 import { pinPoint } from './pin';
 import { placeById, type Place } from './places';
@@ -255,7 +255,11 @@ function arrivalsFor(firstBoard: string, now: number) {
   const off = offlineNow();
   return (stopId: string): Arrival[] => {
     if (!eng || off) return [];
-    const all = eng.arrivals(stopId, now);
+    // The trust the screen shows (old position, inferred line) decides the range, not the raw score.
+    const all = eng.arrivals(stopId, now).map((a) => ({
+      ...a,
+      confidence: predictionTrust(a.confidence, eng.view(a.vehicleId, now)).level,
+    }));
     return stopId === firstBoard ? all : all.filter((a) => a.etaSec <= 1800);
   };
 }

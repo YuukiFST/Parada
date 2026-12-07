@@ -71,9 +71,10 @@ import {
   nameOf,
   tokenOf,
   tripTo,
+  TripFootnote,
   type TripRoute,
 } from './shared';
-import type { Itinerary } from '../../plan';
+import type { Itinerary, RideLeg } from '../../plan';
 import { shownM } from './options';
 
 /** A bus reaching the plan's lines this soon after a night plan re-plans it once. */
@@ -473,12 +474,7 @@ function TripList({
       {list.length > shown.length && (
         <MoreRows key={rows} onNear={() => setRows(rows + ROWS_STEP)} />
       )}
-      {list.length > 0 && (
-        <p class="footnote">
-          Tempos estimados com as posições ao vivo e a tabela de horários. Confira a linha e o
-          destino no letreiro do ônibus.
-        </p>
-      )}
+      {list.length > 0 && <TripFootnote />}
     </>
   );
 }
@@ -607,6 +603,13 @@ function EndpointBlock({
 
 // ---------------------------------------------------------------- one option
 
+/** "Trajeto da linha 853 pode estar errado no cadastro", for rides with `suspectTrajeto`. */
+function suspectText(rides: readonly RideLeg[]): string | null {
+  const n = [...new Set(rides.filter((x) => x.suspectTrajeto).map((x) => x.lineNumber))];
+  if (!n.length) return null;
+  return `Trajeto ${n.length === 1 ? 'da linha' : 'das linhas'} ${n.join(' e ')} pode estar errado no cadastro`;
+}
+
 /** A ride past the end point (`passesTerminal`): no source confirms that the rider may stay aboard. */
 const UNCONFIRMED = 'Passa do ponto final, não confirmado: confirme com o motorista';
 
@@ -641,6 +644,7 @@ function TripOptionRow({ o, n, r }: { o: OptionLive; n: number; r: TripRoute }) 
   const arrival = arrivalOf(o.live, clock.peek());
   const provavel = isProvavel(o.live);
   const unconfirmed = rides.some((x) => x.passesTerminal);
+  const suspect = suspectText(rides);
   const transfers = o.transfers;
   const label =
     `Opção ${n}: linha ${first.lineNumber} para ${first.headsign}, do ponto ${stopRest(board?.nome ?? first.boardStopId)}` +
@@ -655,7 +659,8 @@ function TripOptionRow({ o, n, r }: { o: OptionLive; n: number; r: TripRoute }) 
           .map((x) => x.lineNumber)
           .join(' e ')}.`
       : '.') +
-    (unconfirmed ? ` ${UNCONFIRMED}.` : '');
+    (unconfirmed ? ` ${UNCONFIRMED}.` : '') +
+    (suspect ? ` ${suspect}.` : '');
   return (
     <li>
       <RouteLink class="row trip-option" to={to} aria-label={label}>
@@ -710,6 +715,7 @@ function TripOptionRow({ o, n, r }: { o: OptionLive; n: number; r: TripRoute }) 
             )}
           </span>
           {unconfirmed && <span class="small">{UNCONFIRMED}</span>}
+          {suspect && <span class="small">{suspect}</span>}
         </span>
         {dep && (
           <span class="row-end trip-dep">

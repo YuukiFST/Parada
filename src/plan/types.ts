@@ -282,8 +282,10 @@ export interface LiveDeparture {
   prefixo: string;
   /** Seconds from `nowMs` until the bus reaches the stop (engine ETA). */
   etaS: number;
+  /** Early end of its measured range: what catching it and "Saia em" go by. */
+  earliestS: number;
   confidence: Confidence;
-  /** Whether the rider reaches the stop before this bus, by the walking estimate. */
+  /** The rider is at the stop, even walking slowly, before the bus may come at the earliest. */
   catchable: boolean;
 }
 
@@ -296,6 +298,7 @@ export interface ProbableDeparture {
   prefixo: string;
   /** Approximate seconds from `nowMs` until the bus reaches the stop. */
   approxS: number;
+  earliestS: number;
   catchable: boolean;
 }
 

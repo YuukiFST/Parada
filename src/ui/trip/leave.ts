@@ -43,14 +43,15 @@ export function leaveOf(
     const atMs = live.startsLater.departureMs - walkS * 1000;
     return { kind: 'planned', atMs, tomorrow: live.startsLater.tomorrow, lineNumber };
   }
-  const f = firstCatchable(live.rides[0]?.departures);
+  // The routed walk may be longer than the estimate `catchable` used: the bus must wait for it too.
+  const f = firstCatchable(live.rides[0]?.departures, walkS);
   if (!f) return null;
   if (f.kind === 'live') {
-    const inS = Math.max(0, f.d.etaS - walkS);
+    const inS = f.d.earliestS - walkS;
     return { kind: 'live', inS, atMs: now + inS * 1000, lineNumber, d: f.d };
   }
   if (f.kind === 'provavel')
-    return { kind: 'provavel', atMs: now + Math.max(0, f.d.approxS - walkS) * 1000, lineNumber };
+    return { kind: 'provavel', atMs: now + (f.d.earliestS - walkS) * 1000, lineNumber };
   return { kind: 'planned', atMs: f.d.atMs - walkS * 1000, tomorrow: false, lineNumber };
 }
 

@@ -13,7 +13,7 @@ import {
   walkOnlyItinerary,
   type RideSpec,
 } from './router-build';
-import { enrichWithLive } from './router-live';
+import { enrichWithLive, NOT_RUNNING_H } from './router-live';
 import { boardingsNear, linePairs, throughRides } from './router-pairs';
 import { isUseful, longWalkSeconds, rankItineraries, WALK_OPTION_MAX_M } from './router-rank';
 import { computeLabels, straightRadius, walkSeconds } from './router-search';
@@ -235,6 +235,9 @@ export function timeByTimetable(
     if (it.legs.some((l) => l.kind === 'ride' && l.afterTimetable !== null)) return true;
     const planned = enrichWithLive(ix, it, () => [], schedules, q.departAtMs);
     if (planned.rides.some((r) => r.departures.kind === 'fora-de-hora')) return false;
+    // Moved to a service hours away (tomorrow's first connection): not a trip for now either.
+    const startsMs = planned.startsLater?.departureMs ?? q.departAtMs;
+    if (startsMs - q.departAtMs > NOT_RUNNING_H * 3_600_000) return false;
     timeS.set(it, (planned.arriveEstMs - q.departAtMs) / 1000);
     return true;
   });
@@ -327,6 +330,17 @@ export function planTrips(
         egressStops: egress,
       };
     }
+    // Every bus of the next service is slower than walking too: the walk is the answer.
+    if (itineraries.length === 0 && walkAll.totals.walkM <= NIGHT_WALK_MAX_M)
+      return {
+        itineraries: [walkAll],
+        noRoute: null,
+        nextService: null,
+        directM: Math.round(directM),
+        directWalkM,
+        accessStops: access,
+        egressStops: egress,
+      };
   }
   return {
     itineraries,

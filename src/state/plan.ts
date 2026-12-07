@@ -81,7 +81,7 @@ export const stopsLeftText = (n: number): string =>
 
 /** "1 ônibus passa antes…" / "2 ônibus passam antes…". */
 export const missedText = (n: number): string =>
-  `${n}${NBSP}ônibus ${n === 1 ? 'passa' : 'passam'} antes de você chegar ao ponto.`;
+  `${n}${NBSP}ônibus ${n === 1 ? 'pode' : 'podem'} passar antes de você chegar ao ponto.`;
 
 // ---------------------------------------------------------------- distances (local frame)
 
