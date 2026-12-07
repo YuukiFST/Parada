@@ -62,6 +62,10 @@ export const { nextPlanned } = await load<ScheduleModule>('src/state/schedule.ts
 export const { pacePriorFor, dayTypeAt, dayTypeSwitch } =
   await load<PaceModule>('src/state/pace.ts');
 export const { predictionTrust, isInferred } = await load<VehiclesModule>('src/state/vehicles.ts');
+export const { rangeIn } =
+  await load<typeof import('../../../src/state/etaRange')>('src/state/etaRange.ts');
+export const { FAIXAS } =
+  await load<typeof import('../../../src/state/faixas')>('src/state/faixas.ts');
 const { decodeNetwork, decodeSchedules } =
   await load<typeof import('../../../src/data/codec')>('src/data/codec.ts');
 

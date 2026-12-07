@@ -4,6 +4,7 @@
  */
 import type { Arrival, Network, Sentido, Stop, VehicleView } from '../core/types';
 import { getEngine } from './app';
+import { earliestSec } from './etaRange';
 import { isInferred, predictionTrust, type PredictionTrust } from './vehicles';
 
 export interface Bus {
@@ -25,8 +26,11 @@ export interface Group {
   buses: Bus[];
 }
 
+const firstMinute = (b: Bus): number => Math.floor(earliestSec(b.a.etaSec, b.trust) / 60);
+
 /**
- * Live arrivals grouped by (line, trajeto, reported or inferred), soonest group first. Only buses on
+ * Live arrivals grouped by (line, trajeto, reported or inferred), in the order of the first minute
+ * the screen shows for each bus ("6 a 9 min" sorts by 6), so the soonest possible leads. Only buses on
  * a known line of the network; the engine already leaves off-route and lineless buses out.
  */
 export function groupArrivals(net: Network, stop: Stop, now: number): Group[] {
@@ -35,11 +39,15 @@ export function groupArrivals(net: Network, stop: Stop, now: number): Group[] {
   const all = eng
     .arrivals(stop.id, now)
     .filter((a) => net.lineById.has(a.lineId))
-    .sort((x, y) => x.etaSec - y.etaSec);
+    .map((a): Bus => {
+      const view = eng.view(a.vehicleId, now);
+      return { a, trust: predictionTrust(a.confidence, view), view };
+    })
+    .sort((x, y) => firstMinute(x) - firstMinute(y) || x.a.etaSec - y.a.etaSec);
   const groups = new Map<string, Group>();
-  for (const a of all) {
-    const view = eng.view(a.vehicleId, now);
-    const probable = isInferred(view);
+  for (const bus of all) {
+    const { a } = bus;
+    const probable = isInferred(bus.view);
     const key = `${a.trajetoId}|${probable ? 'p' : 'r'}`;
     let g = groups.get(key);
     if (!g) {
@@ -57,7 +65,7 @@ export function groupArrivals(net: Network, stop: Stop, now: number): Group[] {
       };
       groups.set(key, g);
     }
-    g.buses.push({ a, trust: predictionTrust(a.confidence, view), view });
+    g.buses.push(bus);
   }
   return [...groups.values()];
 }

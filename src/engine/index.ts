@@ -3,6 +3,7 @@ import type { Network } from '../core/types';
 import { createEngineImpl, type EngineOptions, type EngineWithModel } from './engine';
 
 export type { EngineOptions, EngineWithModel } from './engine';
+export type { StretchPace, StretchProfile, StretchTimes } from './stretch';
 export { pacePriorFromSchedules } from './prior';
 export { matchToTrajeto } from './match';
 export { DEFAULT_INFER_PARAMS, type InferParams } from './infer';

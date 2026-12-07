@@ -28,9 +28,12 @@ export function confidenceOf(
   return score >= 0.7 ? 'alta' : score >= 0.45 ? 'media' : 'baixa';
 }
 
-/** Arrivals from an inferred trajeto are never 'alta'. */
-export function capInferred(s: VState, c: Confidence): Confidence {
-  return s.inferred && c === 'alta' ? 'media' : c;
+/**
+ * Never 'alta' from an inferred trajeto, nor from a bus seen at one position only: what was learned
+ * in an earlier session says nothing of how this bus is moving now.
+ */
+export function capConfidence(s: VState, c: Confidence): Confidence {
+  return (s.inferred || s.histT.length < 2) && c === 'alta' ? 'media' : c;
 }
 
 export interface EtaResult {

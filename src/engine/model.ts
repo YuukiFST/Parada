@@ -5,6 +5,7 @@ import {
   MODEL_FLEET_MAX,
   MODEL_FLEET_MIN,
   MODEL_FLEET_PRIOR_S,
+  MODEL_FLEET_START,
   MODEL_HALF_LIFE_MS,
   MODEL_MAX_DWELL_S,
   MODEL_MAX_OBS_DT_S,
@@ -16,6 +17,7 @@ import {
   PRIOR_SCHEDULE_WEIGHT,
   SPEED_MAX_MPS,
 } from './params';
+import { stretchPace, type StretchTimes } from './stretch';
 
 const DEFAULT_PACE = 3.6 / DEFAULT_SPEED_KMH; // s per metre
 const LN2 = Math.LN2;
@@ -63,15 +65,32 @@ export class SpeedModel {
   private fleetE = 0;
   private fleetAt = 0;
 
+  /** Learned times per stretch; null (today) leaves every prediction on the trajeto's own pace. */
+  private stretches: StretchTimes | null = null;
+
   setPrior(prior: ReadonlyMap<string, number>): void {
     this.prior = prior;
   }
 
-  /** Observed / prior-expected travel time over the whole fleet, shrunk toward 1. */
+  setStretchTimes(times: StretchTimes | null): void {
+    this.stretches = times;
+  }
+
+  /** Prior pace (s/m) of segment `k`: `tp`, the trajeto's pace, unless stretch times know better. */
+  private segPrior(id: string, k: number, nowMs: number, tp: number): number {
+    return this.stretches ? stretchPace(this.stretches, id, k, nowMs, tp) : tp;
+  }
+
+  /**
+   * Observed / prior-expected travel time over the whole fleet, shrunk toward MODEL_FLEET_START
+   * (toward 1 with no timetable: DEFAULT_PACE is not a timetable pace).
+   */
   fleetFactor(nowMs: number): number {
     if (!(MODEL_FLEET_PRIOR_S > 0)) return 1;
     const f = fleetDecay(this.fleetAt, nowMs);
-    const r = (this.fleetT * f + MODEL_FLEET_PRIOR_S) / (this.fleetE * f + MODEL_FLEET_PRIOR_S);
+    const start = this.prior.size > 0 ? MODEL_FLEET_START : 1;
+    const r =
+      (this.fleetT * f + MODEL_FLEET_PRIOR_S * start) / (this.fleetE * f + MODEL_FLEET_PRIOR_S);
     return Math.min(MODEL_FLEET_MAX, Math.max(MODEL_FLEET_MIN, r));
   }
 
@@ -193,8 +212,8 @@ export class SpeedModel {
     if (!(dist > 0)) return { sec: 0, learnedN: 0 };
     const m = this.trajs.get(trajetoId);
     const tp = this.trajPace(trajetoId, nowMs);
-    if (!m) return { sec: dist * tp, learnedN: 0 };
-    const segs = m.T.length;
+    if (!m && !this.stretches) return { sec: dist * tp, learnedN: 0 };
+    const segs = m ? m.T.length : 0;
     const prior = MODEL_SEG_PRIOR_N * MODEL_SEGMENT_M;
     let sec = 0;
     let nSum = 0;
@@ -205,14 +224,15 @@ export class SpeedModel {
       const hi = Math.min(toM, (k + 1) * MODEL_SEGMENT_M);
       const cover = hi - lo;
       if (cover <= 0) continue;
-      if (k >= segs) {
-        sec += cover * tp;
+      const p = this.segPrior(trajetoId, k, nowMs, tp);
+      if (!m || k >= segs) {
+        sec += cover * p;
         continue;
       }
       const f = ageFactor(m.at[k]!, nowMs);
       const T = m.T[k]! * f;
       const D = m.D[k]! * f;
-      sec += (cover * (T + prior * tp)) / (D + prior);
+      sec += (cover * (T + prior * p)) / (D + prior);
       nSum += cover * (D / MODEL_SEGMENT_M);
     }
     return { sec, learnedN: nSum / dist };
@@ -222,12 +242,13 @@ export class SpeedModel {
   paceAt(trajetoId: string, distM: number, nowMs: number, trajPace?: number): number {
     const tp = trajPace ?? this.trajPace(trajetoId, nowMs);
     const m = this.trajs.get(trajetoId);
-    if (!m) return tp;
     const k = Math.floor(distM / MODEL_SEGMENT_M);
-    if (k < 0 || k >= m.T.length) return tp;
+    if (k < 0) return tp;
+    const p = this.segPrior(trajetoId, k, nowMs, tp);
+    if (!m || k >= m.T.length) return p;
     const f = ageFactor(m.at[k]!, nowMs);
     const prior = MODEL_SEG_PRIOR_N * MODEL_SEGMENT_M;
-    return (m.T[k]! * f + prior * tp) / (m.D[k]! * f + prior);
+    return (m.T[k]! * f + prior * p) / (m.D[k]! * f + prior);
   }
 
   /**

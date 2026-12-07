@@ -14,10 +14,11 @@ import { getGeom, lateralM, pointAt } from './geometry';
 import { matchCore, type MatchResult } from './match';
 import { SpeedModel, type RemainingTime } from './model';
 import { Inferrer, type InferParams } from './infer';
+import type { StretchTimes } from './stretch';
 import { FeedHeading } from './heading';
 import { createDisplay } from './display';
 import { feedTrajetoResolver } from './feedTrajeto';
-import { capInferred, confidenceOf, etaCore } from './eta';
+import { capConfidence, confidenceOf, etaCore } from './eta';
 import {
   estimateSpeed,
   headingKnown,
@@ -69,6 +70,11 @@ export interface EngineWithModel extends Engine {
   ): { lat: number; lng: number; distM: number | null } | null;
   /** Replace the cold-start pace prior (e.g. once schedules have loaded). */
   setPacePrior(prior: ReadonlyMap<string, number>): void;
+  /**
+   * Learned times per stretch (profile by hour and day type, recent pace) in place of the
+   * trajeto's own pace as the prior. null, the default, changes nothing (README, "Learned times").
+   */
+  setStretchTimes(times: StretchTimes | null): void;
   /** Match of the vehicle's latest fix at its transmittedAt (null when unmatched). */
   fixMatch(vehicleId: string): MatchedPosition | null;
   /**
@@ -441,7 +447,7 @@ export function createEngineImpl(network: Network, options: EngineOptions = {}):
           stopId,
           etaSec: eta,
           distM: Math.max(0, stopDist - pos),
-          confidence: capInferred(s, confidenceOf(age, s.match.offsetM, learnedN, modelEta, op)),
+          confidence: capConfidence(s, confidenceOf(age, s.match.offsetM, learnedN, modelEta, op)),
           source,
           passengers: s.fix.passengers,
         });
@@ -489,6 +495,9 @@ export function createEngineImpl(network: Network, options: EngineOptions = {}):
     },
     setPacePrior(prior) {
       model.setPrior(prior);
+    },
+    setStretchTimes(times) {
+      model.setStretchTimes(times);
     },
     rideTime: (trajetoId, fromM, toM, nowMs) => model.remaining(trajetoId, fromM, toM, nowMs),
     etaTo(vehicleId, stopId, stopDistM, nowMs) {

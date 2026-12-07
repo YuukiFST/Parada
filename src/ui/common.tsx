@@ -10,8 +10,11 @@ import {
   formatAge,
   formatDistance,
   formatEta,
+  formatEtaRange,
   formatPassengers,
+  type EtaText,
 } from '../state/format';
+import { etaRange } from '../state/etaRange';
 import { CONFIDENCE_SR, displayStateOf, type PredictionTrust } from '../state/vehicles';
 import { duplicatedNumbers, lineDirections, lineName } from '../state/lines';
 import { formatClock } from '../state/time';
@@ -168,7 +171,13 @@ export function NoLineBadge({ big }: { big?: boolean }) {
   );
 }
 
-/** Screen-reader sentence for a live prediction: "em 5 minutos, previsão aproximada (linha provável)". */
+/** The minutes a live prediction shows: one number where that is sound, else its measured range. */
+function etaText(sec: number, trust: PredictionTrust): EtaText {
+  const r = etaRange(sec, trust);
+  return r ? formatEtaRange(r) : formatEta(sec);
+}
+
+/** Screen-reader sentence for a live prediction: "em 6 a 9 minutos, previsão aproximada (linha provável)". */
 export function etaLabel(sec: number, trust: PredictionTrust): string {
   const why =
     trust.reason === 'old'
@@ -176,16 +185,17 @@ export function etaLabel(sec: number, trust: PredictionTrust): string {
       : trust.reason === 'inferred'
         ? ' (linha provável)'
         : '';
-  return `${formatEta(sec).label}, ${CONFIDENCE_SR[trust.level]}${why}`;
+  return `${etaText(sec, trust).label}, ${CONFIDENCE_SR[trust.level]}${why}`;
 }
 
 /**
- * Live prediction with its trust (see `predictionTrust`). Low confidence is muted; low confidence
- * or an inferred line gets the "~" marker. The spoken sentence is text in the tree (a `generic`
+ * Live prediction with its trust (see `predictionTrust`), as "2 min" or "6 a 9 min" (`etaRange`).
+ * Low confidence is muted; low confidence or an inferred line gets the "~" marker. The spoken sentence is text in the tree (a `generic`
  * span cannot carry an `aria-label`); the visual parts are hidden from assistive technology.
  */
 export function Eta({ sec, trust }: { sec: number; trust: PredictionTrust }) {
-  const t = formatEta(sec);
+  const t = etaText(sec, trust);
+  const size = etaRange(sec, trust) ? ' eta-range' : t.unit ? '' : ' eta-word';
   const low = trust.level === 'baixa';
   const approx = low || trust.reason === 'inferred';
   return (
@@ -196,7 +206,7 @@ export function Eta({ sec, trust }: { sec: number; trust: PredictionTrust }) {
           ~
         </span>
       )}
-      <span class={`eta-value${t.unit ? '' : ' eta-word'}`} aria-hidden="true">
+      <span class={`eta-value${size}`} aria-hidden="true">
         {t.value}
       </span>
       {t.unit && (

@@ -18,6 +18,8 @@ Light or dark follows the system, and a switch overrides it, because riders are 
 ## Honesty before polish
 
 - Live predictions, timetable times and inferred lines never look alike: live minutes in bold Geist Sans through `Eta`, timetable clock times in regular Geist Mono in a dashed box through `Planned` ("programado" in the tree), inferred lines with "linha provável" and "~".
+- A live prediction shows one number only up to "2 min"; from 3 min, and always when "incerta", it shows the measured range: "6 a 9 min", or "até 4 min" when the bus may already be there.
+  The range never wraps, is spoken "em 6 a 9 minutos", and sorts and fires "Me avise" by its first number (`src/state/etaRange.ts`).
 - Nothing says "ao vivo" and no green dot shows unless live data is arriving and current.
   Offline, the line header says "N ônibus na última atualização"; with a stale feed, "N ônibus, posições atrasadas"; with none found, "nenhum ônibus localizado" (buses also run without reporting their line), and silent buses sit under "Sem sinal", outside "em operação"; the stop's tag becomes "sem conexão" or "dados atrasados", and it shows only over live rows.
 - One tag shape per meaning: the dashed box means only "programado" (timetable); "ao vivo" is outlined in live green; "sem conexão" and "dados atrasados" are outlined with the status chip's own dot (grey, amber) and words; "linha provável" carries no box, a "~" before it, beside the dashed plate.
@@ -95,7 +97,7 @@ Roles, in `rem` so the rider's browser text size applies; weights 400, 500 and 6
 | label-14 | 14 / 20 px | 500 | status chip, direction tag in headers, timetable time (Mono, 400) |
 | label-13 | 13 / 18 px | 400 | meta lines, counts, facts labels, ETA unit |
 | label-12 | 12 / 16 px | 500 | tab labels, tags (the smallest size) |
-| eta | 24 / 32 px | 600, tabular | live minutes; the word "agora" one role down at 20 px |
+| eta | 24 / 32 px | 600, tabular | live minutes; the word "agora" and a range ("6 a 9") one role down at 20 px |
 | plate / plate-big | 16 / 20 and 20 / 24 px | 600, tabular | line plate |
 
 - Geist Mono carries timestamps and short operational identifiers only, never their sentence: timetable times ("15:40"), the fleet number in "Carro 4091", the stop id in "Ponto 204356464".

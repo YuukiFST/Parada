@@ -152,6 +152,12 @@ export const MODEL_TERMINAL_ZONE_M = 150;
  * prior. Prior strength in seconds of evidence; 0 disables the factor.
  */
 export const MODEL_FLEET_PRIOR_S = 300;
+/**
+ * The factor a timetable pace starts from, before the phone has seen any bus move: buses run faster
+ * than the timetable, and starting at 1 made riders who had just opened the app miss buses. Chosen on
+ * one recording and checked on two others (docs/avaliacao-previsoes.md, "App recém-aberto").
+ */
+export const MODEL_FLEET_START = 0.85;
 /** The fleet factor forgets half its evidence per this much wall time (traffic changes by hour). */
 export const MODEL_FLEET_HALF_LIFE_MS = 30 * 60 * 1000;
 export const MODEL_FLEET_MIN = 0.5;
@@ -165,6 +171,13 @@ export const VEHICLE_RATIO_PRIOR_S = 600;
 export const VEHICLE_RATIO_MEMORY_S = 300;
 export const VEHICLE_RATIO_MIN = 0.8;
 export const VEHICLE_RATIO_MAX = 1.25;
+
+/**
+ * Learned times per stretch (stretch.ts): passages the profile is worth against the recent pace, and
+ * the age at which a recent pace is dropped. Not measured yet: tune on the scoreboard before use.
+ */
+export const RECENT_PACE_PRIOR_N = 3;
+export const RECENT_PACE_MAX_AGE_MS = 30 * 60 * 1000;
 
 // ── Arrivals ────────────────────────────────────────────────────────────────
 /** A stop up to this far behind the predicted position still counts as "not passed". */

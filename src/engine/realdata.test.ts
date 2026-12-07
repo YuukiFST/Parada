@@ -60,28 +60,23 @@ describe('engine on real-feed conditions', () => {
     expect(f.predict('bus', T0 + 60_000)!.distM).toBeGreaterThan(1000);
   });
 
-  it('uses the schedule prior for ETAs before anything is learned', () => {
-    // Trip planned at half the default speed → ETA about twice the default.
-    const kmh = DEFAULT_SPEED_KMH / 2;
-    const durMin = Math.round(((reta.lengthM / 1000) * 60) / kmh);
-    const prior = pacePriorFromSchedules(
-      net,
-      schedulesFor(reta, [durMin, durMin, durMin + 5]),
-      'util',
-    );
-    expect(prior.get(reta.id)).toBeCloseTo((durMin * 60) / reta.lengthM, 6);
+  // Regression (2026-12-06): buses run faster than the timetable, so taking it as is made riders
+  // who had just opened the app miss buses (docs/avaliacao-previsoes.md, "App recém-aberto").
+  it('a just-opened app expects the bus sooner than the timetable pace, whenever that loads', () => {
+    const durMin = Math.round(((reta.lengthM / 1000) * 60) / (DEFAULT_SPEED_KMH / 2));
+    const prior = pacePriorFromSchedules(net, schedulesFor(reta, [durMin]), 'util');
     const stop = reta.stops[8]!;
     const plain = createEngine(net);
     const withPrior = createEngine(net, { pacePrior: prior });
     for (const e of [plain, withPrior]) e.ingest([fix(reta, 1000, 0, { receivedAt: T0 })]);
-    const a = plain.etaTo('bus', stop.stopId, stop.distM, T0)!;
-    const b = withPrior.etaTo('bus', stop.stopId, stop.distM, T0)!;
-    expect(b / a).toBeGreaterThan(1.8);
-    expect(b / a).toBeLessThan(2.2);
-    expect(withPrior.arrivals(stop.stopId, T0)[0]!.etaSec).toBeCloseTo(b, 6);
-    // setPacePrior swaps it later (schedules loaded after the engine).
+    const eta = (e: typeof plain) => e.etaTo('bus', stop.stopId, stop.distM, T0)!;
+    const byDefault = eta(plain);
+    const opened = eta(withPrior);
+    // This trip is planned at half the default speed: slower than the default, not twice as slow.
+    expect(opened).toBeGreaterThan(byDefault * 1.5);
+    expect(opened).toBeLessThan(byDefault * 1.8);
     plain.setPacePrior(prior);
-    expect(plain.etaTo('bus', stop.stopId, stop.distM, T0)).toBeCloseTo(b, 6);
+    expect(eta(plain)).toBeCloseTo(opened, 6);
   });
 
   it('ignores implausible schedule speeds', () => {

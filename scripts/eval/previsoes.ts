@@ -5,18 +5,22 @@
  *
  *   pnpm eval:previsoes [recording or folder ...] [--linhas] [--so-motor]
  *   pnpm eval:previsoes [recording or folder ...] --challenger <module.ts | tabela> [--por=trecho]
+ *   pnpm eval:previsoes [recording or folder ...] --abertura [--salvo=<recording>] [--json]
  *   pnpm eval:previsoes --check      fails when today's numbers leave the committed pin
  *   pnpm eval:previsoes --pin        rewrites the pin (say why in the commit)
  *
  * Without a path it scores each recording of fixtures/live on its own; given paths are one
  * timeline, read as a stream. `--linhas` adds the table per line; `--so-motor` skips the
- * first-look and timetable rows.
+ * first-look and timetable rows. `--abertura` compares a phone that opened the app 0, 16, 32 and
+ * 60 s ago with the engine that followed the fleet (with `--salvo`, also one that kept the model
+ * learned from that recording); `--json` prints only the ratchet's numbers.
  */
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { root, world } from './previsoes/app.ts';
+import { openMetrics, openRows, openText } from './previsoes/abertura.ts';
 import { BUILT_IN, today } from './previsoes/predictors.ts';
 import { duelText, pinRows, scoreText, type PinRow } from './previsoes/report.ts';
 import { Score, replay, trainer } from './previsoes/run.ts';
@@ -31,6 +35,9 @@ const { values: opt, positionals } = parseArgs({
     por: { type: 'string', default: 'linha' },
     linhas: { type: 'boolean', default: false },
     'so-motor': { type: 'boolean', default: false },
+    abertura: { type: 'boolean', default: false },
+    salvo: { type: 'string' },
+    json: { type: 'boolean', default: false },
     check: { type: 'boolean', default: false },
     pin: { type: 'boolean', default: false },
   },
@@ -123,6 +130,12 @@ if (opt.pin || opt.check) {
     );
     process.exitCode = 1;
   } else console.log(`arrival scoreboard: ${rows.length} horizons within the pin`);
+} else if (opt.abertura) {
+  const groups = positionals.length ? [positionals] : FIXTURES.map((f) => [f]);
+  const { rows, modelBytes } = await openRows(groups, opt.salvo);
+  if (opt.json) console.log(JSON.stringify(openMetrics(rows)));
+  else console.log(openText(rows));
+  if (modelBytes) console.error(`modelo salvo: ${(modelBytes / 1024).toFixed(0)} kB`);
 } else if (opt.challenger !== undefined) {
   if (opt.por !== 'linha' && opt.por !== 'trecho') throw new Error('--por: linha or trecho');
   await compare(positionals.length ? positionals : FIXTURES, opt.challenger, opt.por);

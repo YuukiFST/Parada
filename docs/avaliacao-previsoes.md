@@ -11,9 +11,14 @@ Ele repassa gravações da frota, anota cada previsão que o app mostraria e com
 | `pnpm eval:previsoes gravacoes --challenger ./modelo.ts --por=trecho` | a mesma regra por trecho de 2 km de cada trajeto             |
 | `pnpm eval:previsoes --check`                                    | falha se os números de hoje saírem do valor fixado                |
 | `pnpm eval:previsoes --pin`                                      | refaz o valor fixado; explique o motivo no commit                 |
+| `pnpm eval:previsoes --abertura`                                 | app recém-aberto (0, 16, 32 e 60 s) contra aquecido; `--json` dá os números da catraca |
+| `pnpm eval:previsoes B.ndjson --abertura --salvo=A.ndjson`       | o mesmo, com o modelo que um celular teria salvo em A             |
+| `pnpm eval:faixas`                                               | quantas chegadas caem na faixa que a tela mostra; aceita outras gravações |
+| `pnpm eval:faixas --validar`                                     | ajusta a faixa sem uma gravação e prova nela, uma por vez          |
+| `pnpm eval:faixas --gravar`                                      | refaz `src/state/faixas.ts`; explique o motivo no commit           |
 
 `--linhas` mostra a tabela por linha, e `--so-motor` deixa só o motor.
-`pnpm check` roda o `--check` (`scripts/eval/previsoes.test.ts`).
+`pnpm check` roda o `--check` dos dois comandos (`scripts/eval/previsoes.test.ts` e `scripts/eval/faixas.test.ts`).
 
 ## Quando o ônibus chegou
 
@@ -110,32 +115,78 @@ Isso segue a regra do dono, que põe o ônibus perdido acima do erro médio.
 
 ## Linha de base
 
-Motor de hoje, duas gravações somadas, 44.893 previsões de 380 viagens (2026-12-06, rede nova e ônibus mudos sem previsão).
+Motor de hoje, aquecido, 45.076 previsões: 75 minutos de um sábado.
+A é a gravação de 45 min e B a de 30 min.
 
-| Horizonte | Previsões | p50  | p90   | Viés | Veio antes | 1 min ou mais antes | Cobertura |
-| --------- | --------- | ---- | ----- | ---- | ---------- | ------------------- | --------- |
-| 0–2 min   | 9.710     | 23 s | 76 s  | −3 s | 45,2 %     | 2,5 %               | 93,8 %    |
-| 2–5 min   | 11.316    | 47 s | 142 s | −3 s | 48,1 %     | 15,9 %              | 90,2 %    |
-| 5–10 min  | 12.750    | 80 s | 221 s | 0 s  | 49,7 %     | 29,2 %              | 81,5 %    |
-| 10–20 min | 10.038    | 126 s | 331 s | 12 s | 52,7 %    | 39,3 %              | 69,3 %    |
-| > 20 min  | 1.079     | 183 s | 483 s | 16 s | 52,8 %    | 42,7 %              | 44,4 %    |
+| Gravação | Horizonte | Previsões | p50 | p90 | Viés | Veio antes | 1 min ou mais antes | Cobertura |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A | 0–2 min | 6.630 | 23 s | 82 s | −4 s | 45,2 % | 2,6 % | 94,4 % |
+| A | 2–5 min | 8.024 | 47 s | 147 s | −2 s | 48,3 % | 15,3 % | 90,9 % |
+| A | 5–10 min | 9.523 | 80 s | 229 s | −3 s | 48,9 % | 27,9 % | 83,1 % |
+| A | 10–20 min | 8.859 | 126 s | 335 s | −4 s | 49,1 % | 36,1 % | 70,7 % |
+| A | > 20 min | 1.065 | 181 s | 514 s | −14 s | 46,0 % | 36,7 % | 44,4 % |
+| B | 0–2 min | 3.124 | 23 s | 72 s | −4 s | 44,0 % | 2,0 % | 92,7 % |
+| B | 2–5 min | 3.345 | 48 s | 130 s | −7 s | 45,8 % | 16,1 % | 88,7 % |
+| B | 5–10 min | 3.294 | 82 s | 210 s | −2 s | 49,5 % | 30,5 % | 77,8 % |
+| B | 10–20 min | 1.212 | 116 s | 299 s | 50 s | 62,6 % | 47,9 % | 64,5 % |
 
 Esses números não se comparam com `eta_*_p90_s` de `.perf/baselines.json`, que separa por antecedência real e só usa o último terço da gravação.
 
 Só a tabela de horários, nas mesmas chegadas: p50 de 355 s e p90 de 1.558 s.
 
+## App recém-aberto
+
+Cada linha usa as mesmas chegadas, separadas pela antecedência real (a 10 min: de 9 a 11 min).
+A e B são do sábado; D é o domingo, 2026-12-06, à noite (47 min, fora do repositório).
+Cada célula traz o p90 e a parte dos ônibus que veio 1 min ou mais antes do previsto, a 10 min e sem modelo salvo.
+
+| Gravação | Motor | Aquecido | 0 s | 16 s | 32 s | 60 s |
+| --- | --- | --- | --- | --- | --- | --- |
+| A e B | sem fator | 257 s, 30,5 % | 312 s, 47,1 % | 288 s, 39,3 % | 273 s, 30,8 % | 265 s, 29,2 % |
+| A e B | com fator | 255 s, 29,2 % | 262 s, 21,1 % | 262 s, 24,1 % | 261 s, 25,9 % | 260 s, 27,2 % |
+| D | sem fator | 230 s, 20,2 % | 353 s, 58,4 % | 285 s, 30,0 % | 252 s, 26,7 % | 256 s, 26,3 % |
+| D | com fator | 220 s, 18,9 % | 245 s, 33,7 % | 245 s, 25,5 % | 245 s, 25,1 % | 245 s, 24,7 % |
+
+- **Causa:** a tabela é mais lenta que os ônibus, e o motor leva de 16 a 32 s de dados para perceber.
+- **Fator inicial (`MODEL_FLEET_START`, 0,85):** o ritmo da tabela já começa 15 % mais rápido, e os dados ao vivo o corrigem.
+  Foi escolhido em A, mas os resultados de B e D já tinham sido vistos, então eles não são uma prova cega.
+  A parte que veio 1 min ou mais antes caiu em todos os horizontes das três gravações.
+  Um p90 piorou: em B, de 10 a 20 min, de 458 s para 494 s.
+- **Modelo salvo no aparelho:** com o fator, a 10 min e 0 s, o p90 vai de 238 s para 179 s em B (modelo de A) e de 245 s para 232 s em D (modelo de B).
+  Em B, porém, a parte que veio 1 min ou mais antes sobe de 20,2 % para 28,4 %; em D cai de 33,7 % para 24,7 %.
+  O teste salva a frota inteira (176 a 269 kB); um celular vê menos linhas e ganha menos.
+  O modelo vence em 7 dias e quando a rede muda, e nunca dá "confiável" a um ônibus com menos de 2 posições casadas.
+- **Tempos da tabela por trecho:** não existem; a tabela só tem a duração da viagem inteira, e o motor já a usa.
+
+## Faixa na tela
+
+Até "2 min" a tela mostra um número; a partir de 3 min, a faixa medida ("6 a 9 min").
+"Previsão incerta" sempre mostra faixa.
+A tabela (`src/state/faixas.ts`) foi ajustada em A e B, aquecido e recém-aberto juntos, para conter de 75 % a 85 % das chegadas.
+
+| Medida | A e B (as do ajuste) | D (fora do ajuste) |
+| --- | --- | --- |
+| Dentro da faixa | 80,3 % | 85,1 % |
+| Antes do início da faixa | 7,7 % | 9,1 % |
+| 1 min ou mais antes: do número, depois do início da faixa | 20,3 % → 2,8 % | 23,0 % → 3,9 % |
+| Largura média | 6,6 min | 6,9 min |
+| Dentro, de 10 a 20 min | 79,8 % | 84,1 % |
+| Dentro, de 20 a 60 min | 76,7 % | 77,0 % (16 viagens; 20,8 % antes do início) |
+| Dentro, recém-aberto | 77,1 % | 83,3 % |
+| Dentro, incerta | 79,2 % | 79,9 % |
+
+Ajustando só com B e provando em A, 70,1 % caem dentro, abaixo da meta; com B e D, 72,1 %.
+Ajustando com A e provando em B, 82,2 % caem dentro, mas 12,9 % vêm antes do início.
+A faixa muda com o dia: refaça a tabela quando houver dias úteis gravados.
+O `--check` usa as gravações do ajuste; ele pega mudança no motor, não prova a faixa em outro dia.
+
 ## O que hoje pode enganar na tela
 
 - **Ônibus mudo há mais de 3 min:** resolvido, não gera mais previsão.
   Eram 199 previsões de 19 viagens, com p50 de 357 s.
-- **App recém-aberto, sem modelo salvo:** de 5 a 10 min, 47,5 % dos ônibus vieram 1 min ou mais antes do previsto (10.470 previsões), contra 29,2 % com o motor aquecido.
-  O ritmo da tabela é mais lento que o dos ônibus nessas gravações.
-  As duas contas não usam exatamente as mesmas previsões: o motor recém-aberto responde a menos delas.
-- **Minuto seco acima de 10 min:** 39,3 % vieram 1 min ou mais antes, e 25,2 % vieram 2 min ou mais depois (10.038 previsões).
-  Um número sem faixa promete uma precisão que não existe.
-- **"Previsão confiável" de longe:** de 10 a 20 min, 51,7 % vieram 1 min ou mais antes (180 previsões, só 21 viagens).
-- **"Agora":** em 5.095 previsões, 0,8 % já tinham passado e 3,5 % vieram 2 min ou mais depois.
-- **Ônibus que não veio:** pelo menos 251 previsões de 11 viagens.
+- **Faixa acima de 20 min:** no domingo, 20,8 % dos ônibus vieram antes do início dela (274 previsões, só 16 viagens).
+- **"Agora":** em 5.124 previsões, 0,8 % já tinham passado e 3,8 % vieram 2 min ou mais depois.
+- **Ônibus que não veio:** pelo menos 271 previsões de 11 viagens.
   Em parte delas o motor tinha trocado o sentido informado pela fonte.
 
 ## Limites

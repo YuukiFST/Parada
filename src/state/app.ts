@@ -270,9 +270,12 @@ export async function loadNetworkOnce(): Promise<void> {
   startRealtime(n, rt);
 }
 
+/** A rebuilt network file may renumber or redraw trajetos: nothing learned on another one is kept. */
 function networkKey(n: AppNetwork): string {
   const f = n.feed;
-  return f ? `${f.publisher}|${f.version}|${f.start}|${f.end}|${f.loadedAt}` : `fake|${n.builtAt}`;
+  return f
+    ? `${f.publisher}|${f.version}|${f.start}|${f.end}|${f.loadedAt}|${n.builtAt}`
+    : `fake|${n.builtAt}`;
 }
 
 function startRealtime(n: AppNetwork, { createEngine, createFeed }: RealtimeDeps): void {
