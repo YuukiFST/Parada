@@ -22,5 +22,6 @@ Cada push na `main` publica no Cloudflare.
 - [Limitações conhecidas](docs/limitacoes.md)
 - [Detalhes do produto](docs/produto.md)
 - [Publicação](docs/publicacao.md)
+- [Gravar a frota](docs/gravacao.md)
 - [Design](docs/DESIGN.md)
 - [Regras para quem contribui](AGENTS.md)
