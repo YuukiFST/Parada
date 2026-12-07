@@ -37,6 +37,8 @@ export type AppNetwork = Network & {
 export type AppEngine = Engine & {
   exportModel?(): string;
   importModel?(json: string): void;
+  /** Where the last fix was on its trajeto, not moved forward (real engine only). */
+  fixMatch?(vehicleId: string): { trajetoId: string; distM: number } | null;
   setPacePrior?(prior: ReadonlyMap<string, number>): void;
   /** Learned ride time along a trajeto (real engine only; the planner's `aprendido` basis). */
   rideTime?(

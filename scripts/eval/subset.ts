@@ -54,6 +54,9 @@ const { createEngine, pacePriorFromSchedules } =
   await load<typeof import('../../src/engine/index')>('src/engine/index.ts');
 const { decodeNetwork, decodeSchedules, dayTypeOf } =
   await load<typeof import('../../src/data/codec')>('src/data/codec.ts');
+const { feedTrajetoResolver } = await load<typeof import('../../src/engine/feedTrajeto')>(
+  'src/engine/feedTrajeto.ts',
+);
 const { slimUpstream } =
   await load<typeof import('../../src/realtime/wire')>('src/realtime/wire.ts');
 const { subsetMatcher, growBox, shapeBox } =
@@ -103,6 +106,9 @@ const ETA_BUCKETS = [
   { label: '10 min', lo: 540, hi: 660 },
 ];
 
+/** Feed labels as the engine reads them: line and direction, not the recorded pattern id. */
+const labelled = feedTrajetoResolver(net);
+
 function loadSnaps(file: string): Snap[] {
   const out: Snap[] = [];
   for (const line of readFileSync(file, 'utf8').split('\n')) {
@@ -112,26 +118,28 @@ function loadSnaps(file: string): Snap[] {
     if (!slim) continue;
     out.push({
       T: fetchedAt,
-      fixes: slim.v.map((v) => ({
-        id: v.i,
-        prefixo: v.l,
-        lat: v.a,
-        lng: v.o,
-        headingDeg: v.b,
-        speedKmh: v.s,
-        transmittedAt: Math.min(v.t * 1000, fetchedAt),
-        receivedAt: fetchedAt,
-        lineId: v.r,
-        lineNumber: v.n,
-        trajetoId: v.p,
-        sentido: v.d === 0 ? 'ida' : v.d === 1 ? 'volta' : null,
-        progressPct: null,
-        passengers: null,
-        etaByStopSec: {},
-        ignition: true,
-        offRoute: false,
-        offline: false,
-      })),
+      fixes: slim.v
+        .map((v): VehicleFix => ({
+          id: v.i,
+          prefixo: v.l,
+          lat: v.a,
+          lng: v.o,
+          headingDeg: v.b,
+          speedKmh: v.s,
+          transmittedAt: Math.min(v.t * 1000, fetchedAt),
+          receivedAt: fetchedAt,
+          lineId: v.r,
+          lineNumber: v.n,
+          trajetoId: v.p,
+          sentido: v.d === 0 ? 'ida' : v.d === 1 ? 'volta' : null,
+          progressPct: null,
+          passengers: null,
+          etaByStopSec: {},
+          ignition: true,
+          offRoute: false,
+          offline: false,
+        }))
+        .map(labelled),
     });
   }
   return out.sort((a, b) => a.T - b.T);

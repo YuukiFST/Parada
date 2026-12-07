@@ -11,7 +11,6 @@ import type { Schedules } from '../data';
 import { byLineNumber } from '../ui/LineChips';
 import { localNow, network } from './app';
 import { dayTypeOfYmd } from './schedule';
-import { displayStateOf, vehicleLine } from './vehicles';
 
 interface Entry {
   line: Line;
@@ -198,30 +197,4 @@ export function directionsOf(net: Network, line: Line): string {
   if (unico) return 'circular';
   if (ida && volta) return 'ida e volta';
   return line.trajetoIds.length > 1 ? 'ida e volta' : 'um sentido';
-}
-
-// ---------------------------------------------------------------- live (favourites only)
-
-export interface LiveCount {
-  /** Buses whose feed reported this line, with a current position. */
-  live: number;
-  /** Buses the engine placed on this line without a reported line ("linha provável"). */
-  probable: number;
-}
-
-/**
- * Live buses of one line, among the buses the feed already carries (the favourite lines on
- * Linhas). A bus silent past 180 s (`stale`) is not live; an inferred line is counted apart,
- * never as live (owner, 2026-12-05).
- */
-export function liveCount(net: Network, views: readonly VehicleView[], lineId: string): LiveCount {
-  let live = 0;
-  let probable = 0;
-  for (const v of views) {
-    const l = vehicleLine(net, v);
-    if (l.lineId !== lineId || displayStateOf(v) === 'stale') continue;
-    if (l.kind === 'inferred') probable++;
-    else live++;
-  }
-  return { live, probable };
 }

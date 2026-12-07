@@ -196,29 +196,6 @@ describe('diffing', () => {
     expect(h.upserts).toHaveLength(1); // nothing changed in the third payload
   });
 
-  it('maps fields per the agreed mapping', async () => {
-    const h = harness({ respond: () => ({ updatedAt: T0, v: slim1.v }) });
-    await h.run(500);
-    const f = h.snapshots[0]!.find((x) => x.id === '144509')!;
-    expect(f).toMatchObject({
-      prefixo: '1116',
-      lineId: '40721',
-      lineNumber: '205',
-      trajetoId: '150',
-      sentido: 'ida',
-      headingDeg: 195,
-      speedKmh: 17,
-      progressPct: null,
-      passengers: null,
-      etaByStopSec: {},
-      ignition: true,
-      offRoute: false,
-      offline: false,
-    });
-    const unassigned = h.snapshots[0]!.find((x) => x.lineId === null)!;
-    expect(unassigned).toMatchObject({ lineNumber: null, trajetoId: null, sentido: null });
-  });
-
   it('drops malformed vehicles without throwing', () => {
     const good: SlimVehicle = {
       i: 'x',

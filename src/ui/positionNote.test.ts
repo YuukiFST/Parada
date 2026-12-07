@@ -5,9 +5,9 @@ import { positionNote, positionShort } from './common';
 const N = testNet();
 
 describe('positionNote: the words for each display state', () => {
-  it('unassigned with the line known says the direction is missing, not the line', () => {
+  it('regression: a bus with its line but no trajeto is not said to lack a direction (the feed gives it)', () => {
     const v = view(fix('a', { lineId: 'L1', lineNumber: '307' }), { displayState: 'unassigned' });
-    expect(positionNote(N, v)?.short).toBe('sentido não informado');
+    expect(positionNote(N, v)?.short).toBe('trajeto não informado');
   });
   it('unassigned with no line says the line is missing', () => {
     const v = view(fix('b'), { displayState: 'unassigned' });

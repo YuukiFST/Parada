@@ -166,12 +166,12 @@ test('the bus list and the card follow the selected direction', async ({ page })
   const idaCount = /Ida, (\d+)\s+ônibus/.exec((await dirs.nth(0).getAttribute('aria-label'))!)![1];
   await expect(card(page)).toContainText(`${idaCount}${NB}ônibus em operação`);
   await dirs.nth(1).click();
-  await expect(list.getByRole('link', { name: / Volta / }).first()).toBeVisible();
-  await expect(list.getByRole('link', { name: / Ida / })).toHaveCount(0);
-  const voltaCount = /Volta, (\d+)\s+ônibus/.exec(
-    (await dirs.nth(1).getAttribute('aria-label'))!,
-  )![1];
-  await expect(card(page)).toContainText(`${voltaCount}${NB}ônibus em operação`);
+  // This fleet's Volta buses lost their signal: listed apart, and not "em operação".
+  const silent = panel(page).getByRole('region', { name: 'Sem sinal' });
+  await expect(silent.getByRole('link', { name: / Volta / }).first()).toBeVisible();
+  await expect(panel(page).getByRole('link', { name: /^Carro.* Ida / })).toHaveCount(0);
+  await expect(card(page)).toContainText(`${await silent.getByRole('link').count()} sem sinal`);
+  await expect(card(page)).not.toContainText('em operação');
 });
 
 test('a bus whose line the engine inferred is counted as provável, never as in operation', async ({
@@ -200,12 +200,12 @@ test('a bus whose line the engine inferred is counted as provável, never as in 
     });
   await expect.poll(async () => (await read()).probable).toBeGreaterThan(0);
   const r = await read();
-  const live = r.rows - r.probable;
-  expect(r.facts).toContain(`${r.probable} com linha provável`);
-  expect(r.facts).not.toContain(`${r.rows}${NB}ônibus em operação`);
-  if (live > 0) expect(r.facts).toContain(`${live}${NB}ônibus em operação`);
-  else expect(r.facts).not.toMatch(/em operação/);
-  expect(r.seg).toContain(`${live}${NB}ônibus em operação e ${r.probable} com linha provável`);
+  expect(r.facts).toMatch(new RegExp(`(^|\\D)${r.probable}(${NB}ônibus)? com linha provável`));
+  // Every listed bus is counted once, under what is known about it.
+  const said = (what: string) =>
+    Number(new RegExp(`(\\d+)(?:${NB}ônibus)? ${what}`).exec(r.facts)?.[1] ?? 0);
+  expect(said('em operação') + said('com sentido não confirmado')).toBe(r.rows - r.probable);
+  expect(r.seg).toMatch(new RegExp(`(^|\\D)${r.probable}(${NB}ônibus)? com linha provável`));
   // Seen on the segment as "~N", apart from the live number.
   await expect(panel(page).locator('.line-dir[aria-pressed="true"] .line-dir-probable')).toHaveText(
     `~${r.probable}`,
@@ -214,7 +214,7 @@ test('a bus whose line the engine inferred is counted as provável, never as in 
 
 test('a line with no bus says so and shows the next planned departures', async ({ page }) => {
   await openApp(page, 'linha=9105');
-  await expect(card(page)).toContainText('nenhum ônibus em operação');
+  await expect(card(page)).toContainText('nenhum ônibus localizado');
   await expect(card(page).locator('.live-dot')).toHaveCount(0);
   await expandSheet(page);
   await expect(panel(page).getByRole('heading', { name: /Próximas partidas/ })).toBeVisible();
@@ -362,7 +362,9 @@ test('regression: the longest line name and destination are readable in the card
       await expect(title).toBeInViewport({ ratio: 1 });
       for (const seg of await directions(page).all()) {
         expect(await uncut(seg.locator('.line-dir-top')), `${size}: selector`).toBe(true);
-        // Word and count share the segment's row without running into each other.
+        // Word and count share the segment's row without running into each other; a direction with
+        // no bus found shows no count.
+        if (!(await seg.locator('.seg-count').count())) continue;
         const [word, count] = await Promise.all([
           seg.locator('.seg-kicker').boundingBox(),
           seg.locator('.seg-count').boundingBox(),
@@ -387,13 +389,14 @@ test('regression: the longest line name and destination are readable in the card
 
     await page.goto(`/?linha=${longest.line.id}`);
     await expect(title).toHaveText(longest.line.name);
-    await expect(directions(page).first().locator('.seg-count')).toBeVisible();
+    await expect(card(page)).not.toContainText('buscando');
     await atRest('longest name');
 
     await page.goto(`/?linha=${longest.dest.lineId}`);
     const full = `para ${longest.dest.headsign}`;
-    const all = directions(page).filter({ has: page.locator('.seg-count') });
+    const all = directions(page);
     await expect(all).toHaveCount(2);
+    await expect(card(page)).not.toContainText('buscando');
     await panel(page).locator(`.line-dir[aria-label$="${full}"]`).click();
     await expect(dest).toHaveText(full);
     // A clamped destination is still whole for assistive technology.

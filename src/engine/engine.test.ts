@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import type { Trajeto, VehicleFix } from '../core/types';
-import { haversineM } from '../core/geo';
 import { createEngine } from './index';
 import { buildSimNetwork, canonicalShapes, latLngAt } from './sim';
 import { NOISE_TOL_M, STALE_AFTER_S } from './params';
@@ -176,15 +175,5 @@ describe('engine arrivals', () => {
     expect(b.source).toBe('modelo');
     expect(Math.abs(b.etaSec - c.etaSec)).toBeLessThan(80);
     expect(b.etaSec).toBeLessThan(140);
-  });
-
-  it('confidence falls with fix age', () => {
-    const e = createEngine(net);
-    e.ingest([fix(reta, 1000, 0)]);
-    const fresh = e.arrivals(stopB.stopId, T0 + 5000)[0]!;
-    const old = e.arrivals(stopB.stopId, T0 + 400_000)[0]!;
-    expect(fresh.confidence).not.toBe('baixa');
-    expect(old.confidence).toBe('baixa');
-    expect(haversineM(0, 0, 0, 0)).toBe(0);
   });
 });

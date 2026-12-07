@@ -169,8 +169,8 @@ export const VEHICLE_RATIO_MAX = 1.25;
 // ── Arrivals ────────────────────────────────────────────────────────────────
 /** A stop up to this far behind the predicted position still counts as "not passed". */
 export const STOP_PASSED_TOL_M = 10;
-/** Vehicles whose last fix is older than this are left out of arrivals. */
-export const ARRIVAL_MAX_AGE_S = 600;
+/** A silent bus (no longer moved on the map) gives no arrival time either. */
+export const ARRIVAL_MAX_AGE_S = STALE_AFTER_S;
 /** Model weight in the blend = n / (n + this), n = learned traversals of the stretch. */
 export const BLEND_HALF_N = 0.5;
 export const BLEND_MAX_MODEL_WEIGHT = 0.95;

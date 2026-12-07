@@ -64,7 +64,7 @@ export const searchIndex = computed<SearchIndex | null>(() => {
 // ---------------------------------------------------------------- realtime
 
 export const feedStatus = signal<FeedStatus>('connecting');
-/** transmittedAt of the newest fix seen, ms epoch; 0 = none yet. */
+/** transmittedAt of the newest fix of this screen's buses, ms epoch; 0 = none yet. */
 export const lastFixAt = signal(0);
 /**
  * True once the first snapshot of the current subset arrived (distinguishes "loading" from "no
@@ -96,22 +96,20 @@ export const offlineNow = (): boolean =>
   !online.value || feedStatus.value === 'offline' || liveUnavailable.value;
 
 export { OLD_FIX_SEC };
-/** The newest fix being older than this means the feed itself is behind. */
-export const FEED_STALE_SEC = 150;
-
 /** Age in seconds of the newest fix, or null before the first one. */
 export const feedAgeSec = computed<number | null>(() => {
   const last = lastFixAt.value;
   return last ? Math.max(0, (clock.value - last) / 1000) : null;
 });
-/** Live source is behind or unreachable (shown as a notice, not only in the chip). */
+/**
+ * Live source is behind or unreachable (shown as a notice, not only in the chip). Judged by the
+ * source's own update time (the feed's status), never by the age of the buses on screen: one
+ * silent bus opened alone says nothing about the feed.
+ */
 export const feedStale = computed(() => {
   const s = feedStatus.value;
   if (liveUnavailable.value) return true;
-  if (s === 'paused' || s === 'connecting') return false;
-  if (s === 'offline' || s === 'reconnecting') return fleetLoaded.value || s === 'offline';
-  const age = feedAgeSec.value;
-  return age !== null && age > FEED_STALE_SEC;
+  return s === 'offline' || (s === 'reconnecting' && fleetLoaded.value);
 });
 /** Today in the network's timezone, on the server-corrected clock. */
 export const localNow = computed(() => localTime(clock.value + clockOffsetMs.value));
@@ -151,39 +149,6 @@ export const selectedLineId = computed<string | null>(() => {
   return null;
 });
 
-/** Buses on a line, reported by the feed apart from those whose line the engine inferred. */
-export interface LineCount {
-  /** The feed reported this line: the only buses a live count may show. */
-  reported: number;
-  /** The engine inferred the line ("N com linha provável"); never in the live count. */
-  probable: number;
-}
-
-/**
- * Buses on `lineId` now, in total and per trajeto (the engine's direction, `vehicleTrajetoId`).
- * Counts every bus the engine tracks on the line, signal lost included, like the line view's list;
- * the view words the age (offline, stale). Reads `clock`: call in render. Zero before the engine.
- */
-export function lineCounts(lineId: string): LineCount & { byTrajeto: Map<string, LineCount> } {
-  const now = clock.value;
-  void fleetLoaded.value;
-  const net = network.value;
-  const out = { reported: 0, probable: 0, byTrajeto: new Map<string, LineCount>() };
-  if (!engine || !net) return out;
-  for (const v of engine.views(now)) {
-    const l = vehicleLine(net, v);
-    if (l.lineId !== lineId) continue;
-    const key = l.kind === 'reported' ? 'reported' : 'probable';
-    out[key]++;
-    const tid = vehicleTrajetoId(v);
-    if (!tid) continue;
-    const c = out.byTrajeto.get(tid) ?? { reported: 0, probable: 0 };
-    c[key]++;
-    out.byTrajeto.set(tid, c);
-  }
-  return out;
-}
-
 /** Stops listed in Perto: the nearest ones once the location is known. */
 export const nearStopIds = computed<string[]>(() => {
   const pos = userPos.value;
@@ -221,6 +186,28 @@ export const mapScope = computed(() => {
   const it = interest.value;
   const draw = route.value.view === 'trip' ? tripDraw.value : null;
   return { lines: new Set(it.lines), ids: new Set(it.ids), trajetos: draw?.trajetos ?? null };
+});
+
+/**
+ * Age in seconds of the newest position on the map; null with no bus drawn. The feed also carries
+ * buses that are never drawn (probes), whose age would pass for that of the ones on screen.
+ */
+export const shownAgeSec = computed<number | null>(() => {
+  const now = clock.value;
+  void fleetLoaded.value;
+  const net = network.value;
+  const { lines, ids, trajetos } = mapScope.value;
+  if (!engine || !net) return null;
+  let age = Infinity;
+  for (const v of engine.views(now)) {
+    const drawn =
+      ids.has(v.fix.id) ||
+      (trajetos
+        ? trajetos.has(vehicleTrajetoId(v) ?? '')
+        : lines.has(vehicleLine(net, v).lineId ?? ''));
+    if (drawn && v.ageSec < age) age = v.ageSec;
+  }
+  return age === Infinity ? null : age;
 });
 
 /** No line, stop or bus to show: no bus on the map and no live request at all. */
@@ -285,7 +272,7 @@ export async function loadNetworkOnce(): Promise<void> {
 
 function networkKey(n: AppNetwork): string {
   const f = n.feed;
-  return f ? `${f.publisher}|${f.version}|${f.start}|${f.end}` : `fake|${n.builtAt}`;
+  return f ? `${f.publisher}|${f.version}|${f.start}|${f.end}|${f.loadedAt}` : `fake|${n.builtAt}`;
 }
 
 function startRealtime(n: AppNetwork, { createEngine, createFeed }: RealtimeDeps): void {
@@ -320,7 +307,8 @@ function startRealtime(n: AppNetwork, { createEngine, createFeed }: RealtimeDeps
       onSnapshot(fixes) {
         eng.ingestSnapshot(fixes);
         motion.replace(fixes);
-        noteFixes(fixes);
+        // Another screen's buses say nothing about how current this one is.
+        lastFixAt.value = fixes.reduce((m, f) => Math.max(m, f.transmittedAt), 0);
         noteOffset();
         fleetLoaded.value = true;
       },

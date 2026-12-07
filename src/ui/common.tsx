@@ -1,7 +1,8 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect } from 'preact/hooks';
 import type { Confidence, Line, Network, Sentido, VehicleView } from '../core/types';
-import { network } from '../state/app';
+import { holidayOf } from '../data/holidays';
+import { localNow, network } from '../state/app';
 import {
   CONFIDENCE_LABEL,
   NBSP,
@@ -209,14 +210,27 @@ export function Eta({ sec, trust }: { sec: number; trust: PredictionTrust }) {
 
 /**
  * Timetable time, visually distinct from live predictions (Geist Mono, dashed box, regular
- * weight). The screen-reader text "programado para" is in the tree.
+ * weight). The screen-reader text "programado para" is in the tree. `ymd`: the day it belongs to
+ * (today by default); on a holiday it gets "~", since no holiday timetable exists.
  */
-export function Planned({ secOfDay, compact }: { secOfDay: number; compact?: boolean }) {
+export function Planned({
+  secOfDay,
+  compact,
+  ymd = localNow.value.date,
+}: {
+  secOfDay: number;
+  compact?: boolean;
+  ymd?: string;
+}) {
   const hhmm = formatClock(secOfDay);
+  const holiday = holidayOf(ymd) !== null;
   return (
     <span class="planned">
-      <span class="sr-only">programado para </span>
-      <span class="planned-time">{hhmm}</span>
+      <span class="sr-only">programado para {holiday && 'cerca de '}</span>
+      <span class="planned-time">
+        {holiday && <span aria-hidden="true">~</span>}
+        {hhmm}
+      </span>
       {!compact && (
         <span class="planned-tag" aria-hidden="true">
           programado
@@ -402,9 +416,9 @@ export function positionNote(
           }
         : v.fix.lineId
           ? {
-              // The feed named the line but not the trajeto: the line is known, the direction not.
-              short: 'sentido não informado',
-              long: 'A MTU informou a linha deste ônibus, mas não o sentido, então não há previsão de chegada.',
+              // The feed named the line but not the trajeto.
+              short: 'trajeto não informado',
+              long: 'A MTU informou a linha deste ônibus, mas não o trajeto, então não há previsão de chegada.',
               warn: false,
             }
           : {

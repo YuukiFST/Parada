@@ -8,6 +8,7 @@ import type {
 } from '../core/types';
 import type { Engine } from '../core/contracts';
 import type { Schedules } from '../data/codec';
+import { offPathStops } from '../data/offPath';
 import { haversineM } from '../core/geo';
 import { getGeom, lateralM, pointAt } from './geometry';
 import { matchCore, type MatchResult } from './match';
@@ -15,6 +16,7 @@ import { SpeedModel, type RemainingTime } from './model';
 import { Inferrer, type InferParams } from './infer';
 import { FeedHeading } from './heading';
 import { createDisplay } from './display';
+import { feedTrajetoResolver } from './feedTrajeto';
 import { capInferred, confidenceOf, etaCore } from './eta';
 import {
   estimateSpeed,
@@ -117,16 +119,19 @@ export function createEngineImpl(network: Network, options: EngineOptions = {}):
   const inferrer = new Inferrer(network);
   const headings = new FeedHeading();
   const siblings = new Siblings(network);
+  const withOwnTrajeto = feedTrajetoResolver(network);
   const { predDist, displayDist, rawPosition, fillView } = createDisplay(model);
   if (options.pacePrior) model.setPrior(options.pacePrior);
   let list: VehicleView[] = [];
   let order: VState[] = [];
   let dirty = true;
 
-  /** stopId → occurrences on trajetos, in trajeto order. */
+  /** stopId → occurrences on trajetos, in trajeto order, without the stops off the path. */
   const stopIndex = new Map<string, { trajeto: Trajeto; distM: number }[]>();
+  const offPath = offPathStops(network);
   for (const t of network.trajetos) {
     for (const s of t.stops) {
+      if (offPath.has(s)) continue;
       let l = stopIndex.get(s.stopId);
       if (!l) {
         l = [];
@@ -145,7 +150,8 @@ export function createEngineImpl(network: Network, options: EngineOptions = {}):
    * was measured: fewer false off-route samples but more far outliers (a real detour is drawn
    * a fix late), so an off-shape fix is shown as it is.
    */
-  function ingestOne(feedFix: VehicleFix): void {
+  function ingestOne(rawFix: VehicleFix): void {
+    const feedFix = withOwnTrajeto(rawFix);
     inferrer.observeFleet(feedFix);
     let s = states.get(feedFix.id);
     if (s && feedFix.transmittedAt > s.fix.transmittedAt) headings.observe(s.fix, feedFix);
@@ -357,6 +363,16 @@ export function createEngineImpl(network: Network, options: EngineOptions = {}):
     }
   }
 
+  /**
+   * Arrivals come only from a bus drawn `on-route`: not while its direction is unsettled, its last
+   * fix is in doubt, or it has gone silent.
+   */
+  const predictable = (s: VState, nowMs: number): boolean =>
+    !s.reversing &&
+    !s.uncertain &&
+    s.pending === null &&
+    nowMs - s.fix.transmittedAt <= ARRIVAL_MAX_AGE_S * 1000;
+
   const engine: EngineWithModel = {
     ingestSnapshot(fixes) {
       const keep = new Set<string>();
@@ -393,9 +409,8 @@ export function createEngineImpl(network: Network, options: EngineOptions = {}):
       if (!occ) return [];
       const out: Arrival[] = [];
       for (const s of states.values()) {
-        if (!s.match || !s.trajeto || s.reversing) continue;
+        if (!s.match || !s.trajeto || !predictable(s, nowMs)) continue;
         const age = (nowMs - s.fix.transmittedAt) / 1000;
-        if (age > ARRIVAL_MAX_AGE_S) continue;
         const traj = s.trajeto;
         const pos = predDist(s, nowMs);
         let stopDist = -1;
@@ -478,9 +493,8 @@ export function createEngineImpl(network: Network, options: EngineOptions = {}):
     rideTime: (trajetoId, fromM, toM, nowMs) => model.remaining(trajetoId, fromM, toM, nowMs),
     etaTo(vehicleId, stopId, stopDistM, nowMs) {
       const s = states.get(vehicleId);
-      if (!s || !s.match || !s.trajeto) return null;
+      if (!s || !s.match || !s.trajeto || !predictable(s, nowMs)) return null;
       const age = (nowMs - s.fix.transmittedAt) / 1000;
-      if (age > ARRIVAL_MAX_AGE_S) return null;
       const pos = predDist(s, nowMs);
       if (stopDistM + STOP_PASSED_TOL_M < pos) return null;
       return etaCore(model, s, stopId, pos, stopDistM, age, nowMs).eta;

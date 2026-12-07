@@ -22,16 +22,20 @@ import { isWide, sheetSnap, type Snap } from '../../state/layout';
 import { activeTrajetoId, lineName } from '../../state/lines';
 import { goBack, hrefFor, navigate, route, type Route } from '../../state/router';
 import { saverOn } from '../../state/saver';
-import { dayTypeOfYmd, nextPlanned } from '../../state/schedule';
+import { holidayOf, holidayText } from '../../data/holidays';
+import { offPathStops } from '../../data/offPath';
+import { dayTypeOfYmd, nextPlanned, plannedAtStop } from '../../state/schedule';
 import { addDaysYmd, formatClock } from '../../state/time';
 import type { TimetableDay } from '../../state/url';
 import {
+  confirmedTrajetoId,
   displayStateOf,
-  inOtherDirection,
   isInferred,
   onLine,
   predictionTrust,
+  signalAge,
   vehicleSentido,
+  vehicleTrajetoId,
 } from '../../state/vehicles';
 import {
   DirIcon,
@@ -65,21 +69,32 @@ const IconClock = (p: P) => (
 /** Live data is arriving and current: the only state allowed to read as live (the green dot). */
 const liveNow = (): boolean => fleetLoaded.value && !offlineNow() && !feedStale.value;
 
-/** Buses of one direction: reported line and engine-inferred line, never added together. */
+/** Buses listed for one direction, each in exactly one group. */
 interface Count {
+  /** Line reported by the feed, seen running this direction. */
   reported: number;
+  /** Line inferred by the engine. */
   probable: number;
+  /** Line reported, direction not confirmed yet: it may belong to the other segment. */
+  unconfirmed: number;
+  /** No position for 180 s or more: not "em operação". */
+  silent: number;
 }
-const countOf = (vs: VehicleView[]): Count => {
-  let probable = 0;
-  for (const v of vs) if (isInferred(v)) probable++;
-  return { reported: vs.length - probable, probable };
+const countOf = (vs: VehicleView[], t: Trajeto | undefined, only: boolean): Count => {
+  const c: Count = { reported: 0, probable: 0, unconfirmed: 0, silent: 0 };
+  for (const v of vs) {
+    if (signalAge(v) === 'silent') c.silent++;
+    else if (isInferred(v)) c.probable++;
+    else if (only || confirmedTrajetoId(v) === t?.id) c.reported++;
+    else c.unconfirmed++;
+  }
+  return c;
 };
 
 /**
- * Row 2 of the card: "2 ônibus em operação", "1 com linha provável". The count keeps buses with no
- * signal (listed as "sem sinal"), so it never says "ao vivo"; offline or with a stale feed it says
- * how old the count is. A bus whose line the engine inferred is counted apart, never as live.
+ * Row 2 of the card: "2 ônibus em operação", "1 com linha provável", "1 sem sinal". Offline or with
+ * a stale feed it says how old the count is. Every kind of bus is counted apart (`Count`), and none
+ * found is "nenhum localizado": buses also run without reporting their line.
  */
 function countFacts(c: Count): string[] {
   const unavailable = online.value && liveUnavailable.value;
@@ -91,17 +106,27 @@ function countFacts(c: Count): string[] {
           ? 'sem posições ao vivo'
           : 'buscando ônibus…',
     ];
-  const probable = c.probable > 0 ? `${c.probable} com linha provável` : null;
-  let main: string | null;
+  // Offline every bus turns silent in time: the count is the last update's.
+  const known = c.reported + c.unconfirmed + c.silent;
+  const probable = c.probable > 0 ? [`${c.probable} com linha provável`] : [];
   if (unavailable)
-    main = `${formatBusCount(c.reported)} na última atualização, posições indisponíveis`;
-  else if (offlineNow()) main = `${formatBusCount(c.reported)} na última atualização`;
-  else if (feedStale.value) main = `${formatBusCount(c.reported)}, posições atrasadas`;
-  else if (c.reported > 0) main = `${formatBusCount(c.reported)} em operação`;
-  // "nenhum ônibus em operação" beside a probable bus would deny a bus the map shows.
-  else main = probable ? null : 'nenhum ônibus em operação';
-  if (!main && probable) return [`${formatBusCount(c.probable)} com linha provável`];
-  return [main, probable].filter((x) => x !== null);
+    return [`${formatBusCount(known)} na última atualização, posições indisponíveis`, ...probable];
+  if (offlineNow()) return [`${formatBusCount(known)} na última atualização`, ...probable];
+  if (feedStale.value)
+    return [
+      known ? `${formatBusCount(known)}, posições atrasadas` : 'posições atrasadas',
+      ...probable,
+    ];
+  const groups: [number, string][] = [
+    [c.reported, 'em operação'],
+    [c.unconfirmed, 'com sentido não confirmado'],
+    [c.probable, 'com linha provável'],
+    [c.silent, 'sem sinal'],
+  ];
+  const facts = groups
+    .filter(([n]) => n > 0)
+    .map(([n, what], i) => `${i === 0 ? formatBusCount(n) : n} ${what}`);
+  return facts.length ? facts : ['nenhum ônibus localizado'];
 }
 
 /** Why the positions are not live now, in the card's words; null while they are. */
@@ -156,9 +181,12 @@ export function LineView({ lineId, trajetoId }: { lineId: string; trajetoId: str
   const eng = getEngine();
   // Display filter only: the engine tracks the whole fleet. Includes buses on an inferred line.
   const views = eng ? eng.views(now).filter((v) => onLine(net, v, lineId)) : [];
-  // A direction's buses: those not confirmed on the other one (the "Em operação" list's rule).
+  // A direction's buses: those not confirmed on another one (the "Em operação" list's rule).
   const inDir = (x: Trajeto | undefined) =>
-    views.filter((v) => !inOtherDirection(net, v, x?.sentido));
+    views.filter((v) => {
+      const on = confirmedTrajetoId(v) ?? (isInferred(v) ? vehicleTrajetoId(v) : null);
+      return on === null || on === x?.id;
+    });
   const shown = inDir(t);
   const tripMin = t
     ? net.tripMinByTrajeto?.get(t.id)?.[dayTypeOfYmd(localNow.value.date)]
@@ -170,7 +198,7 @@ export function LineView({ lineId, trajetoId }: { lineId: string; trajetoId: str
         tripMin={tripMin}
         line={line}
         t={t}
-        count={countOf(shown)}
+        count={countOf(shown, t, trajetos.length === 1)}
         horarios={horarios}
         wide={wide}
       />
@@ -330,14 +358,15 @@ function Directions({
 }) {
   if (trajetos.length === 0) return null;
   const segment = (x: Trajeto) => {
-    const c = countOf(inDir(x));
+    const c = countOf(inDir(x), x, trajetos.length === 1);
+    const found: string[] = [];
+    if (c.reported > 0) found.push(`${formatBusCount(c.reported)} em operação`);
+    if (c.probable > 0)
+      found.push(`${found.length ? c.probable : formatBusCount(c.probable)} com linha provável`);
     const said =
       `${DIR_WORD[x.sentido]}, ` +
-      (fleetLoaded.value
-        ? `${formatBusCount(c.reported)} em operação` +
-          (c.probable > 0 ? ` e ${c.probable} com linha provável` : '') +
-          (trajetos.length > 1 ? ' neste sentido' : '') +
-          ', '
+      (fleetLoaded.value && found.length
+        ? found.join(' e ') + (trajetos.length > 1 ? ' neste sentido, ' : ', ')
         : '') +
       `para ${x.headsign}`;
     const body = (
@@ -347,10 +376,11 @@ function Directions({
             <DirIcon sentido={x.sentido} size={16} />
             {DIR_WORD[x.sentido]}
           </span>
-          {fleetLoaded.value && (
+          {/* No "0": buses also run without reporting their line. */}
+          {fleetLoaded.value && found.length > 0 && (
             <span class="seg-count num" aria-hidden="true">
               <IconBus size={14} />
-              {c.reported}
+              {c.reported > 0 && c.reported}
               {c.probable > 0 && <span class="line-dir-probable">~{c.probable}</span>}
             </span>
           )}
@@ -397,61 +427,76 @@ function Directions({
 }
 
 function LineVehicles({ net, views }: { net: Network; views: VehicleView[] }) {
-  const list = [...views].sort(
-    (a, b) => Number(a.stale) - Number(b.stale) || a.fix.prefixo.localeCompare(b.fix.prefixo),
-  );
+  const sorted = [...views].sort((a, b) => a.fix.prefixo.localeCompare(b.fix.prefixo));
+  const list = sorted.filter((v) => signalAge(v) !== 'silent');
+  const silent = sorted.filter((v) => signalAge(v) === 'silent');
   return (
-    <section aria-labelledby="h-veh">
-      <h3 id="h-veh" class="section-title">
-        Em operação
-      </h3>
-      {!fleetLoaded.value ? (
-        <p class="hint">
-          {online.value && liveUnavailable.value
-            ? 'As posições ao vivo estão indisponíveis agora'
-            : offlineNow()
-              ? 'Sem conexão: as posições ao vivo voltam com a internet'
-              : 'Buscando ônibus…'}
-        </p>
-      ) : list.length === 0 ? (
-        <p class="hint">Nenhum ônibus desta linha transmitindo agora</p>
-      ) : (
-        <ul class="list">
-          {list.map((v) => {
-            const probable = isInferred(v);
-            const state = displayStateOf(v);
-            // A direction is claimed only where the engine places the bus on its trajeto.
-            const sentido =
-              state === 'on-route' || state === 'stale' ? vehicleSentido(net, v) : null;
-            return (
-              <li key={v.fix.id}>
-                <RouteLink
-                  to={{ view: 'vehicle', vehicleId: v.fix.id }}
-                  class={`row${v.stale ? ' is-stale' : ''}`}
-                >
-                  <span class="row-main">
-                    <span>
-                      <Fleet prefixo={v.fix.prefixo} />
-                      {probable && (
-                        <>
-                          {' '}
-                          <span class="tag-probable">linha provável</span>
-                        </>
-                      )}
-                    </span>
-                    <span class="muted small meta-prose">
-                      {sentido && <DirTag sentido={sentido} />}
-                      <span class="num">{positionShort(net, v)}</span>
-                    </span>
-                  </span>
-                  <Passengers p={v.fix.passengers} />
-                </RouteLink>
-              </li>
-            );
-          })}
-        </ul>
+    <>
+      <section aria-labelledby="h-veh">
+        <h3 id="h-veh" class="section-title">
+          Em operação
+        </h3>
+        {!fleetLoaded.value ? (
+          <p class="hint">
+            {online.value && liveUnavailable.value
+              ? 'As posições ao vivo estão indisponíveis agora'
+              : offlineNow()
+                ? 'Sem conexão: as posições ao vivo voltam com a internet'
+                : 'Buscando ônibus…'}
+          </p>
+        ) : list.length === 0 ? (
+          <p class="hint">Nenhum ônibus desta linha localizado agora</p>
+        ) : (
+          <VehicleRows net={net} list={list} />
+        )}
+      </section>
+      {silent.length > 0 && (
+        <section aria-labelledby="h-silent">
+          <h3 id="h-silent" class="section-title">
+            Sem sinal
+          </h3>
+          <VehicleRows net={net} list={silent} />
+        </section>
       )}
-    </section>
+    </>
+  );
+}
+
+function VehicleRows({ net, list }: { net: Network; list: VehicleView[] }) {
+  return (
+    <ul class="list">
+      {list.map((v) => {
+        const probable = isInferred(v);
+        const state = displayStateOf(v);
+        // A direction is claimed only where the engine places the bus on its trajeto.
+        const sentido = state === 'on-route' || state === 'stale' ? vehicleSentido(net, v) : null;
+        return (
+          <li key={v.fix.id}>
+            <RouteLink
+              to={{ view: 'vehicle', vehicleId: v.fix.id }}
+              class={`row${v.stale ? ' is-stale' : ''}`}
+            >
+              <span class="row-main">
+                <span>
+                  <Fleet prefixo={v.fix.prefixo} />
+                  {probable && (
+                    <>
+                      {' '}
+                      <span class="tag-probable">linha provável</span>
+                    </>
+                  )}
+                </span>
+                <span class="muted small meta-prose">
+                  {sentido && <DirTag sentido={sentido} />}
+                  <span class="num">{positionShort(net, v)}</span>
+                </span>
+              </span>
+              <Passengers p={v.fix.passengers} />
+            </RouteLink>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -500,6 +545,7 @@ function StopList({
   if (import.meta.env.DEV)
     performance.measure('parada:line-arrivals', 'parada:line-arrivals:start');
   const viewById = new Map(views.map((v) => [v.fix.id, v]));
+  const busOf = (a: Arrival) => viewById.get(a.vehicleId) ?? eng?.view(a.vehicleId, now);
   const sch = schedules.value;
   const today = localNow.value;
   const noLive = next.size === 0;
@@ -512,7 +558,10 @@ function StopList({
     const first = nextPlanned(sch, t, 0, date, 0, 1)[0];
     if (first) later = { days: d, date, secOfDay: first.secOfDay };
   }
+  const laterHoliday = later ? holidayOf(later.date) : null;
   const firstStop = firstStopName(net, t);
+  const offPath = offPathStops(net);
+  const anyOff = t.stops.some((x, i) => i > 0 && offPath.has(x));
 
   return (
     <>
@@ -534,12 +583,14 @@ function StopList({
                   Sem mais partidas hoje. A primeira de amanhã sai de{' '}
                   <span translate={false}>{firstStop}</span> às{' '}
                   <span class="planned-after">{formatClock(later.secOfDay)}</span>.
+                  {laterHoliday && ` ${holidayText(laterHoliday, 'amanhã')}`}
                 </>
               ) : later ? (
                 <>
                   Sem partidas hoje nem amanhã. A próxima sai de{' '}
                   <span translate={false}>{firstStop}</span> {weekdayOf(later.date)} às{' '}
                   <span class="planned-after">{formatClock(later.secOfDay)}</span>.
+                  {laterHoliday && ` ${holidayText(laterHoliday, 'nesse dia')}`}
                 </>
               ) : (
                 'Sem partidas programadas nos próximos 7 dias'
@@ -548,7 +599,7 @@ function StopList({
           ) : (
             <>
               <p class="hint">
-                Nenhum ônibus a caminho agora. Horários da tabela, saindo de{' '}
+                Nenhum ônibus localizado a caminho agora. Horários da tabela, saindo de{' '}
                 <span translate={false}>{firstStop}</span>:
               </p>
               <ul class="planned-list">
@@ -566,6 +617,13 @@ function StopList({
         <h3 id="h-stops" class="section-title">
           Pontos <span class="count">{t.stops.length}</span>
         </h3>
+        {t.stops.length > 0 && sch && (
+          <p class="hint small">
+            Horários com hora marcada são da tabela: exatos só no primeiro ponto, estimados pela
+            distância nos outros.
+            {anyOff && ' Sem horário onde a MTU cadastrou o ponto fora do trajeto.'}
+          </p>
+        )}
         {t.stops.length === 0 ? (
           <p class="hint">Este trajeto não tem pontos cadastrados</p>
         ) : (
@@ -576,23 +634,22 @@ function StopList({
               const a = next.get(s.id);
               const plan =
                 !a && sch
-                  ? nextPlanned(sch, t, ts.distM, today.date, today.secOfDay, 1)[0]
+                  ? plannedAtStop(net, sch, t, ts, today.date, today.secOfDay, 1)[0]
                   : undefined;
               return (
                 <li key={`${ts.stopId}-${i}`}>
                   <RouteLink to={{ view: 'stop', stopId: s.id }} class="row">
                     <span class="tl-dot" aria-hidden="true" />
-                    <span class="row-main" translate={false}>
-                      {s.nome}
+                    <span class="row-main">
+                      <span translate={false}>{s.nome}</span>
+                      {a && isInferred(busOf(a)) && (
+                        <span class="muted small">
+                          <span class="tag-probable">linha provável</span>
+                        </span>
+                      )}
                     </span>
                     {a ? (
-                      <Eta
-                        sec={a.etaSec}
-                        trust={predictionTrust(
-                          a.confidence,
-                          viewById.get(a.vehicleId) ?? eng?.view(a.vehicleId, now),
-                        )}
-                      />
+                      <Eta sec={a.etaSec} trust={predictionTrust(a.confidence, busOf(a))} />
                     ) : plan ? (
                       <Planned secOfDay={plan.secOfDay} compact />
                     ) : (

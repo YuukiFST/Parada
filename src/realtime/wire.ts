@@ -1,7 +1,7 @@
 /**
  * Wire format between the vehicles proxy (functions/api/vehicles.ts, dev server) and the client.
  *
- * Upstream: GET https://mapamtu.hopto.org/api/vehicles (~135 KB, ~310 buses, refreshed every ~30 s).
+ * Upstream: GET https://mapamtu.hopto.org/api/vehicles (~135 KB, ~310 buses, refreshed every ~16 s).
  * The proxy keeps only what the client needs, under short keys:
  *
  *   { now, stale?, updatedAt, v: [{ i, l, a, o, b, s, t, r, n, p, d }] }
@@ -12,6 +12,18 @@
  *
  * Pure module: no DOM, no Node APIs. Shared by the Cloudflare Function, the Vite dev proxy and tests.
  */
+import { fnvNum } from './subset.ts';
+
+/**
+ * Short key of a pattern's headsign. The upstream `patternId` is not sent: upstream numbers its
+ * patterns again whenever it loads a GTFS file, so after a reload the id means another line's
+ * trajeto in the client's static data. The client finds the trajeto by line and direction, and by
+ * this key where a line has several in one direction (src/engine/feedTrajeto.ts).
+ */
+export const patternKey = (headsign: string): string =>
+  (fnvNum(headsign.trim().replace(/\s+/g, ' ').toLowerCase()) % 36 ** 3)
+    .toString(36)
+    .padStart(3, '0');
 
 export interface SlimVehicle {
   i: string; // upstream vehicle id
@@ -21,9 +33,9 @@ export interface SlimVehicle {
   b: number | null; // bearing deg, integer 0..359
   s: number | null; // speed km/h
   t: number; // fix time, epoch seconds (GPS clock)
-  r: string | null; // routeId -> lineId
+  r: string | null; // route.id (routeId without it) -> lineId
   n: string | null; // route.short -> lineNumber
-  p: string | null; // patternId -> trajetoId
+  p: string | null; // patternKey(headsign) when the bus has a pattern -> trajetoId
   d: 0 | 1 | null; // dir: 0 ida, 1 volta
 }
 
@@ -67,9 +79,14 @@ export function slimVehicle(raw: unknown): SlimVehicle | null {
     b: finite(bearing) ? Math.round(((bearing % 360) + 360) % 360) % 360 : null,
     s: finite(speed) && speed >= 0 ? Math.round(speed) : null,
     t: Math.round(ts),
-    r: idString(raw.routeId),
+    // `route` agrees with the pattern, the headsign and the bus's own path; `routeId` sometimes
+    // still names the line of the bus's previous trip (148 recorded rows, a 319 shown as 206).
+    r: (route && idString(route.id)) ?? idString(raw.routeId),
     n: route ? idString(route.short) : null,
-    p: idString(raw.patternId),
+    p:
+      idString(raw.patternId) === null
+        ? null
+        : patternKey(typeof raw.headsign === 'string' ? raw.headsign : ''),
     d: raw.dir === 0 || raw.dir === 1 ? raw.dir : null,
   };
 }

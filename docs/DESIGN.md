@@ -19,7 +19,7 @@ Light or dark follows the system, and a switch overrides it, because riders are 
 
 - Live predictions, timetable times and inferred lines never look alike: live minutes in bold Geist Sans through `Eta`, timetable clock times in regular Geist Mono in a dashed box through `Planned` ("programado" in the tree), inferred lines with "linha provável" and "~".
 - Nothing says "ao vivo" and no green dot shows unless live data is arriving and current.
-  Offline, the line header says "N ônibus na última atualização"; with a stale feed, "N ônibus, posições atrasadas"; the stop's tag becomes "sem conexão" or "dados atrasados", and it shows only over live rows.
+  Offline, the line header says "N ônibus na última atualização"; with a stale feed, "N ônibus, posições atrasadas"; with none found, "nenhum ônibus localizado" (buses also run without reporting their line), and silent buses sit under "Sem sinal", outside "em operação"; the stop's tag becomes "sem conexão" or "dados atrasados", and it shows only over live rows.
 - One tag shape per meaning: the dashed box means only "programado" (timetable); "ao vivo" is outlined in live green; "sem conexão" and "dados atrasados" are outlined with the status chip's own dot (grey, amber) and words; "linha provável" carries no box, a "~" before it, beside the dashed plate.
 - A bus's direction comes from the trajeto the engine places it on (`vehicleTrajetoId` in `src/state/vehicles.ts`: matched, else inferred, else the feed's), never from the feed's own direction label.
   When the engine corrected a mislabelled direction, the vehicle view says "Sentido corrigido pelo movimento do ônibus."

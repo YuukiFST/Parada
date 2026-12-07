@@ -37,7 +37,9 @@ function checkStopAlerts(net: Network, now: number): void {
     }
     const stop = net.stopById.get(a.stopId);
     if (!stop) continue;
-    const g = groupArrivals(net, stop, now).find((x) => x.trajetoId === a.trajetoId && !x.probable);
+    const g = groupArrivals(net, stop, now).find(
+      (x) => x.trajetoId === a.trajetoId && x.lineId === a.lineId && !x.probable,
+    );
     const bus = g?.buses[0];
     if (!g || !bus || bus.a.etaSec > a.leadMin * 60) continue;
     const where = `Ponto ${stop.nome}, linha ${g.numero} para ${g.headsign}.`;
