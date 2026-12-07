@@ -19,6 +19,7 @@
     "check:passos": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test",
     "e2e": "node e2e/run.mjs",
     "perf": "node .perf/perf.mjs",
+    "eval:previsoes": "node scripts/eval/previsoes.ts",
     "network": "node scripts/network.ts",
     "places": "node scripts/places.ts",
     "skills:sync": "node scripts/sync-skills.mjs",
