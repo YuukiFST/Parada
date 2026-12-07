@@ -13,7 +13,7 @@
       "binding": "BANCO",
       "database_name": "parada",
       // Paste the id printed by `wrangler d1 create` (coletor/README.md, step 1).
-      "database_id": "COLE-AQUI-O-ID-DO-BANCO",
+      "database_id": "f876a9fc-8b78-4c43-b0b5-9c22b443daa2",
       "migrations_dir": "migrations",
     },
   ],
