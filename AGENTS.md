@@ -57,6 +57,7 @@ Several engineers work in parallel: stay inside the paths your task names.
 ## Precision invariants: never regress
 
 - Live predictions, timetable times and engine-inferred lines never look alike: live through `Eta`, timetable through `Planned` with "programado", inferred with "linha provável" and "~" (`src/ui/common.tsx`).
+- A live prediction past 2 min, or "incerta", shows its measured range ("6 a 9 min"), never one number; `pnpm eval:faixas --check` keeps 75 to 85 % of recorded arrivals inside it.
 - An inferred line never shows more than "aproximada"; a position older than 90 s drops trust to "baixa" with "posição antiga" (`predictionTrust`, `src/state/vehicles.ts`).
 - Buses off their trajeto (more than 60 m) or without a line never enter arrivals; a bus silent for 180 s is drawn where it was and no longer moved (`DisplayState`, `src/core/types.ts`).
 - Timetable times after a line's first stop are estimates by distance; never label them official.

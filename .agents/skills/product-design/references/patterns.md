@@ -11,7 +11,7 @@ Load when building or changing one of them; reuse the existing component before 
 
 ## Live answer versus planned answer
 
-- **Pattern:** live = bold 26 px tabular numeral with unit and confidence bars (`Eta`); planned = clock time in a dashed outline with "programado" (`Planned`); inferred = "~" prefix plus "linha provável".
+- **Pattern:** live = bold tabular numeral, or from 3 min a measured range ("6 a 9 min"), with unit and confidence bars (`Eta`); planned = clock time in a dashed outline with "programado" (`Planned`); inferred = "~" prefix plus "linha provável".
 - **Teaching:** redundant status cues (`web-interface-guidelines.md` → "Content & Accessibility"); honest evidence (`product-judgment.md`).
 - **Rule:** a new place that shows an arrival uses `Eta` or `Planned`, never a bare number.
 

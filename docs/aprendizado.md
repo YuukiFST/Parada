@@ -266,13 +266,13 @@ Os valores por hora são simulados, porque ainda não há dias suficientes; se a
 | # | Passo | Termina em | Catraca | Custo |
 | --- | --- | --- | --- | --- |
 | 0 | Rede atual e trajeto por linha e sentido (feito) | 0 ônibus em trajeto de outra linha ou sentido por id trocado | `engine.wrong_trajeto_pct` | S |
-| 1 | Medir o recém-aberto na catraca | Dois números: aquecido e recém-aberto | `engine.eta_open_10min_p90_s` | S |
+| 1 | Medir o recém-aberto na catraca (medido; falta entrar em `.perf/baselines.json`) | Dois números: aquecido e recém-aberto | `engine.eta_open_10min_p90_s` | S |
 | 2 | Ligar o gravador, que já existe | 10 dias úteis | 95 % das atualizações publicadas | S |
 | 3 | Coletor no Cloudflare | 7 dias seguidos, CPU p99 abaixo de 8 ms | `learn.coverage_pct` de 95 ou mais | M |
 | 4 | `scripts/learn.ts` e prova em dias separados | Tabela por horizonte, linha e faixa | "Vence" no placar, com 5 dias de teste | M |
 | 5 | Ritmo de agora | `/api/ritmo` em uso | `eta_open_10min_p90_s` 15 % melhor | M |
 | 6 | Perfil publicado por linha, junto com o ritmo de agora | Só trechos que venceram | "Vence" no placar; `data.*` | M |
-| 7 | Faixa medida na tela (P6) | De 75 % a 85 % das chegadas dentro da faixa | `engine.eta_coverage_pct` | M |
+| 7 | Faixa medida na tela (P6; feita com 75 min de sábado, refazer com dias úteis) | De 75 % a 85 % das chegadas dentro da faixa | `engine.eta_coverage_pct` | M |
 | 8 | Desvios e traçados (R3, P10) | Lista revisada; aviso só com as 5 regras | 0 aviso falso em 4 semanas revisadas | L |
 | 9 | Costuma passar (R1, P11) | Metade dos dias prevê a outra, com erro mediano de até 2 min | `learn.habit_p50_s` | M |
 
