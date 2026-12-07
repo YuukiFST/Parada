@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-07T02:04:43.733Z",
+  "date": "2026-12-07T02:17:31.138Z",
   "env": {
     "platform": "win32",
     "arch": "x64",
@@ -388,46 +388,46 @@
     "engine.eta_2min_p90_s": {
       "unit": "s",
       "better": "lower",
-      "median": 85,
-      "min": 85,
-      "max": 85,
+      "median": 83,
+      "min": 83,
+      "max": 83,
       "tolerance": 1,
       "samples": [
-        85,
-        85,
-        85,
-        85,
-        85
+        83,
+        83,
+        83,
+        83,
+        83
       ]
     },
     "engine.eta_5min_p90_s": {
       "unit": "s",
       "better": "lower",
-      "median": 158,
-      "min": 158,
-      "max": 158,
+      "median": 149,
+      "min": 149,
+      "max": 149,
       "tolerance": 1,
       "samples": [
-        158,
-        158,
-        158,
-        158,
-        158
+        149,
+        149,
+        149,
+        149,
+        149
       ]
     },
     "engine.eta_10min_p90_s": {
       "unit": "s",
       "better": "lower",
-      "median": 235,
-      "min": 235,
-      "max": 235,
+      "median": 234,
+      "min": 234,
+      "max": 234,
       "tolerance": 1,
       "samples": [
-        235,
-        235,
-        235,
-        235,
-        235
+        234,
+        234,
+        234,
+        234,
+        234
       ]
     },
     "engine.sim_position_p90_m": {
@@ -510,12 +510,12 @@
       "better": "lower",
       "median": 0.34,
       "min": 0.33,
-      "max": 0.37,
+      "max": 0.36,
       "tolerance": 0.05,
       "samples": [
-        0.35,
         0.34,
-        0.37,
+        0.36,
+        0.35,
         0.34,
         0.33
       ]
@@ -583,16 +583,16 @@
     "engine.inv_a.heading_matched_share90_pct": {
       "unit": "%",
       "better": "lower",
-      "median": 2.94,
-      "min": 2.94,
-      "max": 2.94,
+      "median": 2.95,
+      "min": 2.95,
+      "max": 2.95,
       "tolerance": 0,
       "samples": [
-        2.94,
-        2.94,
-        2.94,
-        2.94,
-        2.94
+        2.95,
+        2.95,
+        2.95,
+        2.95,
+        2.95
       ]
     },
     "engine.inv_a.wrong_direction_share_pct": {
@@ -628,16 +628,16 @@
     "engine.inv_a.held_while_wrong": {
       "unit": "n",
       "better": "lower",
-      "median": 13,
-      "min": 13,
-      "max": 13,
+      "median": 12,
+      "min": 12,
+      "max": 12,
       "tolerance": 0,
       "samples": [
-        13,
-        13,
-        13,
-        13,
-        13
+        12,
+        12,
+        12,
+        12,
+        12
       ]
     },
     "engine.inv_a.off_route_share_pct": {
@@ -688,16 +688,16 @@
     "engine.inv_b.heading_matched_share90_pct": {
       "unit": "%",
       "better": "lower",
-      "median": 2.97,
-      "min": 2.97,
-      "max": 2.97,
+      "median": 2.99,
+      "min": 2.99,
+      "max": 2.99,
       "tolerance": 0,
       "samples": [
-        2.97,
-        2.97,
-        2.97,
-        2.97,
-        2.97
+        2.99,
+        2.99,
+        2.99,
+        2.99,
+        2.99
       ]
     },
     "engine.inv_b.wrong_direction_share_pct": {
