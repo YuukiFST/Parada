@@ -353,6 +353,12 @@
   align-items: center;
   gap: var(--space-1);
 }
+/* Either dot sits on the cap centre of the age beside it. */
+.veh-age > [aria-hidden] {
+  position: relative;
+  top: -1px;
+  margin-inline-end: 0;
+}
 .veh-dot {
   width: var(--space-2);
   height: var(--space-2);

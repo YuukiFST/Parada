@@ -680,7 +680,7 @@ test('line 604: its card is one 56 px row, and a tapped bus tells where it is an
   await expandSheet(page);
   for (const text of [
     /Perto de/,
-    /Próxima (volta|ida)\s*\d\d:\d\d.*programado/,
+    /Próxima (volta|ida)\D*\d\d:\d\d.*programado/,
     /Empresa\s*\S/,
     /Última posição\s*\d\d:\d\d/,
     /Próximos pontos/,

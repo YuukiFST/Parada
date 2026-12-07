@@ -27,7 +27,12 @@ async function open(page: Page, query: string, local: string, ageSec = 20) {
     return route.fulfill({ json: body });
   });
   await page.goto(`/?${query}`);
-  await expect(facts(page)).toContainText(/ônibus (em operação|com|sem|localizado)/);
+  // The timetable takes the facts' place.
+  await expect(
+    query.includes('horarios')
+      ? panel(page).getByRole('heading', { name: 'Horários' })
+      : facts(page).filter({ hasText: /ônibus (em operação|com|sem|localizado)/ }),
+  ).toBeVisible();
 }
 
 /** A bus the recorded frame reports on line 205. */
