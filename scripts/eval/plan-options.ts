@@ -101,7 +101,7 @@ const P: Record<string, LatLng> = {
   goiabeiras: at(-15.5869, -56.1125),
   termCpa1: terminal(/Terminal CPA1/),
   termCpa3: terminal(/Term\. CPA 3/),
-  termPaiAndre: terminal(/Pai André/),
+  termPaiAndre: at(-15.71991, -56.13771),
   termAndreMaggi: terminal(/André Maggi/),
   termSaoSebastiao: at(-15.634, -55.9892),
   coxipo: at(-15.6282, -56.0559),
@@ -218,7 +218,7 @@ function reference(q: PlanQuery, index = ix, walkM = router.DEFAULT_MAX_WALK_M) 
   const egress = new Map<number, number>();
   forEachStopWithin(index, to.x, to.y, radius, (s, d) => void egress.set(s, weigh(d)));
   const stopAt = (t: number, n: number, i: number) =>
-    index.posStop[index.trajStart[t]! + time.localPos(n, i)]!;
+    index.rideStop[index.trajStart[t]! + time.localPos(n, i)]!;
   /** Per stop, per trajeto: the cheapest way to finish boarding there. */
   const finish = new Map<number, { ride: RideSpec; cost: number }[]>();
   index.trajetos.forEach((_, t) => {
@@ -227,6 +227,7 @@ function reference(q: PlanQuery, index = ix, walkM = router.DEFAULT_MAX_WALK_M) 
     time.ensureRide(ctx, t);
     for (let k = 0; k < n - 1; k++) {
       const s = stopAt(t, n, k);
+      if (s < 0) continue;
       let best: { ride: RideSpec; cost: number } | null = null;
       for (let j = k + 1; j < Math.min(len, k + n - 1); j++) {
         const e = egress.get(stopAt(t, n, j));
@@ -260,7 +261,7 @@ function reference(q: PlanQuery, index = ix, walkM = router.DEFAULT_MAX_WALK_M) 
       if (w === Infinity) continue;
       for (let j = k + 1; j < Math.min(len, k + n - 1); j++) {
         const y = stopAt(t, n, j);
-        if (y === s) continue;
+        if (y < 0 || y === s) continue;
         const c = weigh(d) + w + time.rideAt(ctx, t, n, j) - time.rideAt(ctx, t, n, k);
         if (egress.has(y)) offer([{ t, k, j }], c + egress.get(y)!);
         const change = (z: number, m: number) => {

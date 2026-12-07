@@ -14,11 +14,12 @@ import {
 } from '../../state/app';
 import { NBSP } from '../../state/format';
 import { nearestStops, userPos } from '../../state/location';
-import { nextPlanned } from '../../state/schedule';
+import { plannedAtStop } from '../../state/schedule';
 import { formatClock } from '../../state/time';
 import { tripLines } from '../../state/trip';
 import { RAISED_WALK_M, type Endpoint } from '../../state/url';
 import { isInferred, predictionTrust } from '../../state/vehicles';
+import { holidayOf } from '../../data/holidays';
 import { Empty, Eta, LineBadge, Planned, RouteLink, etaLabel } from '../common';
 import { DEFAULT_WALK_M, nowMs, paceNow, useEndpoint } from './planner';
 import { DestinationBar, metres, nameOf, rideEstimateS, tripTo } from './shared';
@@ -116,7 +117,7 @@ function LineOption({
   const today = localNow.value;
   const planned =
     !live && sch && t && ts
-      ? nextPlanned(sch, t, ts.distM, today.date, today.secOfDay + walkS + 60, 1)[0]
+      ? plannedAtStop(net, sch, t, ts, today.date, today.secOfDay + walkS + 60, 1)[0]
       : undefined;
   const trust = live ? predictionTrust(live.confidence, eng?.view(live.vehicleId, now)) : null;
   const rideS = withRide && t && ts && ta ? rideEstimateS(net, t.id, ts.distM, ta.distM, now) : 0;
@@ -124,7 +125,7 @@ function LineOption({
     live && trust
       ? etaLabel(live.etaSec, trust)
       : planned
-        ? `programado para ${formatClock(planned.secOfDay)}`
+        ? `programado para ${holidayOf(today.date) ? 'cerca de ' : ''}${formatClock(planned.secOfDay)}`
         : '';
   const label =
     `Linha ${o.lineNumber} para ${o.headsign}${when ? `, ${when}` : ''}. ` +

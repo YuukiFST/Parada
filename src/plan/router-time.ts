@@ -2,7 +2,7 @@
  * Time estimates for the router: in-vehicle seconds per trajeto (learned pace, schedule pace,
  * default speed, in that order) and waiting time from the timetable interval at the hour.
  */
-import type { DayType, Schedules } from '../data/codec';
+import type { DaySchedule, DayType, Schedules } from '../data/codec';
 import { DEFAULT_SPEED_KMH } from '../engine/params';
 import type { PlanIndex } from './index-build';
 import type { AfterTimetable, LiveBus, PlanPace, RideBasis, WaitBasis, WalkParams } from './types';
@@ -55,15 +55,8 @@ export const DEFAULT_ROUTER_PARAMS: RouterParams = {
 };
 
 const DEFAULT_PACE = 3.6 / DEFAULT_SPEED_KMH;
-/**
- * 133 of 15 446 planned trips in schedules.json carry 24 h too much: a duration over 1440 min
- * (night line 031: "24:30", 1470 min, a 30 min trip after midnight) and often a departure past any
- * service day (Saturday 503: "41:55", 1500 min, for 17:55 and 60 min). The router removes the
- * extra day: durations over a day lose 1440 min, departures from `LAST_SERVICE_S` on lose 24 h.
- */
-const DAY_MIN = 1440;
-/** Night services run to about 27:30 (03:30); anything later is the 24 h error above. */
-export const LAST_SERVICE_S = 28 * 3600;
+/** No trip lasts longer (scripts/guard.ts refuses a build with one). */
+const MAX_TRIP_MIN = 180;
 const WINDOW_S = 45 * 60;
 const DAY_S = 86_400;
 
@@ -71,8 +64,13 @@ interface SchedView {
   /**
    * Planned departures per trajeto: null when the trajeto has no timetable at all (wait
    * unknown), empty when it has one but no trip on this day type (it does not run that day).
+   * Local seconds of the day, ascending; the previous day's last trips come first, shifted by
+   * -24 h (line 711's 25:00 is today's 01:00). Trips of unknown duration are left out: no time
+   * after their first stop would be true.
    */
   deps: (number[] | null)[];
+  /** First departure of the day's own table, Infinity when it has none. */
+  firstDep: Float64Array;
   /** Median planned trip seconds per trajeto, NaN when unknown. */
   medDurS: Float64Array;
   /** The trajeto the same bus continues on after the last stop of this one, -1 when none. */
@@ -109,31 +107,49 @@ function throughTrajetos(ix: PlanIndex, deps: SchedView['deps'], ends: number[][
   });
 }
 
+const timedTrips = (day: DaySchedule): { depS: number; durS: number }[] =>
+  day.depSecs
+    .map((depS, i) => ({ depS, durS: (day.durMin[i] ?? 0) * 60 }))
+    .filter((x) => x.durS > 0);
+
 const schedCache = new WeakMap<Schedules, Map<string, SchedView>>();
 
-function schedViewOf(ix: PlanIndex, schedules: Schedules, day: DayType): SchedView {
+/** The previous day's trips that left up to this long before midnight may still be running. */
+const LATE_TRIP_S = MAX_TRIP_MIN * 60;
+
+function schedViewOf(
+  ix: PlanIndex,
+  schedules: Schedules,
+  day: DayType,
+  dayBefore: DayType,
+): SchedView {
   let byDay = schedCache.get(schedules);
   if (!byDay) schedCache.set(schedules, (byDay = new Map()));
-  const key = `${day}|${ix.trajetos.length}|${ix.network.builtAt}`;
+  const key = `${day}|${dayBefore}|${ix.trajetos.length}|${ix.network.builtAt}`;
   const hit = byDay.get(key);
   if (hit) return hit;
   const medDurS = new Float64Array(ix.trajetos.length).fill(NaN);
+  const firstDep = new Float64Array(ix.trajetos.length).fill(Infinity);
   const ends: number[][] = ix.trajetos.map(() => []);
-  const fixDep = (d: number) => (d >= LAST_SERVICE_S ? d - DAY_S : d);
-  const deps = ix.trajetos.map((t, k) => {
+  const own = ix.trajetos.map((t, k) => {
     const all = schedules.byTrajeto.get(t.id);
     if (!all) return null;
-    const rec = all[day];
-    const fixDur = (d: number) => (d > DAY_MIN ? d - DAY_MIN : d);
-    const durs = rec.durMin
-      .map(fixDur)
-      .filter((d) => d > 0)
-      .sort((a, b) => a - b);
-    if (durs.length > 0) medDurS[k] = durs[durs.length >> 1]! * 60;
-    ends[k] = rec.depSecs.map((d, i) => fixDep(d) + fixDur(rec.durMin[i] ?? 0) * 60);
-    return rec.depSecs.map(fixDep).sort((a, b) => a - b);
+    const trips = timedTrips(all[day]);
+    const durs = trips.map((x) => x.durS).sort((a, b) => a - b);
+    if (durs.length > 0) medDurS[k] = durs[durs.length >> 1]!;
+    if (trips[0]) firstDep[k] = trips[0].depS;
+    ends[k] = trips.map((x) => x.depS + x.durS);
+    return trips.map((x) => x.depS);
   });
-  const view = { deps, medDurS, through: throughTrajetos(ix, deps, ends) };
+  const deps = own.map((today, k) => {
+    const before = schedules.byTrajeto.get(ix.trajetos[k]!.id)?.[dayBefore];
+    if (!today || !before) return today;
+    const late = timedTrips(before).filter((x) => x.depS >= DAY_S - LATE_TRIP_S);
+    if (late.length === 0) return today;
+    if (Number.isNaN(medDurS[k]!)) medDurS[k] = late[0]!.durS;
+    return [...late.map((x) => x.depS - DAY_S), ...today].sort((a, b) => a - b);
+  });
+  const view = { deps, firstDep, medDurS, through: throughTrajetos(ix, own, ends) };
   byDay.set(key, view);
   return view;
 }
@@ -195,8 +211,11 @@ export function makeCtx(
   }
   const localMs = departAtMs + p.utcOffsetMin * 60_000;
   const depLocalS = (((localMs / 1000) % DAY_S) + DAY_S) % DAY_S;
-  const wd = new Date(localMs).getUTCDay();
-  const dayType: DayType = wd === 0 ? 'domingo' : wd === 6 ? 'sabado' : 'util';
+  const dayTypeAt = (ms: number): DayType => {
+    const wd = new Date(ms).getUTCDay();
+    return wd === 0 ? 'domingo' : wd === 6 ? 'sabado' : 'util';
+  };
+  const dayType = dayTypeAt(localMs);
   ix.scratch.stamp++;
   return {
     ix,
@@ -207,7 +226,9 @@ export function makeCtx(
     depLocalS,
     midnightMs: departAtMs - depLocalS * 1000,
     dayType,
-    sched: schedules ? schedViewOf(ix, schedules, dayType) : null,
+    sched: schedules
+      ? schedViewOf(ix, schedules, dayType, dayTypeAt(localMs - DAY_S * 1000))
+      : null,
     fromX: from.x,
     fromY: from.y,
     notRunning: 0,
@@ -303,7 +324,8 @@ export function waitAt(ctx: QueryCtx, t: number, pos: number, atLocalS: number):
   const deps = ctx.sched?.deps[t] ?? null;
   ctx.afterTimetable = null;
   // No timetable, or (in the "everything running" rerun for the no-route reason) none today.
-  if (!deps || (deps.length === 0 && ctx.p.noServiceAfterS === Infinity)) {
+  const firstDep = ctx.sched?.firstDep[t] ?? Infinity;
+  if (!deps || (firstDep === Infinity && ctx.p.noServiceAfterS === Infinity)) {
     ctx.waitBasis = 'desconhecido';
     ctx.perHour = NaN;
     return ctx.p.unknownWaitS;
@@ -316,7 +338,7 @@ export function waitAt(ctx: QueryCtx, t: number, pos: number, atLocalS: number):
   const offset = Number.isFinite(med) ? frac * med : ix.scratch.rideCum[a + pos]!;
   const x = atLocalS - offset;
   const k = lowerBound(deps, x);
-  const next = k < deps.length ? deps[k]! : deps.length > 0 ? deps[0]! + DAY_S : Infinity;
+  const next = k < deps.length ? deps[k]! : firstDep + DAY_S;
   // No planned bus left within the service horizon (the window below would still count the
   // evening's last, already gone): only a bus on the road can serve this stop now.
   if (next - x > ctx.p.noServiceAfterS) {

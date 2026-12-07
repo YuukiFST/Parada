@@ -90,7 +90,7 @@ export function forwardPass(
       const base = walkCost + w - rideAt(ctx, t, n, k);
       const end = ix.circular[t] ? k + n - 2 : n - 1;
       for (let j = k + 1; j <= end; j++) {
-        const y = ix.posStop[ix.trajStart[t]! + localPos(n, j)]!;
+        const y = ix.rideStop[ix.trajStart[t]! + localPos(n, j)]!;
         if (y < 0 || y === s) continue;
         const atY = base + rideAt(ctx, t, n, j);
         const e = sc.egress[y]!;

@@ -4,6 +4,7 @@
  * scratch arrays every query reuses (no allocation proportional to the network per query).
  */
 import type { Network, Trajeto } from '../core/types';
+import { offPathStops } from '../data/offPath';
 
 const DEG = Math.PI / 180;
 const M_PER_DEG = 111_195.08;
@@ -17,7 +18,8 @@ const CELL_M = 250;
 export const MAX_RIDES = 3;
 
 /**
- * Trajetos whose stop data is known to be inconsistent (README "Limitações conhecidas").
+ * Trajetos whose path is not the street the buses take (docs/limitacoes.md): 340 ida, 853 volta,
+ * A16 ida, R01 volta and A07 volta. Our own ids, which `scripts/network.ts` keeps across builds.
  * Times on them are flagged `suspectTrajeto`; they are still offered. A trajeto is also suspect
  * when `SUSPECT_MIN_REPAIRED_GAPS` of its stop gaps had to be repaired (stops off the shape).
  */
@@ -82,6 +84,12 @@ export interface PlanIndex {
   trajLine: Int32Array;
   lineCount: number;
   posStop: Int32Array;
+  /**
+   * `posStop` where a ride may start or end, -1 at a stop registered off the path
+   * (src/data/offPath.ts): its place along the path is a guess, so no departure, ride or arrival
+   * time there is true. The first stop stays: its times are the timetable's own.
+   */
+  rideStop: Int32Array;
   posTraj: Int32Array;
   posDistM: Float64Array;
   /**
@@ -95,7 +103,7 @@ export interface PlanIndex {
   suspect: Uint8Array;
   /** Segments whose along-shape gap was replaced by the straight-line gap. */
   repairedGaps: number;
-  /** Stop → flat positions (a stop can appear twice on a loop trajeto). */
+  /** Stop → flat positions where a ride may start (a stop can appear twice on a loop trajeto). */
   spStart: Int32Array;
   spPos: Int32Array;
   /** Walking transfers: stop → neighbours within the radius, straight metres. */
@@ -222,6 +230,8 @@ export function buildPlanIndex(network: Network, options: PlanIndexOptions = {})
   for (const t of trajetos) if (!lineIdx.has(t.lineId)) lineIdx.set(t.lineId, lineIdx.size);
   const trajLine = Int32Array.from(trajetos, (t) => lineIdx.get(t.lineId)!);
   const posStop = new Int32Array(nPos);
+  const rideStop = new Int32Array(nPos);
+  const offPath = offPathStops(network);
   const posTraj = new Int32Array(nPos);
   const posDistM = new Float64Array(nPos);
   const posGapM = new Float64Array(nPos);
@@ -237,7 +247,9 @@ export function buildPlanIndex(network: Network, options: PlanIndexOptions = {})
       posStop[base + j] = s;
       posTraj[base + j] = k;
       posDistM[base + j] = ts.distM;
-      if (s >= 0) spCount[s + 1]!++;
+      const ride = j > 0 && offPath.has(ts) ? -1 : s;
+      rideStop[base + j] = ride;
+      if (ride >= 0) spCount[ride + 1]!++;
       if (j === 0 || s < 0) return;
       const along = ts.distM - t.stops[j - 1]!.distM;
       const straight = stopDistM(sx, sy, s, posStop[base + j - 1]!);
@@ -257,7 +269,7 @@ export function buildPlanIndex(network: Network, options: PlanIndexOptions = {})
   const spFill = spStart.slice(0, nStops);
   const spPos = new Int32Array(nPos);
   for (let p = 0; p < nPos; p++) {
-    const s = posStop[p]!;
+    const s = rideStop[p]!;
     if (s >= 0) spPos[spFill[s]!++] = p;
   }
 
@@ -278,7 +290,7 @@ export function buildPlanIndex(network: Network, options: PlanIndexOptions = {})
   const scratch = newScratch(nStops, nPos, nTraj);
   const arrays: unknown[] = [sx, sy, grid.start, grid.items, trajStart, posStop, posTraj];
   arrays.push(posDistM, posGapM, circular, suspect, spStart, spPos, trStart, trStop, trDistM);
-  arrays.push(trajLine, Object.values(scratch));
+  arrays.push(rideStop, trajLine, Object.values(scratch));
   return {
     network,
     stopIds,
@@ -292,6 +304,7 @@ export function buildPlanIndex(network: Network, options: PlanIndexOptions = {})
     trajLine,
     lineCount: lineIdx.size,
     posStop,
+    rideStop,
     posTraj,
     posDistM,
     posGapM,

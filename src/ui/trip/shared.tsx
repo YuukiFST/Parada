@@ -7,12 +7,13 @@ import type {
   PlannedDeparture,
   ProbableDeparture,
 } from '../../plan';
+import { holidayOf, holidayText } from '../../data/holidays';
 import { TABLE_PACE_BIAS } from '../../plan/router-time';
-import { clock, getEngine } from '../../state/app';
+import { clock, getEngine, localNow } from '../../state/app';
 import { NBSP } from '../../state/format';
 import { durationSpoken, durationText } from '../../state/plan';
 import { navigate, route, type Route } from '../../state/router';
-import { formatClock, localTime } from '../../state/time';
+import { addDaysYmd, formatClock, localTime } from '../../state/time';
 import { destination } from '../../state/trip';
 import { formatEndpoint, type Endpoint } from '../../state/url';
 import { predictionTrust } from '../../state/vehicles';
@@ -47,6 +48,38 @@ export function nameOf(res: Resolution | null): string {
 }
 
 export const clockText = (ms: number): string => formatClock(localTime(ms).secOfDay);
+/** On a holiday there is no timetable of its own: every planned time of that day is approximate. */
+export const onHoliday = (ms: number): boolean => holidayOf(localTime(ms).date) !== null;
+/** A timetable clock time in running text: "05:50", or "~05:50" on a holiday. */
+export const plannedText = (ms: number): string => `${onHoliday(ms) ? '~' : ''}${clockText(ms)}`;
+/** `Planned` for a moment: the holiday mark is that of its own day, not today's. */
+export const PlannedAt = ({ ms }: { ms: number }) => {
+  const { date, secOfDay } = localTime(ms);
+  return <Planned secOfDay={secOfDay} ymd={date} compact />;
+};
+
+/** Timetable moments a trip rests on. */
+const plannedMs = (live: LiveItinerary): number[] =>
+  live.rides.flatMap(({ departures: d }) =>
+    d.kind === 'programado'
+      ? d.items.slice(0, 1).map((x) => x.atMs)
+      : d.kind === 'fora-de-hora'
+        ? [d.nextAtMs]
+        : [],
+  );
+
+/** The holiday notice of trips on a later day's timetable (today's is on every screen already). */
+export function LaterHoliday({ lives }: { lives: readonly LiveItinerary[] }) {
+  const today = localNow.value.date;
+  const ymd = lives
+    .flatMap(plannedMs)
+    .map((ms) => localTime(ms).date)
+    .find((d) => d !== today && holidayOf(d));
+  if (!ymd) return null;
+  const day = ymd === addDaysYmd(today, 1) ? 'amanhã' : 'nesse dia';
+  return <p class="notice trip-note">{holidayText(holidayOf(ymd)!, day)}</p>;
+}
+
 export const metres = (m: number): string =>
   m >= 1000
     ? `${(Math.round(m / 100) / 10).toLocaleString('pt-BR')}${NBSP}km`
@@ -102,7 +135,9 @@ export const isProvavel = (live: LiveItinerary): boolean =>
 
 /** "amanhã às 05:50" / "às 05:50" (after midnight, the next service is the same day). */
 export const laterText = (s: { departureMs: number; tomorrow: boolean }): string =>
-  `${s.tomorrow ? 'amanhã ' : ''}às ${clockText(s.departureMs)}`;
+  `${s.tomorrow ? 'amanhã ' : ''}às ${plannedText(s.departureMs)}`;
+const laterSpoken = (s: { departureMs: number; tomorrow: boolean }): string =>
+  laterText(s).replace('às ~', 'por volta de ');
 
 /**
  * When an option arrives, and how long the trip itself takes. Never a bare number:
@@ -120,7 +155,7 @@ export function arrivalOf(
     const when = laterText(live.startsLater);
     return {
       start: `Primeira saída ${when}`,
-      startSpoken: `a primeira saída é ${when}`,
+      startSpoken: `a primeira saída é ${laterSpoken(live.startsLater)}`,
       text: `${durationText(lo, hi)} de viagem`,
       spoken: `a viagem leva ${durationSpoken(lo, hi)}`,
     };
@@ -156,7 +191,7 @@ export function DepartureMark({ f }: { f: FirstDeparture }) {
         <span aria-hidden="true">{approxMin(f.d.approxS)}</span>
       </span>
     );
-  return <Planned secOfDay={localTime(f.d.atMs).secOfDay} compact />;
+  return <PlannedAt ms={f.d.atMs} />;
 }
 
 /** Spoken part of a departure: "em 4 minutos, previsão confiável" / "programado para 14:30". */
@@ -165,7 +200,7 @@ export function departureSpoken(f: FirstDeparture): string {
   if (f.kind === 'live') return etaLabel(f.d.etaS, trustOf(f.d));
   if (f.kind === 'provavel')
     return `ônibus em cerca de ${Math.max(1, Math.round(f.d.approxS / 60))} minutos, linha provável`;
-  return `programado para ${clockText(f.d.atMs)}`;
+  return `programado para ${onHoliday(f.d.atMs) ? 'cerca de ' : ''}${clockText(f.d.atMs)}`;
 }
 
 // ---------------------------------------------------------------- riding time outside a plan

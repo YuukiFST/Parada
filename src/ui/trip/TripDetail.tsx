@@ -33,7 +33,6 @@ import {
 } from '../../state/plan';
 import { frameTrip, tripAnnounce, tripDraw, tripLines, type TripDraw } from '../../state/trip';
 import { hrefFor, route } from '../../state/router';
-import { localTime } from '../../state/time';
 import { isInferred } from '../../state/vehicles';
 import {
   ConfidenceBars,
@@ -42,7 +41,6 @@ import {
   Fleet,
   LineBadge,
   Passengers,
-  Planned,
   RouteLink,
   ViewHeader,
   dirClass,
@@ -51,11 +49,15 @@ import {
 import { alertable, leaveMin, leaveNow, leaveOf, type Leave } from './leave';
 import { liveOf, tripRange, type Point } from './planner';
 import {
+  LaterHoliday,
+  PlannedAt,
   approxMin,
   clockText,
   isProvavel,
   laterText,
   metres,
+  onHoliday,
+  plannedText,
   trustOf,
   type TripRoute,
 } from './shared';
@@ -380,6 +382,7 @@ export function TripDetail({
         {factsText(live, Math.max(0, lo), Math.max(0, hi))}
         {transfers > 0 && ` · ${transfers} ${transfers === 1 ? 'baldeação' : 'baldeações'}`}
       </p>
+      <LaterHoliday lives={[live]} />
       {(() => {
         const followBtn = canFollow ? (
           <button
@@ -475,7 +478,7 @@ function LeaveBlock({
   const can = alertable(leave, now);
   const due = leaveNow(leave, now);
   const trust = leave.kind === 'live' ? trustOf(leave.d) : null;
-  const vary = !!trust && trust.level !== 'alta';
+  const vary = trust ? trust.level !== 'alta' : onHoliday(leave.atMs);
 
   useEffect(() => {
     const cur = leaveAlert.peek();
@@ -506,8 +509,7 @@ function LeaveBlock({
   else if (leave.kind === 'planned')
     line = (
       <>
-        Saia {leave.tomorrow ? 'amanhã ' : ''}às{' '}
-        <Planned secOfDay={localTime(leave.atMs).secOfDay} compact /> para pegar o {badge}
+        Saia {leave.tomorrow ? 'amanhã ' : ''}às <PlannedAt ms={leave.atMs} /> para pegar o {badge}
       </>
     );
   else
@@ -605,8 +607,7 @@ function WaitStep({
       {departures?.kind === 'fora-de-hora' && (
         <p class="hint">
           A linha {leg.lineNumber} não está rodando agora. Próxima saída deste ponto{' '}
-          {departures.tomorrow ? 'amanhã ' : ''}às{' '}
-          <Planned secOfDay={localTime(departures.nextAtMs).secOfDay} compact />
+          {departures.tomorrow ? 'amanhã ' : ''}às <PlannedAt ms={departures.nextAtMs} />
         </p>
       )}
       {leg.afterTimetable && departures?.kind !== 'fora-de-hora' && (
@@ -682,7 +683,7 @@ function WaitStep({
                   {d.atFirstStop ? 'programado' : 'programado, estimado pela distância'}
                 </span>
               </span>
-              <Planned secOfDay={localTime(d.atMs).secOfDay} compact />
+              <PlannedAt ms={d.atMs} />
             </li>
           ))}
       </ul>
@@ -690,7 +691,7 @@ function WaitStep({
         <p class="small">
           Conexão estimada: confira o horário ao descer.
           {plannedShown[1] &&
-            ` Se perder, o próximo é às ${clockText(plannedShown[1].atMs)} (programado).`}
+            ` Se perder, o próximo é às ${plannedText(plannedShown[1].atMs)} (programado).`}
         </p>
       )}
     </li>

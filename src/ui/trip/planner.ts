@@ -186,11 +186,9 @@ export function liveBuses(now: number): LiveBus[] {
   const out: LiveBus[] = [];
   for (const v of eng.views(now)) {
     if (v.displayState !== 'on-route' || !v.match) continue;
-    const trajetoId = v.inferredTrajetoId ?? v.fix.trajetoId;
-    if (!trajetoId) continue;
     out.push({
       vehicleId: v.fix.id,
-      trajetoId,
+      trajetoId: v.match.trajetoId,
       distM: v.match.distM,
       lineReported: !isInferred(v),
     });

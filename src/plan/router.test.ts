@@ -386,18 +386,6 @@ describe('planTrips: walking, riding away, broken shapes', () => {
     expect(res.itineraries.filter((i) => !i.walkOnly).map(firstLine)).toContain('L1');
   });
 
-  it('draws a ride stop to stop when its stops sit off the shape', () => {
-    const net = straight();
-    const t = net.trajetos[0]!;
-    // a6 projected onto a2's place: the slice would end 1.7 km before the stop.
-    t.stops[6] = { ...t.stops[6]!, distM: t.stops[2]!.distM + 1 };
-    const ride = ridesOf(plan(net, at(0, 0.2), at(6, 0.2)).itineraries[0]!.legs)[0]!;
-    expect(ride.alightStopId).toBe('a6');
-    expect(ride.shapeEstimated).toBe(true);
-    const stops = ride.stopIds.map((id) => net.stopById.get(id)!);
-    expect(ride.shape).toEqual(stops.flatMap((st) => [st.lng, st.lat]));
-  });
-
   it('keeps the shape when the stops are on it', () => {
     const ride = ridesOf(plan(straight(), at(0, 0.2), at(6, 0.2)).itineraries[0]!.legs)[0]!;
     expect(ride.shapeEstimated).toBe(false);

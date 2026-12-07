@@ -78,7 +78,7 @@ function scanRound(ctx: QueryCtx, r: number): void {
     let bestStop = -1;
     for (let i = len - 1; i >= 0; i--) {
       const pos = localPos(n, i);
-      const s = ix.posStop[a + pos]!;
+      const s = ix.rideStop[a + pos]!;
       if (s < 0) continue;
       const ride = rideAt(ctx, t, n, i);
       if (best < Infinity && bestStop !== s && pos < n - 1) {

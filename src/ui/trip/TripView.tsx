@@ -60,11 +60,12 @@ import {
 import {
   AQUI,
   DepartureMark,
+  LaterHoliday,
   IconWalk,
   arrivalOf,
   departureSpoken,
-  clockText,
   isProvavel,
+  plannedText,
   rowDeparture,
   metres,
   nameOf,
@@ -447,6 +448,7 @@ function TripList({
         </p>
       )}
       {plan && <NightLead plan={plan} list={list} />}
+      <LaterHoliday lives={shown.map((o) => o.live)} />
       {offlineNow() && list.length > 0 && (
         <p class="notice trip-note">
           {online.value && liveUnavailable.value
@@ -500,8 +502,8 @@ function NightLead({ plan, list }: { plan: PlanState; list: readonly Itinerary[]
   return (
     <p class="notice trip-note num">
       {tomorrow
-        ? `Sem ônibus hoje para esse trajeto. A primeira opção amanhã sai às ${clockText(first)}.`
-        : `Sem ônibus agora para esse trajeto. A primeira opção sai às ${clockText(first)}.`}
+        ? `Sem ônibus hoje para esse trajeto. A primeira opção amanhã sai às ${plannedText(first)}.`
+        : `Sem ônibus agora para esse trajeto. A primeira opção sai às ${plannedText(first)}.`}
     </p>
   );
 }

@@ -66,7 +66,7 @@ export function throughRides(ctx: QueryCtx, near: ReadonlyMap<number, Boarding[]
     const { n } = scanLength(ix, t2);
     let best = { cost: Infinity, j: -1 };
     for (let j = 1; j < n; j++) {
-      const y = ix.posStop[ix.trajStart[t2]! + j]!;
+      const y = ix.rideStop[ix.trajStart[t2]! + j]!;
       if (y < 0 || y === from.stop) continue;
       const cost = rideAt(ctx, t2, n, j) + ix.scratch.egress[y]!;
       if (cost < best.cost) best = { cost, j };
@@ -117,7 +117,7 @@ export function linePairs(ctx: QueryCtx, near: ReadonlyMap<number, Boarding[]>):
         const b = boardings[next++]!;
         if (!from || b.base < from.base) from = b;
       }
-      const y = ix.posStop[a + localPos(n, j)]!;
+      const y = ix.rideStop[a + localPos(n, j)]!;
       // A loop ride ends before it comes back to where it boarded.
       if (!from || y < 0 || y === from.stop || (j >= n && j > from.k + n - 2)) continue;
       const atY = from.base + rideAt(ctx, t1, n, j) + fixed;

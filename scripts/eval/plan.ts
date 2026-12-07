@@ -110,7 +110,7 @@ const P = {
   goiabeiras: { lat: -15.5869, lng: -56.1125 },
   termCpa1: terminal(/Terminal CPA1/),
   termCpa3: terminal(/Term\. CPA 3/),
-  termPaiAndre: terminal(/Pai André/),
+  termPaiAndre: { lat: -15.71991, lng: -56.13771 },
   termAndreMaggi: terminal(/André Maggi/),
   termSaoSebastiao: { lat: -15.634, lng: -55.9892 },
   coxipo: { lat: -15.6282, lng: -56.0559 },
