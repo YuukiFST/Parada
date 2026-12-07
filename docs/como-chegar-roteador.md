@@ -214,9 +214,12 @@ Three changes answer it: a ride may rest on a bus still on the road after the ti
 
 - A trajeto that has a timetable but no trip on the day type (024B on Saturdays, 525 on Sundays) was treated as "interval unknown" and offered at any hour; it now does not run that day.
   A trajeto with no timetable at all keeps the 15 min unknown wait.
-- 133 of 15 446 planned trips carry 24 h too much: night line 031 has "24:30" lasting 1470 min (a 30 min trip after midnight), Saturday 503 has "41:55" lasting 1500 min (17:55, 60 min).
-  Durations over 1440 min lose 1440; departures from 28:00 on lose 24 h.
-  Before the fix, 503 showed a "next departure at 18:29" at night, and the night line 031 was unusable.
+- The 24 h too much in 133 planned trips (031, 503) is now fixed when the data is built (`cleanTrips`, `scripts/network.ts`); the router corrects nothing (60 pairs at 5 clocks: the same lists without its correction).
+- A trip of unknown duration (0 in the data: 13 departures of A69 and 958) is never used: no arrival could be true.
+- After midnight, the late trips of the day before still count (711 leaves at 01:00 on the weekday table).
+- A stop more than 150 m off the path (`src/data/offPath.ts`) is never a boarding or alighting point, except the line's first stop.
+  The bus may really stop there, but no time shown for it could be true; the rider is sent to the next stop.
+- On a holiday, every timetable time of a trip carries the notice and "~", also for a trip that leaves on a later day.
 - `tomorrowFirst` looks up to a week ahead for the next day that has a trip, instead of only the next calendar day.
 - A boarding after midnight reads the next day's timetable.
 

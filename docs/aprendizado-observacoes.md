@@ -68,22 +68,22 @@ A mediana do tempo entre pontos é 53 s (a) e 50 s (b), então **uma observaçã
 Uma parada de 10 a 20 s não aparece com uma posição a cada 30 s.
 A parada só é separada quando duas ou mais posições caem a até 30 m do ponto (a tolerância de ruído do motor).
 Nesse caso `run` vai da saída de um ponto à chegada no outro, e `dwell` guarda o tempo entre a primeira e a última posição no ponto, que é um mínimo.
-Isso acontece em 182 de 3 001 observações (a) e 73 de 1 571 (b), cerca de 6 %.
+Isso acontece em 182 de 3 027 observações (a) e 73 de 1 569 (b), cerca de 6 %.
 Nas outras `dwell` é nulo e a parada curta está dentro de `run`.
 Não dá para separar parada de semáforo ao lado do ponto.
 No último ponto do trajeto, ou a partir de 240 s, a espera é descanso e `dwell` fica nulo.
 
-Quando os dois pontos caem entre as mesmas duas posições, a divisão do tempo entre eles é suposta; a observação fica, com a marca `g` (174 em a, 101 em b).
+Quando os dois pontos caem entre as mesmas duas posições, a divisão do tempo entre eles é suposta; a observação fica, com a marca `g` (175 em a, 101 em b).
 Descartá-las tiraria mais os ônibus rápidos e deixaria a média lenta demais.
 
 ## Descartes
 
-Candidatas com linha: 5 061 (a 3 328 e b 1 733); válidas: **4 572** (90 %).
+Candidatas com linha: 5 059 (a 3 328 e b 1 731); válidas: **4 596** (91 %).
 Cada candidata conta em uma regra só, na ordem da tabela.
 
 | Regra | Limite | Tirou (a + b) | Por quê |
 | --- | --- | --- | --- |
-| `linha-trocada` | número público do trajeto diferente do da linha informada | 26 + 0 | carros 2081, 2141 e 2096 vieram com `routeId` de outra linha |
+| `linha-trocada` | número público do trajeto diferente do da linha informada | 0 + 0 | eram 26 (carros 2081, 2141 e 2096) quando o trajeto vinha do número da MTU; agora vem da linha informada (`src/engine/feedTrajeto.ts`) |
 | `garagem` | parado, ou fora do trajeto, dentro de um pátio | 0 + 0 | nenhum ônibus com linha atravessou um segmento assim |
 | `fora-do-trajeto` | mais de 60 m (motor) entre as duas passagens | 82 + 52 | o ônibus não andou pela rua do trecho |
 | `contramao` | o motor não sabe o sentido, ou o ônibus anda para trás | 15 + 22 | tempo sem significado |
@@ -95,16 +95,15 @@ Cada candidata conta em uma regra só, na ordem da tabela.
 
 Três exemplos por regra (`resumo.mjs` imprime os de qualquer pasta):
 
-- `linha-trocada`: carro 2081, linha 319, segmentos 17:19, 17:20 e 17:21, a partir de 12:16:32.
 - `fora-do-trajeto`: carro 1085, A22C, 199:6, 12:53:22; carro 1116, 205, 149:16 e 149:17, 12:49:53.
 - `contramao`: carro 3096, 517, segmentos 134:47, 134:48 e 134:49, a partir de 12:47:33.
 - `salto`: carro 1085, A22C, 200:7 (12:14:38), 199:3 (12:49:45) e 199:4 (12:50:50).
 - `posicao-antiga`: carro 2077, A10, 5:7 e 5:8, 12:10:43 (só existem dois).
 - `lacuna`: carro 1085, A22C, 200:10 (12:20:36); carro 1121, 308B, 205:8 e 205:9 (12:17:27).
 - `parado`: carro 3083, 735, 121:18, 14:53:58 (só existe um).
-- `garagem` e `terminal`: nenhum caso nas gravações; a espera nos terminais acontece no próprio ponto e já sai do tempo como parada.
+- `linha-trocada`, `garagem` e `terminal`: nenhum caso nas gravações; a espera nos terminais acontece no próprio ponto e já sai do tempo como parada.
 
-Quando a fonte erra o sentido e o motor corrige, a observação fica, com a marca `c` (46 em a, 23 em b): o ônibus andou mesmo naquela rua.
+Quando a fonte erra o sentido e o motor corrige, a observação fica, com a marca `c` (46 em a, 22 em b): o ônibus andou mesmo naquela rua.
 
 Os cinco pátios de `regras.ts` foram achados pelos dados (muitos carros sem linha parados à noite, longe de início de trajeto); ninguém confirmou que são garagens.
 
@@ -114,7 +113,7 @@ A ideia do dono era descartar todo ônibus que sai da rota, supondo obra.
 
 Nas gravações, 94 vezes um ônibus saiu do trajeto e voltou, e 20 vezes saiu e não foi visto voltando.
 Motivo provável das 94: 70 desconhecido, 21 GPS (uma posição só, no limite dos 60 m ou com o ônibus parado), 2 rótulo errado, 1 garagem.
-São descartados os segmentos pulados, não o ônibus: 62 de 153 ônibus saíram do trajeto ao menos uma vez, e descartar esses ônibus inteiros jogaria fora 1 704 das 4 572 observações válidas (37 %).
+São descartados os segmentos pulados, não o ônibus: 62 de 153 ônibus saíram do trajeto ao menos uma vez, e descartar esses ônibus inteiros jogaria fora mais de um terço das observações válidas (1 704 de 4 572 na primeira medida).
 
 ### Evento de desvio
 

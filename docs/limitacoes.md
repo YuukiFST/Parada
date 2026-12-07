@@ -14,7 +14,10 @@
 - **Pontos fora do lugar na origem.** Alguns trajetos do cadastro da MTU têm pontos longe do trajeto desenhado.
   Nesses pontos (mais de 150 m do trajeto, `src/data/offPath.ts`) o app não mostra previsão nem horário estimado, e diz por quê.
   Em outros, o próprio trajeto não é a rua por onde os ônibus passam: linha R01 (trajeto 182), 340 (trajeto 0), 853 (trajeto 240), A07 (trajeto 196) e A16 (trajeto 169).
-  Lá de um terço a todos os ônibus aparecem fora do trajeto e sem previsão; os horários estimados continuam, marcados como estimativa; a correção precisa vir da MTU.
+  Nas gravações de 2026-12-05, a parte das posições em movimento a mais de 60 m do trajeto foi de 3 em 3 na R01, 88 % na 340, 86 % na A07, 29 % na 853 e 7 % na A16 (um ou dois ônibus por linha).
+  Em trechos curtos, o mesmo acontece na A02 ida (21 %), 306 volta (11 %), A08 volta (8 %), 205 volta (4 %), 008A volta (3 %) e 605 volta (2 %).
+  Enquanto está fora do trajeto, o ônibus aparece assim e sem previsão; os horários estimados continuam, marcados como estimativa.
+  Os dados de 2026-12-06 não mudaram esses trajetos, e a MTU publica um só desenho de cada um: a correção precisa vir dela.
 - **Trajetos renumerados.** A MTU troca os números dos trajetos a cada carga de dados.
   O app acha o trajeto pela linha, pelo sentido e pelo destino (`src/engine/feedTrajeto.ts`), mas só mostra um desvio ou uma tabela nova depois de `pnpm network` e de uma nova publicação; nada avisa sozinho que a MTU carregou dados novos.
 - **Nenhum ônibus localizado.** Um ônibus pode circular sem informar a linha, então o app diz "nenhum localizado", nunca que não há ônibus.

@@ -26,8 +26,8 @@ Se o casamento estiver certo, T erra no máximo o intervalo entre as duas posiç
 
 | Gravação (sábado, 2026-12-05)  | Duração | Chegadas reais |
 | ------------------------------ | ------- | -------------- |
-| `vehicles-2026-12-05.ndjson`   | 45 min  | 4.096          |
-| `vehicles-2026-12-05-b.ndjson` | 30 min  | 2.115          |
+| `vehicles-2026-12-05.ndjson`   | 45 min  | 4.122          |
+| `vehicles-2026-12-05-b.ndjson` | 30 min  | 2.110          |
 | `2026-12-05-noite/upstream.ndjson` | 15 min | 0: nenhum ônibus com linha informada |
 
 ## Quais previsões contam
@@ -110,15 +110,15 @@ Isso segue a regra do dono, que põe o ônibus perdido acima do erro médio.
 
 ## Linha de base
 
-Motor de hoje, duas gravações somadas, 45.130 previsões de 386 viagens.
+Motor de hoje, duas gravações somadas, 44.893 previsões de 380 viagens (2026-12-06, rede nova e ônibus mudos sem previsão).
 
 | Horizonte | Previsões | p50  | p90   | Viés | Veio antes | 1 min ou mais antes | Cobertura |
 | --------- | --------- | ---- | ----- | ---- | ---------- | ------------------- | --------- |
-| 0–2 min   | 9.760     | 23 s | 77 s  | −4 s | 45,1 %     | 2,5 %               | 94,7 %    |
-| 2–5 min   | 11.410    | 47 s | 144 s | −4 s | 47,5 %     | 15,9 %              | 90,9 %    |
-| 5–10 min  | 12.856    | 82 s | 225 s | −3 s | 49,1 %     | 29,0 %              | 82,2 %    |
-| 10–20 min | 10.052    | 128 s | 338 s | 11 s | 52,3 %    | 39,1 %              | 69,7 %    |
-| > 20 min  | 1.052     | 185 s | 489 s | 15 s | 52,3 %    | 43,3 %              | 45,0 %    |
+| 0–2 min   | 9.710     | 23 s | 76 s  | −3 s | 45,2 %     | 2,5 %               | 93,8 %    |
+| 2–5 min   | 11.316    | 47 s | 142 s | −3 s | 48,1 %     | 15,9 %              | 90,2 %    |
+| 5–10 min  | 12.750    | 80 s | 221 s | 0 s  | 49,7 %     | 29,2 %              | 81,5 %    |
+| 10–20 min | 10.038    | 126 s | 331 s | 12 s | 52,7 %    | 39,3 %              | 69,3 %    |
+| > 20 min  | 1.079     | 183 s | 483 s | 16 s | 52,8 %    | 42,7 %              | 44,4 %    |
 
 Esses números não se comparam com `eta_*_p90_s` de `.perf/baselines.json`, que separa por antecedência real e só usa o último terço da gravação.
 
@@ -126,16 +126,16 @@ Só a tabela de horários, nas mesmas chegadas: p50 de 355 s e p90 de 1.558 s.
 
 ## O que hoje pode enganar na tela
 
-- **Ônibus mudo há 3 a 10 min:** 199 previsões de 19 viagens, com p50 de 357 s e p90 de 536 s.
-  Quando a tela dizia até 2 min (37 previsões, 7 viagens), 84 % dos ônibus vieram pelo menos 2 min depois.
-- **App recém-aberto, sem modelo salvo:** de 5 a 10 min, 46,7 % dos ônibus vieram 1 min ou mais antes do previsto (10.642 previsões), contra 29,0 % com o motor aquecido.
+- **Ônibus mudo há mais de 3 min:** resolvido, não gera mais previsão.
+  Eram 199 previsões de 19 viagens, com p50 de 357 s.
+- **App recém-aberto, sem modelo salvo:** de 5 a 10 min, 47,5 % dos ônibus vieram 1 min ou mais antes do previsto (10.470 previsões), contra 29,2 % com o motor aquecido.
   O ritmo da tabela é mais lento que o dos ônibus nessas gravações.
   As duas contas não usam exatamente as mesmas previsões: o motor recém-aberto responde a menos delas.
-- **Minuto seco acima de 10 min:** 39,1 % vieram 1 min ou mais antes, e 25,5 % vieram 2 min ou mais depois (10.052 previsões).
+- **Minuto seco acima de 10 min:** 39,3 % vieram 1 min ou mais antes, e 25,2 % vieram 2 min ou mais depois (10.038 previsões).
   Um número sem faixa promete uma precisão que não existe.
-- **"Previsão confiável" de longe:** de 10 a 20 min, 51,3 % vieram 1 min ou mais antes (152 previsões, só 20 viagens).
-- **"Agora":** em 5.124 previsões, 0,8 % já tinham passado e 3,8 % vieram 2 min ou mais depois.
-- **Ônibus que não veio:** pelo menos 271 previsões de 11 viagens.
+- **"Previsão confiável" de longe:** de 10 a 20 min, 51,7 % vieram 1 min ou mais antes (180 previsões, só 21 viagens).
+- **"Agora":** em 5.095 previsões, 0,8 % já tinham passado e 3,5 % vieram 2 min ou mais depois.
+- **Ônibus que não veio:** pelo menos 251 previsões de 11 viagens.
   Em parte delas o motor tinha trocado o sentido informado pela fonte.
 
 ## Limites
