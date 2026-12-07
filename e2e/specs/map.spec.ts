@@ -229,3 +229,46 @@ test('with "Seguir o ônibus ao abrir" off the bus is brought into view once and
   expect(Math.abs(later.x - first.anchor.x)).toBeLessThanOrEqual(1);
   expect(Math.abs(later.y - first.anchor.y)).toBeLessThanOrEqual(1);
 });
+
+// Owner, 2026-12-07 ("o visual do nosso sistema deve ser muito superior"): the open bus has its own
+// drawing and a lighter travelled route, and neither may move where the bus is said to be.
+test('the open bus is drawn once, by its own layer, where its travelled route ends', async ({
+  page,
+}) => {
+  await openApp(page, 'veiculo=v1000');
+  await mapSettled(page, 'v1000');
+  // Both are read in one task, so they come from the same frame's bus position.
+  const read = () =>
+    page.evaluate(async () => {
+      const m = (window as unknown as { __paradaMap: import('maplibre-gl').Map }).__paradaMap;
+      const data = async <G extends GeoJSON.Geometry>(id: string) =>
+        (await (
+          m.getSource(id) as import('maplibre-gl').GeoJSONSource
+        ).getData()) as GeoJSON.FeatureCollection<G>;
+      const [veh, done] = await Promise.all([
+        data<GeoJSON.Point>('parada-veh'),
+        data<GeoJSON.LineString>('parada-route-done'),
+      ]);
+      const bus = veh.features.find((f) => f.properties?.id === 'v1000');
+      const end = done.features[0]?.geometry.coordinates.at(-1);
+      const ids = (layer: string) =>
+        m.queryRenderedFeatures({ layers: [layer] }).map((f) => String(f.properties.id));
+      return {
+        open: ids('parada-veh-open'),
+        others: ids('parada-veh'),
+        apartPx:
+          bus && end
+            ? Math.hypot(
+                m.project(bus.geometry.coordinates as [number, number]).x -
+                  m.project(end as [number, number]).x,
+                m.project(bus.geometry.coordinates as [number, number]).y -
+                  m.project(end as [number, number]).y,
+              )
+            : null,
+      };
+    });
+  await expect.poll(async () => (await read()).open).toContain('v1000');
+  // The slice is rewritten every 10 m, about 8 px at this zoom.
+  await expect.poll(async () => (await read()).apartPx ?? 999).toBeLessThanOrEqual(20);
+  expect((await read()).others).not.toContain('v1000');
+});

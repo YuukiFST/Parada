@@ -4,8 +4,16 @@
  */
 import { computed, effect } from '@preact/signals';
 import { MAP_BOUNDS, MAP_CENTER } from '../core/config';
-import { following, getEngine, mapScope, network, pageHidden, selectedLineId } from '../state/app';
-import { vehicleLine, vehicleSentido } from '../state/vehicles';
+import {
+  following,
+  getEngine,
+  mapScope,
+  motion,
+  network,
+  pageHidden,
+  selectedLineId,
+} from '../state/app';
+import { displayStateOf, vehicleLine, vehicleSentido } from '../state/vehicles';
 import type { Network, Sentido, VehicleView } from '../core/types';
 import {
   mapCommand,
@@ -25,9 +33,22 @@ import { navigate, route, type Route } from '../state/router';
 import { mapBridge, pressedAt, tripDraw, tripFrame, type TripDraw } from '../state/trip';
 import { mapStyleUrl } from '../state/theme';
 import { muteStyle } from './basemap';
-import { BUS_FILLS, BUS_SHAPES, busIconId, drawBus, drawChevron, drawRing } from './busIcon';
+import {
+  BUS_FILLS,
+  BUS_SHAPES,
+  busIconId,
+  drawBeam,
+  drawBus,
+  drawChevron,
+  drawRing,
+  drawSelected,
+  type BusFill,
+  type BusShape,
+  type SelectedBus,
+} from './busIcon';
 import {
   activeTrajetoId,
+  dirKey,
   emptyFC,
   lineBounds,
   routeFC,
@@ -35,7 +56,9 @@ import {
   routeStopsMinZoom,
   stopsFC,
   trajetoOf,
+  travelledFC,
   vehiclesFC,
+  type VehicleProps,
 } from './layers';
 import * as ml from './maplibre';
 import { DIR_KEYS, readPalette, type MapPalette } from './palette';
@@ -47,6 +70,7 @@ const SRC = {
   veh: 'parada-veh',
   stops: 'parada-stops',
   route: 'parada-route',
+  done: 'parada-route-done',
   routeStops: 'parada-route-stops',
   trip: 'parada-trip',
   tripPts: 'parada-trip-pts',
@@ -55,6 +79,7 @@ const L = {
   routeOther: 'parada-route-other',
   routeCasing: 'parada-route-casing',
   route: 'parada-route-line',
+  routeDone: 'parada-route-done',
   routeArrows: 'parada-route-arrows',
   routeStops: 'parada-route-stops',
   routeEnds: 'parada-route-ends',
@@ -63,10 +88,11 @@ const L = {
   stopSelHalo: 'parada-stop-sel-halo',
   stopSel: 'parada-stop-sel',
   vehOff: 'parada-veh-off',
-  vehSel: 'parada-veh-sel',
+  vehPing: 'parada-veh-ping',
+  vehBeam: 'parada-veh-beam',
   veh: 'parada-veh',
+  vehOpen: 'parada-veh-open',
   vehLabel: 'parada-veh-label',
-  vehLabelMust: 'parada-veh-label-must',
   tripWalk: 'parada-trip-walk',
   tripWalkEst: 'parada-trip-walk-est',
   tripCasing: 'parada-trip-casing',
@@ -114,9 +140,17 @@ const FONT = ['Noto Sans Bold'];
 const LABEL_ZOOM = 12.5;
 /** Buses with no line show "Carro <n>" from here, after every line number has had its place. */
 const FLEET_LABEL_ZOOM = 14;
-/** Below this zoom buses use the small drawing (no roof hatches). */
+/** Below this zoom buses use the small drawing (no windows or roof boxes). */
 const SMALL_ZOOM = 12;
 const CHEVRON = 'parada-chevron';
+const SELECTED = 'parada-bus-open';
+const BEAM = 'parada-beam';
+/** The camera's flight to a chosen bus, the ring around it and a new direction's route. */
+const FLIGHT_MS = 950;
+const PING_MS = 600;
+const TRACE_MS = 750;
+/** The open bus is redrawn only when its heading changes by this much. */
+const REDRAW_DEG = 3;
 const RING = 'parada-ring';
 const FLAG = 'parada-flag';
 /** Room around a framed trip; the trailing side clears the zoom and location controls. */
@@ -226,7 +260,13 @@ export function mountMap(container: HTMLElement): () => void {
   function addLayers(): void {
     const p = readPalette();
     for (const id of Object.values(SRC)) {
-      if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: emptyFC() as never });
+      // The route measures its own length, so a new direction can be traced along it.
+      if (!map.getSource(id))
+        map.addSource(id, {
+          type: 'geojson',
+          data: emptyFC() as never,
+          lineMetrics: id === SRC.route,
+        });
     }
     const pr = spriteRatio();
     const image = (id: string, img: ImageData) => {
@@ -235,7 +275,7 @@ export function mountMap(container: HTMLElement): () => void {
     };
     // Drawn once per style load, only the images a bus can use (33): a grey bus is never
     // "provável" (an inferred line is a line), and the token has no small variant (it has no
-    // hatches to drop). Each image is heap and atlas memory: perf's heap_journey_mb counts them.
+    // details to drop). Each image is heap and atlas memory: perf's heap_journey_mb counts them.
     for (const dir of DIR_KEYS)
       for (const shape of BUS_SHAPES)
         for (const fill of BUS_FILLS) {
@@ -248,6 +288,12 @@ export function mountMap(container: HTMLElement): () => void {
     image(RING, drawRing(p, pr));
     image(CHEVRON, drawChevron(p.casing, pr));
     image(FLAG, drawFlag(p.selected, p.casing, pr));
+    // Blue light by day (white would not show on the light map), warm white by night.
+    const night = getComputedStyle(document.documentElement).colorScheme.includes('dark');
+    image(BEAM, drawBeam(night ? '#fff0c8' : p.dir.ida, pr));
+    palette = p;
+    openKey = '';
+    image(SELECTED, drawSelected(p, openBus, pr));
 
     const add = (layer: ml.LayerSpecification) => {
       if (!map.getLayer(layer.id)) map.addLayer(layer);
@@ -297,6 +343,14 @@ export function mountMap(container: HTMLElement): () => void {
       filter: ['==', ['get', 'active'], 1],
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: { 'line-color': byDir(p, 'dir'), 'line-width': routeWidth },
+    });
+    // The part of the open bus's trajeto already behind it, washed toward the casing.
+    add({
+      id: L.routeDone,
+      type: 'line',
+      source: SRC.done,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': p.casing, 'line-opacity': 0.6, 'line-width': routeWidth },
     });
     // Travel direction along the selected line: the second cue beside colour.
     add({
@@ -554,8 +608,8 @@ export function mountMap(container: HTMLElement): () => void {
     });
     const sel = (on: unknown, off: unknown): ml.ExpressionSpecification =>
       ['case', ['==', ['get', 'sel'], 1], on, off] as ml.ExpressionSpecification;
-    // Far out a bus is a small drawing; it grows into the full one as you zoom in. The open
-    // line's other direction stays at about the far-out size.
+    // Ordinary buses are 34 px long from zoom 13 and a little smaller far out; the open line's
+    // other direction stays small. The open bus grows to 64 px as you zoom in.
     const sized = (on: number, off: number, dim: number): ml.ExpressionSpecification =>
       sel(on, ['case', ['==', ['get', 'dim'], 1], dim, off]);
     const busSize: ml.ExpressionSpecification = [
@@ -563,11 +617,20 @@ export function mountMap(container: HTMLElement): () => void {
       ['linear'],
       ['zoom'],
       10,
-      sized(0.66, 0.44, 0.38),
+      sized(1.2, 0.65, 0.55),
       13,
-      sized(0.94, 0.68, 0.5),
+      sized(1.6, 1, 0.7),
       16,
-      sized(1.32, 1.05, 0.66),
+      sized(1.9, 1.15, 0.8),
+    ];
+    const openSize: ml.ExpressionSpecification = [
+      'interpolate',
+      ['linear'],
+      ['zoom'],
+      11,
+      0.6,
+      14,
+      1,
     ];
     // Off its trajeto: a dashed ring under the bus, sized with it (no fade, no colour of its own).
     add({
@@ -582,23 +645,37 @@ export function mountMap(container: HTMLElement): () => void {
         'icon-ignore-placement': true,
       },
     });
+    // One ring that opens around a bus as it is chosen (`ping`); invisible the rest of the time.
     add({
-      id: L.vehSel,
+      id: L.vehPing,
       type: 'circle',
       source: SRC.veh,
       filter: ['==', ['get', 'sel'], 1],
       paint: {
-        'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 18, 16, 32],
-        'circle-color': byDir(p, 'c'),
-        'circle-opacity': 0.18,
+        'circle-color': 'rgba(0,0,0,0)',
         'circle-stroke-color': byDir(p, 'c'),
-        'circle-stroke-width': 2.5,
+        'circle-stroke-opacity': 0,
+      },
+    });
+    add({
+      id: L.vehBeam,
+      type: 'symbol',
+      source: SRC.veh,
+      filter: ['==', ['get', 'mv'], 1],
+      layout: {
+        'icon-image': BEAM,
+        'icon-size': openSize,
+        'icon-rotate': ['get', 'b'],
+        'icon-rotation-alignment': 'map',
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
       },
     });
     add({
       id: L.veh,
       type: 'symbol',
       source: SRC.veh,
+      filter: ['!=', ['get', 'sel'], 1],
       layout: {
         // Below SMALL_ZOOM a long bus switches to its small drawing; the token has only one.
         // The other direction's buses keep the small drawing at every zoom.
@@ -619,45 +696,31 @@ export function mountMap(container: HTMLElement): () => void {
         'icon-rotation-alignment': 'map',
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
-        'symbol-sort-key': ['get', 'sel'],
       },
     });
-    // Labels sit 3 px past the bus's half-length (or past the selected bus's halo) at each zoom.
-    const labelLayout = (field: ml.ExpressionSpecification) =>
-      ({
-        'text-field': field,
-        'text-font': FONT,
-        'text-size': 12,
-        'text-anchor': 'top',
-        'text-offset': [
-          'interpolate',
-          ['linear'],
-          ['zoom'],
-          10,
-          sel(['literal', [0, 1.75]], ['literal', [0, 1.02]]),
-          13,
-          sel(['literal', [0, 2.22]], ['literal', [0, 1.44]]),
-          16,
-          sel(['literal', [0, 2.92]], ['literal', [0, 2.09]]),
-        ],
-        'text-padding': 3,
-      }) as ml.SymbolLayerSpecification['layout'];
-    const labelPaint: ml.SymbolLayerSpecification['paint'] = {
-      'text-opacity': ['case', ['==', ['get', 's'], 1], 0.75, ['==', ['get', 'u'], 1], 0.75, 1],
-      'text-color': p.text,
-      'text-halo-color': p.halo,
-      'text-halo-width': 2,
-    };
+    add({
+      id: L.vehOpen,
+      type: 'symbol',
+      source: SRC.veh,
+      filter: ['==', ['get', 'sel'], 1],
+      layout: {
+        'icon-image': SELECTED,
+        'icon-size': openSize,
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+      },
+    });
     // Competing labels, placed by priority (lower `lp` first) and dropped where they would
     // collide: line numbers from LABEL_ZOOM, buses with no line from FLEET_LABEL_ZOOM. With a
-    // line selected only the selected bus is labelled (vehiclesFC leaves `n` empty).
+    // line selected none is labelled (vehiclesFC leaves `n` empty): the open bus carries its
+    // fleet number on its roof.
     add({
       id: L.vehLabel,
       type: 'symbol',
       source: SRC.veh,
-      filter: ['all', ['<=', ['get', 'must'], 1], ['!=', ['get', 'n'], '']],
+      filter: ['all', ['!=', ['get', 'sel'], 1], ['!=', ['get', 'n'], '']],
       layout: {
-        ...labelLayout([
+        'text-field': [
           'step',
           ['zoom'],
           '',
@@ -665,28 +728,120 @@ export function mountMap(container: HTMLElement): () => void {
           ['case', ['==', ['get', 'u'], 1], '', ['get', 'n']],
           FLEET_LABEL_ZOOM,
           ['get', 'n'],
-        ]),
+        ],
+        'text-font': FONT,
+        'text-size': 12,
+        'text-anchor': 'top',
+        // Just past the bus's half-length at each zoom.
+        'text-offset': [
+          'interpolate',
+          ['linear'],
+          ['zoom'],
+          10,
+          ['literal', [0, 1.1]],
+          13,
+          ['literal', [0, 1.65]],
+          16,
+          ['literal', [0, 1.85]],
+        ],
+        'text-padding': 3,
         'symbol-sort-key': ['get', 'lp'],
       },
-      paint: labelPaint,
-    });
-    // The selected bus's label: always drawn, and placed first so the others make room for it.
-    add({
-      id: L.vehLabelMust,
-      type: 'symbol',
-      source: SRC.veh,
-      filter: ['all', ['==', ['get', 'must'], 2], ['!=', ['get', 'n'], '']],
-      layout: {
-        ...labelLayout(['get', 'n']),
-        'text-allow-overlap': true,
-        'symbol-sort-key': ['get', 'lp'],
+      paint: {
+        'text-opacity': ['case', ['==', ['get', 's'], 1], 0.75, ['==', ['get', 'u'], 1], 0.75, 1],
+        'text-color': p.text,
+        'text-halo-color': p.halo,
+        'text-halo-width': 2,
       },
-      paint: labelPaint,
     });
+  }
+
+  // ------------------------------------------------------------ the open bus and its motion
+
+  let palette: MapPalette | null = null;
+  /** What the open bus's image shows now: redrawn only when this or its heading changes. */
+  let openKey = '';
+  let openBus: SelectedBus = {
+    dir: 'unico',
+    shape: 'n',
+    fill: 'f',
+    heading: 0,
+    numero: '',
+    brake: false,
+  };
+
+  function paintOpen(props: VehicleProps, numero: string, brake: boolean): void {
+    if (!palette) return;
+    // `parada-bus-<dir>-<shape>-<fill>` (busIconId).
+    const [, , dir, shape, fill] = props.i.split('-') as [
+      string,
+      string,
+      SelectedBus['dir'],
+      BusShape,
+      BusFill,
+    ];
+    const heading = props.b < 0 ? 0 : props.b;
+    const key = `${props.i}|${numero}|${brake}`;
+    const turned = Math.abs(((heading - openBus.heading + 540) % 360) - 180);
+    if (key === openKey && turned < REDRAW_DEG) return;
+    openKey = key;
+    openBus = { dir, shape, fill, heading, numero, brake };
+    map.updateImage(SELECTED, drawSelected(palette, openBus, spriteRatio()));
+  }
+
+  /** Runs `step` with 0..1 over `ms`; returns a stop function. */
+  function tween(ms: number, step: (t: number) => void): () => void {
+    let id = 0;
+    const t0 = performance.now();
+    const tick = () => {
+      const t = Math.min(1, (performance.now() - t0) / ms);
+      step(t);
+      if (t < 1) id = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => cancelAnimationFrame(id);
+  }
+
+  let stopPing = () => {};
+  function ping(): void {
+    stopPing();
+    if (reducedMotion.peek()) return;
+    stopPing = tween(PING_MS, (t) => {
+      map.setPaintProperty(L.vehPing, 'circle-radius', 14 + 64 * t);
+      map.setPaintProperty(L.vehPing, 'circle-stroke-width', 5 * (1 - t) + 0.5);
+      map.setPaintProperty(L.vehPing, 'circle-stroke-opacity', 0.8 * (1 - t));
+    });
+  }
+
+  let stopTrace = () => {};
+  /** Draws the chosen direction's route from its start to its end. */
+  function trace(color: string, casing: string): void {
+    stopTrace();
+    if (reducedMotion.peek()) return;
+    stopTrace = tween(TRACE_MS, (t) => {
+      const e = Math.max(0.001, t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
+      // At the end the gradient goes, and the layer is back to its flat paint.
+      const upTo = (c: string): ml.ExpressionSpecification | undefined =>
+        t === 1 ? undefined : ['step', ['line-progress'], c, e, 'rgba(0,0,0,0)'];
+      map.setPaintProperty(L.route, 'line-gradient', upTo(color));
+      map.setPaintProperty(L.routeCasing, 'line-gradient', upTo(casing));
+    });
+  }
+
+  /** The travelled slice, rewritten only when the bus has gone another 10 m. */
+  let doneKey = '';
+  function putTravelled(net: Network, v: VehicleView | undefined): void {
+    const m = v && displayStateOf(v) !== 'off-route' ? v.match : null;
+    const key = m ? `${m.trajetoId}|${Math.round(m.distM / 10)}` : '';
+    if (key === doneKey) return;
+    doneKey = key;
+    put(SRC.done, m ? travelledFC(net, m.trajetoId, m.distM) : emptyFC());
   }
 
   /** Pushes the non-animated sources (stops, route, user, selection) from current state. */
   let stopsFor: unknown = null;
+  /** The line view's drawn line and trajeto, to tell a change of direction. */
+  let shownRoute = ['', ''];
   // Fire-and-forget: the next sync overwrites the source, and MapLibre reports failures on 'error'.
   const put = (id: string, data: unknown): void => {
     void geo(id)?.setData(data as never);
@@ -707,6 +862,11 @@ export function mountMap(container: HTMLElement): () => void {
       const fv = r.view === 'vehicle' ? getEngine()?.view(r.vehicleId, Date.now()) : null;
       const tId =
         r.view === 'line' ? activeTrajetoId(net, lineId, r.trajetoId) : fv ? trajetoOf(fv) : null;
+      if (r.view === 'line' && tId) {
+        if (palette && shownRoute[0] === lineId && shownRoute[1] !== tId)
+          trace(palette.dir[dirKey(net.trajetoById.get(tId)?.sentido)], palette.casing);
+        shownRoute = [lineId, tId];
+      }
       put(SRC.route, routeFC(net, lineId, tId));
       put(SRC.routeStops, routeStopsFC(net, tId));
       map.setLayerZoomRange(L.routeStops, routeStopsMinZoom(net, tId), 24);
@@ -730,6 +890,7 @@ export function mountMap(container: HTMLElement): () => void {
 
   map.on('style.load', () => {
     stopsFor = null; // a new style has empty sources
+    doneKey = '';
     addLayers();
     styleReady = true;
     syncStatic();
@@ -747,6 +908,7 @@ export function mountMap(container: HTMLElement): () => void {
   let followedId = '';
   /** The bus brought into view once with follow off; reset when no bus is open. */
   let shownOnceId = '';
+  let pingedId = '';
 
   // The first non-empty fleet: once the worker has it, the first frame rendered with the vehicle
   // source loaded sets the "vehicles drawn" mark (src/state/marks.ts). Later frames use put().
@@ -826,12 +988,36 @@ export function mountMap(container: HTMLElement): () => void {
       });
       noteShown(net, shown, now);
       const fc = vehiclesFC(net, shown, selectedLineId.peek(), selId, stopId, emphasisFor(net, r));
+      const open = selId ? shown.find((v) => v.fix.id === selId) : undefined;
+      const props = open && fc.features.find((f) => f.properties.id === selId)?.properties;
+      if (open && props) {
+        const { speedKmh, id } = open.fix;
+        const moved = motion.moved(id);
+        // Upstream never sends 0: no speed on a bus that did not move means stopped.
+        const stopped = speedKmh === 0 || (speedKmh === null && moved === false);
+        const silent = props.s === 1;
+        const going = !stopped && (speedKmh !== null || moved === true);
+        props.mv = going && !silent && props.b >= 0 ? 1 : 0;
+        paintOpen(props, open.fix.prefixo, stopped && !silent);
+      }
+      putTravelled(net, open);
       // "Mostrar o outro sentido" off: the other direction's buses go with its line.
       if (!otherDirection.peek()) fc.features = fc.features.filter((f) => f.properties.dim !== 1);
       if (vehiclesDrawn || fc.features.length === 0) put(SRC.veh, fc);
       else markVehiclesDrawn(fc);
     }
 
+    // The ring opens once per chosen bus.
+    if (selId && pingedId !== selId && views.some((v) => v.fix.id === selId)) {
+      pingedId = selId;
+      ping();
+    }
+    const flyToBus = (v: VehicleView) =>
+      map.flyTo({
+        center: [v.lng, v.lat],
+        zoom: Math.max(map.getZoom(), 15),
+        duration: dur(FLIGHT_MS),
+      });
     // Follow off when the bus opens (Ajustes "Seguir o ônibus ao abrir"): bring it into the
     // visible area once, then leave the camera to the rider.
     if (selId && !following.peek() && shownOnceId !== selId && !easingToVehicle) {
@@ -839,11 +1025,7 @@ export function mountMap(container: HTMLElement): () => void {
       if (v) {
         shownOnceId = selId;
         followedId = selId;
-        map.easeTo({
-          center: [v.lng, v.lat],
-          zoom: Math.max(map.getZoom(), 15),
-          duration: dur(600),
-        });
+        flyToBus(v);
       }
     }
     if (selId && following.peek() && !easingToVehicle) {
@@ -852,12 +1034,9 @@ export function mountMap(container: HTMLElement): () => void {
         if (followedId !== selId) {
           followedId = selId;
           easingToVehicle = true;
-          map.easeTo({
-            center: [v.lng, v.lat],
-            zoom: Math.max(map.getZoom(), 15),
-            duration: dur(600),
-          });
+          // Registered first: with no duration the move ends inside the call.
           map.once('moveend', () => (easingToVehicle = false));
+          flyToBus(v);
         } else if (map.isZooming()) {
           // Let a zoom (double tap, +/-, pinch) finish; centring resumes on the next frame.
         } else if (!reducedMotion.peek() || !inMiddleHalf(v.lng, v.lat)) {
@@ -869,6 +1048,7 @@ export function mountMap(container: HTMLElement): () => void {
     if (!selId) {
       followedId = '';
       shownOnceId = '';
+      pingedId = '';
     }
   }
 
@@ -1150,6 +1330,7 @@ export function mountMap(container: HTMLElement): () => void {
   });
 
   const tappable = [
+    L.vehOpen,
     L.veh,
     L.routeEnds,
     L.routeStops,
@@ -1158,6 +1339,7 @@ export function mountMap(container: HTMLElement): () => void {
     L.tripBoard,
     L.tripAlight,
   ];
+  const isBus = (id: string) => id === L.veh || id === L.vehOpen;
   map.on('click', (e) => {
     if (!styleReady) return;
     const { x, y } = e.point;
@@ -1173,7 +1355,7 @@ export function mountMap(container: HTMLElement): () => void {
     let veh: (typeof feats)[number] | undefined;
     let best = Infinity;
     for (const f of feats) {
-      if (f.layer.id !== L.veh || f.geometry.type !== 'Point') continue;
+      if (!isBus(f.layer.id) || f.geometry.type !== 'Point') continue;
       const pt = map.project(f.geometry.coordinates as [number, number]);
       // A highlighted bus wins a near tie against a dim one (4 px, about a marker's rim).
       const d = Math.hypot(pt.x - x, pt.y - y) + (f.properties?.dim === 1 ? 4 : 0);
@@ -1196,7 +1378,7 @@ export function mountMap(container: HTMLElement): () => void {
       navigate({ view: 'vehicle', vehicleId: id }, { replace: route.peek().view === 'vehicle' });
       return;
     }
-    const stop = feats.find((f) => f.layer.id !== L.veh);
+    const stop = feats.find((f) => !isBus(f.layer.id));
     const sid = stop?.properties?.id as string | undefined;
     if (!sid) return;
     // With a destination, the stop view keeps it ("does this stop take me there?").
@@ -1248,6 +1430,8 @@ export function mountMap(container: HTMLElement): () => void {
   return () => {
     disposed = true;
     cancel();
+    stopPing();
+    stopTrace();
     for (const d of disposers) d();
     map.remove();
   };
