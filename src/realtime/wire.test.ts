@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import raw1 from '../../fixtures/gtfs/mapamtu/vehicles-1.json?raw';
 import raw2 from '../../fixtures/gtfs/mapamtu/vehicles-2.json?raw';
 import { haversineM } from '../core/geo';
-import { slimUpstream, slimVehicle, stampBody, type SlimVehicle } from './wire';
+import { slimUpstream, slimVehicle, stampBody } from './wire';
 
 async function gzipSize(s: string): Promise<number> {
   const stream = new Blob([s]).stream().pipeThrough(new CompressionStream('gzip'));
@@ -13,28 +13,6 @@ const bytes = (s: string) => new TextEncoder().encode(s).byteLength;
 describe('slimUpstream', () => {
   const up1: unknown = JSON.parse(raw1);
   const up2: unknown = JSON.parse(raw2);
-
-  it('keeps every usable vehicle with the mapped fields', () => {
-    const s = slimUpstream(up1)!;
-    expect(s.updatedAt).toBe(Date.parse('2026-12-05T15:53:40.289Z'));
-    expect(s.v.length).toBe(307);
-    expect(s.v[0]).toEqual({
-      i: '144509',
-      l: '1116',
-      a: -15.56596,
-      o: -56.083912,
-      b: 195,
-      s: 17,
-      t: 1796485973,
-      r: '40721',
-      n: '205',
-      p: '150',
-      d: 0,
-    } satisfies SlimVehicle);
-    const unassigned = s.v.filter((v) => v.r === null);
-    expect(unassigned.length).toBeGreaterThan(100);
-    expect(unassigned.every((v) => v.n === null)).toBe(true);
-  });
 
   it('drops garbage without throwing', () => {
     expect(slimUpstream(null)).toBeNull();

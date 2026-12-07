@@ -4,7 +4,8 @@
  * - Cadence: learns the upstream period from successive distinct `updatedAt` values and fetches
  *   just after the next expected update; quick re-fetches when it has not landed yet. Fixed 15 s
  *   interval until two update intervals have been seen.
- * - Clock: `now` stamped by the proxy gives offset = serverNow − midpoint(send, receive); the
+ * - Clock: `now` stamped by the proxy gives offset = serverNow − midpoint(send, headers); the body's
+ *   download time is left out, so a slow network does not make positions look newer. The
  *   sample with the smallest round trip among recent ones wins. `transmittedAt = ts − offset`, so
  *   it and `receivedAt` are both in the device's clock domain.
  * - Diffing: snapshot first, then upserts for changed vehicles and removals after two consecutive
@@ -50,7 +51,7 @@ export const BACKOFF_BASE_MS = 1000;
 export const BACKOFF_CAP_MS = 30_000;
 export const OFFLINE_AFTER_FAILURES = 4;
 export const REQUEST_TIMEOUT_MS = 12_000;
-/** Data saver: at most one request per this interval (every other ~30 s update upstream). */
+/** Data saver: at most one request per this interval (about every fourth update upstream). */
 export const SAVER_INTERVAL_MS = 60_000;
 /** The line memory is fetched again after this long (lines change rarely within a day). */
 export const MEMORY_REFRESH_MS = 3600_000;
@@ -61,7 +62,10 @@ export const SUBSET_SETTLE_MS = 150;
 const MIN_PERIOD_MS = 5000;
 const MAX_PERIOD_MS = 120_000;
 const OFFSET_SAMPLES = 8;
-const MAX_FUTURE_SKEW_MS = 5 * 60_000;
+/** A fix dated later than this has a wrong clock: it would read as brand new however old it is. */
+const MAX_FUTURE_SKEW_MS = 30_000;
+/** Upstream period until it is learned (measured 15.8 to 16.3 s). */
+const SOURCE_PERIOD_MS = 16_000;
 
 /** Broad box around Cuiabá and Várzea Grande; the feed carries strays (e.g. a bus in BH). */
 export const FEED_BBOX = { south: -16.3, north: -15.0, west: -56.8, east: -55.4 } as const;
@@ -370,7 +374,7 @@ export function createFeedWith(deps: FeedDeps, handlers: FeedHandlers): SubsetFe
     if (upserts.length) handlers.onUpsert(upserts);
   }
 
-  const period = () => periodMs ?? 30_000;
+  const period = () => periodMs ?? SOURCE_PERIOD_MS;
   const isOld = (updatedAt: number, serverNow: number) =>
     serverNow - updatedAt > 2 * period() + 15_000;
 
@@ -446,12 +450,14 @@ export function createFeedWith(deps: FeedDeps, handlers: FeedHandlers): SubsetFe
     let parsed: ParsedPayload | null = null;
     let notModified = false;
     let tag: string | null = null;
+    let tHeaders = t0;
     try {
       const res = await deps.fetch(url, {
         signal: ctrl.signal,
         cache: 'no-store',
         ...(etag && !fresh ? { headers: { 'If-None-Match': etag } } : {}),
       });
+      tHeaders = deps.now();
       if (res.status === 304) notModified = true;
       else if (res.ok) {
         tag = res.headers.get('etag');
@@ -471,6 +477,9 @@ export function createFeedWith(deps: FeedDeps, handlers: FeedHandlers): SubsetFe
     }
     if (notModified && haveSnapshot) {
       failures = 0;
+      // Nothing new for two periods: the source stalled, whatever the HTTP status says.
+      const stalled = lastUpdatedAt !== null && isOld(lastUpdatedAt, deps.now() + offsetMs);
+      setStatus(stalled ? 'reconnecting' : 'live');
       schedule(nextDelay(false));
       return;
     }
@@ -480,7 +489,7 @@ export function createFeedWith(deps: FeedDeps, handlers: FeedHandlers): SubsetFe
     }
     etag = tag;
     const t1 = deps.now();
-    if (parsed.serverNow !== null) recordOffset(parsed.serverNow, t0, t1);
+    if (parsed.serverNow !== null) recordOffset(parsed.serverNow, t0, tHeaders);
     lastPayloadDeviceAt = t1;
     const isNew = recordUpdate(parsed.updatedAt);
     apply(parsed, t1);

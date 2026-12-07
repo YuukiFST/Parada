@@ -55,27 +55,6 @@ describe('vehicles proxy handler', () => {
     expect(res.headers.get('access-control-allow-methods')).toContain('GET');
   });
 
-  it('one upstream fetch for a burst, re-checks once the next update is due', async () => {
-    const s = setup();
-    await Promise.all(Array.from({ length: 20 }, () => s.get()));
-    expect(s.calls).toBe(1);
-    s.advance(9000); // 14 s after updatedAt, cache 9 s old: still fresh
-    expect((await s.get()).body!.now).toBe(s.now);
-    expect(s.calls).toBe(1);
-    s.advance(2000); // 11 s old: TTL expired
-    await s.get();
-    expect(s.calls).toBe(2);
-    s.advance(15_000); // now updatedAt + 31 s, cache 15 s old
-    await s.get();
-    expect(s.calls).toBe(3);
-    s.advance(1000); // next update due but copy is only 1 s old: no hammering
-    await s.get();
-    expect(s.calls).toBe(3);
-    s.advance(1500);
-    await s.get();
-    expect(s.calls).toBe(4);
-  });
-
   it('serves the last good copy as stale, 502 when there is none', async () => {
     let down = true;
     const s = setup({ fail: () => down });

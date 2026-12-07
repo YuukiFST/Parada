@@ -29,7 +29,6 @@ import {
   fleetDigits,
   fleetHits,
   lineIndex,
-  liveCount,
   minuteNow,
   today,
   type DaySpan,
@@ -38,7 +37,9 @@ import { fleetQueryId } from '../../state/interest';
 import { duplicatedNumbers, lineDirections, lineName } from '../../state/lines';
 import { clearRecents, recentViews } from '../../state/recents';
 import { queryOf } from '../../state/router';
+import { holidayOf } from '../../data/holidays';
 import { formatClock } from '../../state/time';
+import { countByLine } from '../../state/vehicles';
 import {
   Empty,
   FavButton,
@@ -295,9 +296,11 @@ function SpanFact({ line }: { line: Line }) {
   if (!s) return null; // loading, or failed offline: the row keeps its directions
   const span: DaySpan = daySpan(s, line, today.value, minuteNow.value);
   if (span.kind === 'none') return <>sem horário cadastrado</>;
-  if (span.kind === 'off') return <>sem saída hoje</>;
-  const first = formatClock(span.first);
-  const last = formatClock(span.last);
+  // No holiday timetable exists: the weekday's is only a guide then.
+  const about = holidayOf(today.value) ? '~' : '';
+  if (span.kind === 'off') return <>{about ? 'sem saída na tabela' : 'sem saída hoje'}</>;
+  const first = about + formatClock(span.first);
+  const last = about + formatClock(span.last);
   // After the last departure buses still run: "última saída", never "fora do horário".
   return span.done ? (
     <>
@@ -329,8 +332,9 @@ function LiveFacts({ net, lineId }: { net: Network; lineId: string }) {
   if (!fleetLoaded.value || offlineNow() || feedStale.value) return null;
   const eng = getEngine();
   if (!eng) return null;
-  const { live, probable } = liveCount(net, eng.views(now), lineId);
-  if (!live && !probable) return null;
+  const c = countByLine(net, eng.views(now)).get(lineId);
+  if (!c) return null;
+  const { live, old, probable } = c;
   return (
     <>
       {live > 0 && (
@@ -339,7 +343,9 @@ function LiveFacts({ net, lineId }: { net: Network; lineId: string }) {
           {live}&nbsp;ao vivo
         </span>
       )}
-      {live > 0 && probable > 0 && <Sep />}
+      {live > 0 && old > 0 && <Sep />}
+      {old > 0 && <>{old}&nbsp;com posição antiga</>}
+      {live + old > 0 && probable > 0 && <Sep />}
       {probable > 0 && <>{probable}&nbsp;com linha provável</>}
       {schedules.value && <Sep />}
     </>

@@ -21,6 +21,7 @@
 import type { Network, Trajeto, VehicleFix, VehicleView } from '../../src/core/types';
 import type { EngineWithModel } from '../../src/engine/index';
 import { bearingDeg, haversineM } from '../../src/core/geo';
+import { feedTrajetoResolver } from '../../src/engine/feedTrajeto';
 import { forEachNearSegment, getGeom, pointAt } from '../../src/engine/geometry';
 
 const TRUTH_MAX_GAP_MS = 90_000;
@@ -327,7 +328,12 @@ export function measureInvariants(
   engine: EngineWithModel,
   parsePayload: ParsePayload,
 ): InvariantReport {
-  const steps = feedSteps(lines, parsePayload);
+  const labelled = feedTrajetoResolver(net);
+  const steps = feedSteps(lines, parsePayload).map((s) => ({
+    ...s,
+    snapshot: s.snapshot?.map(labelled) ?? null,
+    upserts: s.upserts.map(labelled),
+  }));
   const { tracks, raw, spikes } = truthTracks(steps);
   const projMemo = new Map<string, number[]>();
   const proj = (f: VehicleFix, t: Trajeto, r: number): number[] => {

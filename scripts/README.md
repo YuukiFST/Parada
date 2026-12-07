@@ -10,13 +10,14 @@
   directory, so the cache never serves stale data across feeds. `pnpm network --refresh` ignores it.
 - Fails loudly (exit 1) and leaves the previous `public/data/*` intact when: fewer than 100 routes,
   a pattern without stops or shape, a duplicated pattern id, more than 2 % zero-length shapes, a
-  route left without patterns, or a schedule for the wrong date. Files are written via rename.
+  route left without patterns, a schedule for the wrong date, or anything `guard.ts` finds in the
+  result (a departure past 28:00, a trip over 180 min or 50 km/h, an id that changed line). Files are written via rename.
 - Zero-length shapes (two identical points; today only A69 pattern 139) are skipped and reported.
 - Shapes are simplified with Douglas–Peucker at 1 m (below the 1e-5° ≈ 1.1 m quantisation).
 
 Schedules: the API serves any date in the feed's validity (`?date=`). The builder samples the next
-Wednesday (`util`), Saturday and Sunday from the build date. Holidays and weekday variations
-(e.g. Friday-only trips) are not modelled; rebuild when the feed changes (`/api/status` `loadedAt`).
+Wednesday (`util`), Saturday and Sunday from the build date. Weekday variations
+(e.g. Friday-only trips) are not modelled, and on holidays the API still sends the weekday table; rebuild when the feed changes (`/api/status` `loadedAt`).
 
 Stop names: `parseStopName` cleans the four upstream forms (Google-style geocoded addresses,
 Nominatim-style addresses, operator-typed ALL CAPS streets/landmarks, and bare numeric ids) and

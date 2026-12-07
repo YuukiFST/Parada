@@ -2,8 +2,10 @@ import { computed, effect, signal } from '@preact/signals';
 import type { JSX } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
-  FEED_STALE_SEC,
   feedAgeSec,
+  localNow,
+  shownAgeSec,
+  OLD_FIX_SEC,
   feedInfo,
   feedStale,
   feedStatus,
@@ -20,6 +22,7 @@ import {
 } from '../state/app';
 import { saverOn } from '../state/saver';
 import { ageAgo } from '../state/format';
+import { holidayOf, holidayText } from '../data/holidays';
 import { formatYmd } from '../state/time';
 import { MARK, markOnce } from '../state/marks';
 import { isWide, mapVisible, reducedMotion, sendMapCommand } from '../state/layout';
@@ -200,13 +203,13 @@ function StatusChip() {
       </div>
     );
   }
-  const age = idle ? null : feedAgeSec.value;
-  const old = s === 'live' && age !== null && age > FEED_STALE_SEC;
+  const age = idle ? null : shownAgeSec.value;
+  const old = s === 'live' && age !== null && age > OLD_FIX_SEC;
   const n = trackedCount.value;
   return (
     <div class={`chip-status st-${s}${old ? ' st-old' : ''}`} data-tracked={n}>
       <span class="dot" aria-hidden="true" />
-      <span>{old ? 'Dados atrasados' : idle && s === 'paused' ? IDLE_TEXT : STATUS_TEXT[s]}</span>
+      <span>{old ? 'Posição antiga' : idle && s === 'paused' ? IDLE_TEXT : STATUS_TEXT[s]}</span>
       {/* Off the live state an age of "agora" says nothing yet: it shows from "há 5 s". */}
       {age !== null && (s === 'live' || age >= 5) && (
         <span class="chip-age num">
@@ -272,19 +275,22 @@ function Notices() {
   // Data saver lowers freshness: say so wherever live positions are on screen.
   const saver = saverOn.value && !liveIdle.value && !off && !unavailable;
   const told = screenNotice.value;
+  const holiday = holidayOf(localNow.value.date);
   // Phone line and bus views: the map card's facts row carries the feed's state (offline, late,
   // unavailable, the saver), so the sheet at rest holds only the view (owner, 2026-12-06).
   const v = route.value.view;
   if (!isWide.value && (v === 'line' || v === 'vehicle')) {
-    if (!told && !expired) return null;
+    const here = v === 'line' && holiday;
+    if (!told && !expired && !here) return null;
     return (
       <div class="notices">
         {told && <ToldNotice told={told} />}
+        {here && <p class="notice">{holidayText(here, 'hoje')}</p>}
         {expired && f && <ExpiredNotice end={f.end} />}
       </div>
     );
   }
-  if (!off && !stale && !expired && !saver && !told && !unavailable) return null;
+  if (!off && !stale && !expired && !saver && !told && !unavailable && !holiday) return null;
   return (
     <div class="notices">
       {told && <ToldNotice told={told} />}
@@ -311,6 +317,7 @@ function Notices() {
           </p>
         )
       )}
+      {holiday && <p class="notice">{holidayText(holiday, 'hoje')}</p>}
       {expired && f && <ExpiredNotice end={f.end} />}
     </div>
   );

@@ -12,9 +12,10 @@ import {
   liveUnavailable,
   online,
 } from '../../state/app';
-import { NBSP, ageAgo, formatAge, formatDistance } from '../../state/format';
+import { NBSP, ageAgo, formatAge } from '../../state/format';
 import {
   CONFIDENCE_SR,
+  OLD_FIX_SEC,
   directionCorrected,
   displayStateOf,
   predictionTrust,
@@ -46,13 +47,13 @@ import { IconLocate } from '../icons';
 /** How long to wait for a vehicle from a shared link before saying it is not transmitting. */
 const SEARCH_GRACE_MS = 20_000;
 
-/** The last stop behind the bus on its trajeto, and how far back along the shape. */
+/** The last stop the bus was seen past on its trajeto. */
 function lastStop(net: Network, t: Trajeto, distM: number) {
-  let best: { name: string; backM: number } | null = null;
+  let best: string | null = null;
   for (const s of t.stops) {
     if (s.distM > distM) break;
     const stop = net.stopById.get(s.stopId);
-    if (stop) best = { name: stop.nome, backM: distM - s.distM };
+    if (stop) best = stop.nome;
   }
   return best;
 }
@@ -121,10 +122,13 @@ function Found({ net, v, now }: { net: Network; v: View; now: number }) {
             eta: eng.arrivals(s.stopId, now).find((a) => a.vehicleId === v.fix.id),
           }))
       : [];
-  const predictable = !!t && state !== 'uncertain';
+  // A silent bus is where it was: what it passed or comes to next is unknown.
+  const predictable = !!t && state === 'on-route';
+  // From the last fix itself: the drawn position is moved forward and may not be there yet.
+  const seen = eng?.fixMatch ? eng.fixMatch(v.fix.id) : v.match;
   const next = predictable ? upcoming.find((u) => u.stop) : undefined;
   const nextTrust = next?.eta ? predictionTrust(next.eta.confidence, v) : null;
-  const behind = t && v.match && predictable ? lastStop(net, t, v.match.distM) : null;
+  const behind = predictable && seen?.trajetoId === t.id ? lastStop(net, t, seen.distM) : null;
   const headsign = t && sentido ? t.headsign : null;
 
   // Card row 2: what the line is and how fresh the feed is (the status chip hides under the card).
@@ -145,7 +149,7 @@ function Found({ net, v, now }: { net: Network; v: View; now: number }) {
           sem sinal há{NBSP}
           {formatAge(v.ageSec)}
         </span>
-      ) : nextTrust?.reason === 'old' ? (
+      ) : v.ageSec > OLD_FIX_SEC ? (
         <span class="warn-text">posição antiga</span>
       ) : (
         <span>
@@ -227,18 +231,17 @@ function Found({ net, v, now }: { net: Network; v: View; now: number }) {
           <p class={`veh-note${note?.warn ? ' warn-text' : ''}`} data-peek-end>
             {state === 'uncertain'
               ? 'Os próximos pontos aparecem quando o sentido for confirmado.'
-              : t
+              : predictable
                 ? 'Chegando ao ponto final.'
                 : `Sem previsão: ${note?.short ?? 'posição fora do trajeto cadastrado'}.`}
           </p>
         )}
         <p class="veh-facts muted small">
           {nextTrust && <span>{CONFIDENCE_SR[nextTrust.level]}</span>}
-          {nextTrust?.reason === 'old' && <span>posição antiga</span>}
+          {!v.stale && v.ageSec > OLD_FIX_SEC && <span>posição antiga</span>}
           {behind && (
             <span>
-              Passou por <span translate={false}>{behind.name}</span>
-              {behind.backM >= 20 ? `, ${formatDistance(behind.backM)} atrás` : ''}
+              Passou por <span translate={false}>{behind}</span>
             </span>
           )}
           <span class={v.stale ? 'warn-text' : undefined}>
@@ -250,7 +253,9 @@ function Found({ net, v, now }: { net: Network; v: View; now: number }) {
           distance under the resting block (the half snap needs 40 px past the peek). */}
       <p class="veh-facts veh-more muted small">
         {/* A silent bus's last speed is not its speed now. */}
-        <span>Velocidade {v.stale ? 'desconhecida' : speed.text}</span>
+        <span>
+          {v.stale ? 'Velocidade desconhecida' : `Velocidade na última posição: ${speed.text}`}
+        </span>
         <Passengers p={v.fix.passengers} />
       </p>
       {probable && (

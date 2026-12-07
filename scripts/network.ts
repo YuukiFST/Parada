@@ -9,19 +9,22 @@
  *   network.json   { v, b: builtAt, f: feed, s: { i: ids, n: names, c: coords }, l: lines, t: trajetos }
  *     coords: flat [lng, lat, ...] quantised to 1e-5 degrees, delta-encoded integers.
  *     l: [routeId, short, long]
- *     t: [patternId, lineIndex, sentido (0 ida, 1 volta, 2 unico), headsign, trips,
+ *     t: [trajetoId (kept across builds, see idKeeper), lineIndex, sentido (0 ida, 1 volta, 2 unico), headsign, trips,
  *         stopIndexDeltas[], shapeCoords[]]
  *     m: optional, parallel to t: [utilMin, sabadoMin, domingoMin] median planned trip minutes
  *        (upper median of the day's positive durations, 0 = no departure that day). Feeds the
  *        engine's cold-start pace prior without loading schedules.json.
- *   schedules.json { v, b, f, d: { util|sabado|domingo: 'YYYYMMDD' }, t: { patternId: [
+ *   schedules.json { v, b, f, d: { util|sabado|domingo: 'YYYYMMDD' }, t: { trajetoId: [
  *         utilDepDeltas[], utilDurMin[], sabadoDepDeltas[], sabadoDurMin[], domingoDepDeltas[], domingoDurMin[] ] } }
  */
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { haversineM } from '../src/core/geo.ts';
 import { titleCase } from '../src/core/text.ts';
+import type { EncodedNetwork, EncodedSchedules } from '../src/data/codec.ts';
+import { MAX_DEP_S, MAX_TRIP_KMH, MAX_TRIP_MIN, staticDataProblems } from './guard.ts';
 
 export { titleCase };
 
@@ -83,6 +86,11 @@ export interface ApiStatus {
 
 /** "(VIA …)" itinerary notes, with or without inner spaces. */
 const VIA_RE = /\s*\(\s*VIA\b[^)]*\)?/gi;
+/**
+ * Any other parenthesis is an itinerary too ("ALENCASTRO ( BISPO - M. LUZ )" ends at Alencastro,
+ * not at M. Luz), closed or cut off; only the city tags "(VG)" and "(CBÁ)" belong to the name.
+ */
+const ITINERARY_RE = /\s*\((?!\s*(?:VG|CB[AÁ])\s*\))[^)]*\)?/gi;
 
 /** Is this headsign a placeholder that carries no destination? */
 export function isGenericHeadsign(h: string | null | undefined): boolean {
@@ -99,7 +107,7 @@ function splitParts(s: string, re: RegExp): string[] {
         .replace(/^\(|\)$/g, (m) => (m === ')' && p.includes('(') ? m : ''))
         .trim(),
     )
-    .filter((p) => p !== '' && !/^VIA\b/i.test(p));
+    .filter((p) => /\p{L}/u.test(p) && !/^VIA\b/i.test(p));
 }
 
 /**
@@ -119,7 +127,12 @@ export function deriveHeadsign(
     const h = apiHeadsign.trim().replace(/\s+/g, ' ');
     return /\p{Ll}/u.test(h) ? h : titleCase(h);
   }
-  const cleaned = routeLong.replace(VIA_RE, '').replace(/\s+/g, ' ').trim();
+  const cleaned = routeLong
+    .replace(VIA_RE, '')
+    .replace(ITINERARY_RE, '')
+    .replace(/^REFORÇO SAINDO D[OEA]\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
   let parts = splitParts(cleaned, /\s*\/\s*|\s+[xX]\s+/);
   if (parts.length < 2) parts = splitParts(cleaned, /\s+-\s+/);
   if (parts.length >= 2) {
@@ -128,6 +141,28 @@ export function deriveHeadsign(
     return /\p{Ll}/u.test(fixed) ? fixed : titleCase(fixed);
   }
   return lastStopShortName;
+}
+
+/** Terminal André Maggi; upstream names the stop by its address ("Avenida Castelo Branco 560"). */
+export const TERMINAL_STOP = '204396357';
+
+/**
+ * Destination of a pattern whose headsign upstream left as Ida/Volta, checked against where the
+ * pattern really goes: one that ends at the terminal says so, and a line whose name does not
+ * follow the direction rule ("15 DE MAIO / JD.PRIMAVERA" leaves Primavera for the terminal) shows
+ * its last stop instead of a part of the name.
+ */
+export function destinationOf(r: ApiRoute, p: ApiPattern, dir: number, lastName: string): string {
+  const derived = deriveHeadsign(p.headsign, r.long, dir, lastName);
+  if (!isGenericHeadsign(p.headsign)) return derived;
+  const saysTerminal = (h: string) => /\bterminal\b/i.test(h);
+  if (p.stops.at(-1)!.id === TERMINAL_STOP)
+    return saysTerminal(derived) ? derived : 'Terminal André Maggi';
+  if (p.stops[0]!.id === TERMINAL_STOP) {
+    const back = deriveHeadsign('', r.long, 1 - dir, 'Terminal');
+    if (saysTerminal(derived) || !saysTerminal(back)) return lastName;
+  }
+  return derived;
 }
 
 // --- stop names ---------------------------------------------------------------------------------
@@ -257,6 +292,8 @@ export function parseStopName(raw: string): ParsedStopName {
     bairro = s.slice(dash + 3).trim() || null;
   }
   head = head.replace(/\s+S\/N\b/i, '');
+  // A number inside parentheses is not the house number ("R. Cinco (Res 15 de Maio) 20").
+  head = head.replace(/\s*\([^()]*\d[^()]*\)/g, '');
   const shouting = isShouting(head);
   if (shouting) head = titleCase(head);
   head = abbreviateStreet(head);
@@ -486,12 +523,80 @@ export function hhmmToSecs(t: string): number {
   return Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3] ?? 0);
 }
 
-/** Trip duration in whole minutes, handling arrivals after midnight. */
+const DAY_S = 86_400;
+/** Trip duration in whole minutes between the two clock times, across midnight when needed. */
 export function tripMinutes(dep: ApiDeparture): number {
-  const depS = dep.depSecs;
-  let arrS = hhmmToSecs(dep.arr);
-  while (arrS < depS - 60) arrS += 86_400;
-  return Math.max(0, Math.round((arrS - hhmmToSecs(dep.dep)) / 60));
+  const s = (hhmmToSecs(dep.arr) - hhmmToSecs(dep.dep) + 2 * DAY_S) % DAY_S;
+  return s >= DAY_S - 60 ? 0 : Math.round(s / 60);
+}
+
+/** Longest wait at a terminal taken for a trip (seen: 5 to 15 min). */
+const MAX_WAIT_MIN = 15;
+
+export interface Trip {
+  depSec: number;
+  min: number;
+}
+export interface TripFixes {
+  /** Departures upstream put on the wrong day (24 h late). */
+  shifted: number;
+  /** A wait at the terminal published as a trip ("06:08 to 06:15", then the real 06:15). */
+  layovers: string[];
+  /** Duration no bus could do, or far from the trajeto's others: replaced by their median. */
+  durations: string[];
+}
+
+const upperMedian = (xs: number[]): number => {
+  const s = xs.filter((x) => x > 0).sort((a, b) => a - b);
+  return s.length ? s[s.length >> 1]! : 0;
+};
+
+/**
+ * One trajeto's departures with upstream's mistakes undone, per day type, ascending. `nightLine`:
+ * every departure of the line is before 04:30 by the clock (031); upstream numbers those now on
+ * this day, now on the next, so all of them go to the day the rider reads on the calendar.
+ */
+export function cleanTrips(
+  days: Record<DayType, ApiDeparture[]>,
+  lengthM: number,
+  nightLine: boolean,
+  label: string,
+  fixes: TripFixes,
+): Record<DayType, Trip[]> {
+  const raw = {} as Record<DayType, Trip[]>;
+  for (const dt of DAY_TYPES) {
+    raw[dt] = days[dt].map((d) => {
+      const late = d.depSecs >= (nightLine ? DAY_S : MAX_DEP_S);
+      if (late) fixes.shifted++;
+      return { depSec: late ? d.depSecs - DAY_S : d.depSecs, min: tripMinutes(d) };
+    });
+  }
+  const believable = (min: number) =>
+    min > 0 && min <= MAX_TRIP_MIN && (lengthM * 60) / (min * 1000) <= MAX_TRIP_KMH;
+  const usual = upperMedian(
+    DAY_TYPES.flatMap((dt) => raw[dt].map((t) => t.min)).filter(believable),
+  );
+  const out = {} as Record<DayType, Trip[]>;
+  for (const dt of DAY_TYPES) {
+    const starts = new Set(raw[dt].map((t) => t.depSec));
+    out[dt] = [];
+    for (const t of raw[dt].sort((a, b) => a.depSec - b.depSec)) {
+      const what = `${label} ${dt} ${Math.floor(t.depSec / 3600)}:${String(Math.floor(t.depSec / 60) % 60).padStart(2, '0')} ${t.min} min`;
+      const short = t.min < usual * 0.5;
+      if (short && t.min > 0 && t.min <= MAX_WAIT_MIN && starts.has(t.depSec + t.min * 60)) {
+        fixes.layovers.push(what);
+        continue;
+      }
+      let min = t.min;
+      if (!believable(min) || short || min > usual * 2.5) {
+        fixes.durations.push(what);
+        // 0 = unknown: no time is estimated after the first stop.
+        min = usual;
+      }
+      out[dt].push({ depSec: t.depSec, min });
+    }
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -524,6 +629,14 @@ export interface BuildReport {
   maxStopOffsetM: { patternId: number; stopId: string; offsetM: number }[];
 }
 
+/** What the timetable needs to know of an upstream pattern. */
+export interface PatternInfo {
+  /** Our trajeto id. */
+  id: number;
+  label: string;
+  lengthM: number;
+}
+
 const SENTIDO_CODE = { ida: 0, volta: 1, unico: 2 } as const;
 
 /** Distance in metres from a point to the nearest point of a [lat, lon] polyline (equirectangular). */
@@ -551,11 +664,61 @@ export function pointToPolylineM(lat: number, lon: number, shape: [number, numbe
 
 export class BuildError extends Error {}
 
+/** A trajeto of the previous build, for keeping its id. */
+export interface PreviousTrajeto {
+  id: number;
+  lineId: string;
+  sentido: number;
+  headsign: string;
+}
+
+export function previousTrajetos(json: EncodedNetwork): PreviousTrajeto[] {
+  return json.t.map((r) => ({
+    id: r[0],
+    lineId: json.l[r[1]]![0],
+    sentido: r[2],
+    headsign: r[3],
+  }));
+}
+
+/**
+ * Our trajeto ids, independent of upstream's pattern ids, which are dealt again at every GTFS
+ * load: the same line, direction and (when there are several) headsign keep their id, so links,
+ * saved alerts and learned speeds never move to another line. New trajetos get unused numbers.
+ */
+function idKeeper(previous: PreviousTrajeto[]) {
+  const free = [...previous];
+  let next = Math.max(0, ...previous.map((p) => p.id)) + 1;
+  return (
+    upstreamId: number,
+    lineId: string,
+    sentido: number,
+    headsign: string,
+    alone: boolean,
+  ): number => {
+    if (previous.length === 0) return upstreamId;
+    const same = free.filter((p) => p.lineId === lineId && p.sentido === sentido);
+    const hit = alone && same.length === 1 ? same[0] : same.find((p) => p.headsign === headsign);
+    if (!hit) return next++;
+    free.splice(free.indexOf(hit), 1);
+    return hit.id;
+  };
+}
+
+/** Length of an upstream [lat, lon] shape in metres. */
+function shapeLengthM(shape: [number, number][]): number {
+  let m = 0;
+  for (let i = 1; i < shape.length; i++)
+    m += haversineM(shape[i - 1]![0], shape[i - 1]![1], shape[i]![0], shape[i]![1]);
+  return m;
+}
+
 export function buildNetwork(
   routes: ApiRoute[],
   feed: FeedMeta,
   builtAt: string,
-): { json: unknown; report: BuildReport } {
+  previous: PreviousTrajeto[] = [],
+): { json: unknown; report: BuildReport; patterns: Map<number, PatternInfo> } {
   if (routes.length < 100) throw new BuildError(`only ${routes.length} routes (expected ≥ 100)`);
 
   // Collect stops (dedupe by id).
@@ -656,6 +819,8 @@ export function buildNetwork(
       a.short.localeCompare(b.short, 'pt-BR', { numeric: true }) || a.id.localeCompare(b.id),
   );
   const seenPatterns = new Set<number>();
+  const patterns = new Map<number, PatternInfo>();
+  const keepId = idKeeper(previous);
   for (const r of sortedRoutes) {
     const li = lines.length;
     lines.push([r.id, r.short.trim(), r.long.trim()]);
@@ -671,7 +836,7 @@ export function buildNetwork(
         if (p.trips === 0) report.zeroTripPatterns.push(`${r.short}/${p.id}`);
         const lastStop = p.stops[p.stops.length - 1]!;
         const lastName = names.get(lastStop.id)!.split(' · ')[0]!;
-        const headsign = deriveHeadsign(p.headsign, r.long, dir, lastName);
+        const headsign = destinationOf(r, p, dir, lastName);
         if (isGenericHeadsign(p.headsign)) {
           report.genericHeadsignsReplaced++;
           if (headsign === lastName) report.headsignFromLastStop++;
@@ -697,8 +862,13 @@ export function buildNetwork(
             offsetM: Math.round(pointToPolylineM(s.lat, s.lon, p.shape)),
           });
         }
+        const siblings = r.directions
+          .flatMap((x) => x.patterns.map((y) => ({ id: y.id, dir: y.dir ?? x.dir })))
+          .filter((y) => y.dir === dir && !skipped.has(y.id));
+        const id = keepId(p.id, r.id, SENTIDO_CODE[sentido], headsign, siblings.length === 1);
+        patterns.set(p.id, { id, label: `${r.short}/${id}`, lengthM: shapeLengthM(p.shape) });
         trajetos.push([
-          p.id,
+          id,
           li,
           SENTIDO_CODE[sentido],
           headsign,
@@ -734,7 +904,7 @@ export function buildNetwork(
     l: lines,
     t: trajetos,
   };
-  return { json, report };
+  return { json, report, patterns };
 }
 
 export const DAY_TYPES = ['util', 'sabado', 'domingo'] as const;
@@ -742,7 +912,7 @@ export type DayType = (typeof DAY_TYPES)[number];
 
 export function buildSchedules(
   schedules: Map<string, Record<DayType, ApiSchedule>>,
-  patternIds: Set<number>,
+  patterns: Map<number, PatternInfo>,
   dates: Record<DayType, string>,
   feed: FeedMeta,
   builtAt: string,
@@ -750,13 +920,18 @@ export function buildSchedules(
   json: unknown;
   coverage: Record<DayType, { patterns: number; departures: number }>;
   unknownPatterns: number[];
+  fixes: TripFixes;
 } {
   const per = new Map<number, Record<DayType, ApiDeparture[]>>();
   const unknown = new Set<number>();
+  const nightPatterns = new Set<number>();
   for (const days of schedules.values()) {
+    const all = DAY_TYPES.flatMap((dt) => days[dt].departures);
+    if (all.every((d) => d.depSecs % DAY_S < 4.5 * 3600))
+      for (const d of all) nightPatterns.add(d.patternId);
     for (const dt of DAY_TYPES) {
       for (const dep of days[dt].departures) {
-        if (!patternIds.has(dep.patternId)) {
+        if (!patterns.has(dep.patternId)) {
           unknown.add(dep.patternId);
           continue;
         }
@@ -772,18 +947,22 @@ export function buildSchedules(
     domingo: { patterns: 0, departures: 0 },
   };
   const t: Record<string, number[][]> = {};
-  for (const pid of [...per.keys()].sort((a, b) => a - b)) {
-    const rec = per.get(pid)!;
+  const fixes: TripFixes = { shifted: 0, layovers: [], durations: [] };
+  for (const [pid, days] of per) {
+    const { id, label, lengthM } = patterns.get(pid)!;
+    const trips = cleanTrips(days, lengthM, nightPatterns.has(pid), label, fixes);
     const row: number[][] = [];
     for (const dt of DAY_TYPES) {
-      const deps = rec[dt].slice().sort((a, b) => a.depSecs - b.depSecs);
-      if (deps.length) {
+      if (trips[dt].length) {
         coverage[dt].patterns++;
-        coverage[dt].departures += deps.length;
+        coverage[dt].departures += trips[dt].length;
       }
-      row.push(deltaEncode(deps.map((d) => d.depSecs)), deps.map(tripMinutes));
+      row.push(
+        deltaEncode(trips[dt].map((d) => d.depSec)),
+        trips[dt].map((d) => d.min),
+      );
     }
-    t[String(pid)] = row;
+    t[String(id)] = row;
   }
   const json = {
     v: FORMAT_VERSION,
@@ -799,7 +978,7 @@ export function buildSchedules(
     d: dates,
     t,
   };
-  return { json, coverage, unknownPatterns: [...unknown].sort((a, b) => a - b) };
+  return { json, coverage, unknownPatterns: [...unknown].sort((a, b) => a - b), fixes };
 }
 
 /**
@@ -976,16 +1155,30 @@ async function main(): Promise<void> {
   }
 
   const builtAt = new Date().toISOString();
-  const { json: net, report } = buildNetwork(routes, feed, builtAt);
-  const skipped = new Set(report.skippedPatterns.map((k) => Number(k.split('/')[1])));
-  const patternIds = new Set(
-    routes
-      .flatMap((r) => r.directions.flatMap((d) => d.patterns.map((p) => p.id)))
-      .filter((id) => !skipped.has(id)),
+  const previous = await readFile(join(OUT_DIR, 'network.json'), 'utf8').then(
+    (x) => JSON.parse(x) as EncodedNetwork,
+    (e: NodeJS.ErrnoException) => {
+      // Any other failure would deal every id again.
+      if (e.code === 'ENOENT') return null;
+      throw e;
+    },
   );
-  const sched = buildSchedules(schedules, patternIds, dates, feed, builtAt);
+  const {
+    json: net,
+    report,
+    patterns,
+  } = buildNetwork(routes, feed, builtAt, previous ? previousTrajetos(previous) : []);
+  const sched = buildSchedules(schedules, patterns, dates, feed, builtAt);
   const netJson = net as { t: unknown[][]; m?: number[][] };
   netJson.m = tripMedians(netJson.t, (sched.json as { t: Record<string, number[][]> }).t);
+
+  const problems = staticDataProblems(
+    net as EncodedNetwork,
+    sched.json as EncodedSchedules,
+    previous,
+  );
+  if (problems.length)
+    throw new BuildError(`${problems.length} false values:\n  ${problems.join('\n  ')}`);
 
   const netText = JSON.stringify(net);
   const schedText = JSON.stringify(sched.json);
@@ -993,9 +1186,9 @@ async function main(): Promise<void> {
   await writeAtomic(join(OUT_DIR, 'network.json'), netText);
   await writeAtomic(join(OUT_DIR, 'schedules.json'), schedText);
 
-  const noSchedule = [...patternIds].filter(
-    (id) => !(sched.json as { t: Record<string, unknown> }).t[String(id)],
-  );
+  const noSchedule = [...patterns.values()]
+    .map((p) => p.id)
+    .filter((id) => !(sched.json as { t: Record<string, unknown> }).t[String(id)]);
   console.log('\nsummary');
   console.log(`  routes ${report.routes}, trajetos ${report.trajetos}, stops ${report.stops}`);
   console.log(
@@ -1021,6 +1214,13 @@ async function main(): Promise<void> {
     );
   console.log(
     `  patterns without any departure on sampled days: ${noSchedule.length} ${noSchedule.slice(0, 20).join(' ')}`,
+  );
+  console.log(`  departures published a day late, put back: ${sched.fixes.shifted}`);
+  console.log(
+    `  waits published as trips, left out: ${sched.fixes.layovers.length}\n    ${sched.fixes.layovers.join('\n    ')}`,
+  );
+  console.log(
+    `  impossible durations replaced: ${sched.fixes.durations.length}\n    ${sched.fixes.durations.join('\n    ')}`,
   );
   console.log(
     `  schedule departures on unknown patterns: ${sched.unknownPatterns.join(' ') || 'none'}`,

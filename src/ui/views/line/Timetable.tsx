@@ -4,7 +4,7 @@
  *
  * schedules.json carries only departures from the trajeto's first stop, sampled on one weekday,
  * one Saturday and one Sunday; holidays are not in the data, so the day is "Domingo", never
- * "Domingo e feriados". Times at the other stops are estimates by distance (src/state/schedule.ts)
+ * "Domingo e feriados", and on a holiday no departure is marked as the next one. Times at the other stops are estimates by distance (src/state/schedule.ts)
  * and are not shown here; the note under the grid says so.
  */
 import { useEffect, useState } from 'preact/hooks';
@@ -12,7 +12,8 @@ import type { Trajeto } from '../../../core/types';
 import type { DayType, Schedules } from '../../../data';
 import { ensureSchedules, localNow, schedulesError } from '../../../state/app';
 import { navigate } from '../../../state/router';
-import { dayTypeOfYmd } from '../../../state/schedule';
+import { holidayOf } from '../../../data/holidays';
+import { dayTypeOfYmd, nextPlanned } from '../../../state/schedule';
 import { formatClock } from '../../../state/time';
 import type { TimetableDay } from '../../../state/url';
 
@@ -62,7 +63,12 @@ export function Timetable({
   const [showPast, setShowPast] = useState(false);
 
   const deps = sch ? departuresOf(sch, t.id, day) : [];
-  const isToday = day === today;
+  const isToday = day === today && !holidayOf(now.date);
+  // After midnight the next departure can still be one of yesterday's table ("00:50").
+  const upcoming =
+    sch && isToday ? nextPlanned(sch, t, 0, now.date, now.secOfDay, 1)[0] : undefined;
+  const fromYesterday =
+    upcoming && !deps.includes(upcoming.secOfDay) ? formatClock(upcoming.secOfDay) : null;
   const nextIdx = isToday ? deps.findIndex((s) => s >= now.secOfDay - 30) : -1;
   const nextSec = nextIdx >= 0 ? deps[nextIdx] : undefined;
 
@@ -97,7 +103,7 @@ export function Timetable({
                 <span class="line-day-name">{DAY_LABEL[d]}</span>
                 <span class="line-day-count num">
                   {n === null ? '…' : empty ? 'sem partidas' : saidas(n)}
-                  {d === today && <span class="sr-only">, hoje</span>}
+                  {d === today && !holidayOf(now.date) && <span class="sr-only">, hoje</span>}
                 </span>
               </label>
             );
@@ -125,7 +131,13 @@ export function Timetable({
           <p class="hint">Este sentido não tem partidas programadas neste dia.</p>
         ) : (
           <>
-            {isToday && nextSec === undefined && (
+            {fromYesterday && (
+              <p class="hint">
+                A próxima saída é às <span class="planned-after">{fromYesterday}</span>, ainda da
+                tabela de ontem.
+              </p>
+            )}
+            {isToday && nextSec === undefined && !fromYesterday && (
               <p class="hint">Sem mais saídas hoje. Os horários abaixo já passaram.</p>
             )}
             {from > 0 && (
@@ -137,7 +149,7 @@ export function Timetable({
               {deps.slice(from).map((s, j) => {
                 const i = j + from;
                 const past = isToday && (nextIdx < 0 || i < nextIdx);
-                const next = i === nextIdx;
+                const next = i === nextIdx && !fromYesterday;
                 return (
                   <li key={`${s}-${i}`} class={next ? 'is-next' : past ? 'is-past' : undefined}>
                     <span class="line-time">{formatClock(s)}</span>

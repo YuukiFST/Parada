@@ -7,7 +7,8 @@
  */
 import type { DayType, DaySchedule, Schedules } from '../data';
 import { DAY_TYPES } from '../data';
-import type { Trajeto } from '../core/types';
+import { offPathStops } from '../data/offPath';
+import type { Network, Trajeto, TrajetoStop } from '../core/types';
 
 export interface PlannedTime {
   /** Seconds after local midnight of "today"; may be negative (yesterday) or exceed 86400. */
@@ -18,7 +19,10 @@ export interface PlannedTime {
 
 const DAY_MS = 86_400_000;
 
-/** Day type for a YYYYMMDD local date (weekday only; holidays are not in the data). */
+/**
+ * Day type for a YYYYMMDD local date, by weekday: there is no holiday timetable, and the screens
+ * say so on a holiday (src/data/holidays.ts).
+ */
 export function dayTypeOfYmd(ymd: string): DayType {
   const wd = new Date(
     Date.UTC(+ymd.slice(0, 4), +ymd.slice(4, 6) - 1, +ymd.slice(6, 8)),
@@ -49,6 +53,8 @@ export function nextPlanned(
   const out: PlannedTime[] = [];
   const collect = (day: DaySchedule, shift: number) => {
     for (let i = 0; i < day.depSecs.length; i++) {
+      // Duration unknown: the departure is known, a time further along is not.
+      if (frac > 0 && !day.durMin[i]) continue;
       const at = day.depSecs[i]! + (day.durMin[i] ?? 0) * 60 * frac + shift;
       if (at >= nowSec - 30) out.push({ secOfDay: at, inSec: at - nowSec });
     }
@@ -57,6 +63,24 @@ export function nextPlanned(
   collect(rec[dayTypeOfYmd(today)], 0);
   out.sort((a, b) => a.secOfDay - b.secOfDay);
   return out.slice(0, limit);
+}
+
+/**
+ * `nextPlanned` at one of the trajeto's stops: the table's own times at the first one, estimates
+ * further along, and nothing where the stop is not on the path (src/data/offPath.ts).
+ */
+export function plannedAtStop(
+  net: Network,
+  schedules: Schedules,
+  t: Trajeto,
+  ts: TrajetoStop,
+  today: string,
+  nowSec: number,
+  limit: number,
+): PlannedTime[] {
+  const first = ts === t.stops[0];
+  if (!first && offPathStops(net).has(ts)) return [];
+  return nextPlanned(schedules, t, first ? 0 : ts.distM, today, nowSec, limit);
 }
 
 /** True when the trajeto has any departure on any sampled day. */

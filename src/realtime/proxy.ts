@@ -2,10 +2,12 @@
  * Caching vehicles proxy, written against the Fetch API only so the same code runs in the
  * Cloudflare Pages Function (functions/api/vehicles.ts) and in the Vite dev/preview server.
  *
- * Freshness rule: a cached copy is served while it is younger than `ttlMs` (10 s), but once the
- * upstream's next refresh is due (`updatedAt + periodMs`) it is re-checked as soon as it is older
- * than `recheckMs` (2 s). A burst of clients costs one upstream fetch, and a client that asks just
- * after the upstream refreshed is not held back by a copy taken just before.
+ * Freshness rule: a cached copy is served until the upstream's next refresh is due
+ * (`updatedAt + periodMs`; the source refreshes every 15.81 to 16.25 s, measured in
+ * docs/dados-moveis.md). From then on it is re-checked as soon as it is older than `recheckMs`
+ * (2 s), so a client that asks just after the refresh never gets the copy from before it. When the
+ * refresh is late by more than `lateMs` the source has stalled and is asked every `ttlMs` only. A
+ * burst of clients costs one upstream fetch.
  *
  * Subsets (subset.ts): the upstream is still fetched once and the whole slimmed fleet cached for
  * every rider; a request with `linhas`/`bbox`/`ids` (or `todos=1`) gets only its buses, filtered
@@ -38,6 +40,7 @@ export interface ProxyOptions {
   ttlMs?: number;
   recheckMs?: number;
   periodMs?: number;
+  lateMs?: number;
   /**
    * 'local': trust the host clock (Cloudflare). 'upstream-date': correct the host clock with the
    * upstream HTTP `Date` header (dev machines are often off by minutes).
@@ -80,7 +83,8 @@ export function createVehiclesHandler(opts: ProxyOptions = {}): VehiclesHandler 
   const timeoutMs = opts.timeoutMs ?? 8000;
   const ttlMs = opts.ttlMs ?? 10_000;
   const recheckMs = opts.recheckMs ?? 2000;
-  const periodMs = opts.periodMs ?? 30_000;
+  const periodMs = opts.periodMs ?? 15_800;
+  const lateMs = opts.lateMs ?? 8000;
   const useUpstreamDate = opts.clock === 'upstream-date';
 
   let clockOffset = 0; // added to hostNow() to get true time
@@ -96,8 +100,11 @@ export function createVehiclesHandler(opts: ProxyOptions = {}): VehiclesHandler 
 
   const isFresh = (e: CachedEntry, t: number): boolean => {
     const age = t - e.fetchedAt;
-    if (age < 0 || age >= ttlMs) return false;
-    return age < recheckMs || t < e.updatedAt + periodMs;
+    if (age < 0) return false;
+    const overdue = t - (e.updatedAt + periodMs);
+    // `updatedAt` is the upstream's clock: one running ahead must not freeze the copy.
+    if (overdue < 0) return age < periodMs;
+    return age < (overdue < lateMs ? recheckMs : ttlMs);
   };
 
   async function fetchUpstream(): Promise<CachedEntry | null> {

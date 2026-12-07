@@ -11,11 +11,18 @@
 - **Ônibus sem linha.** De metade a dois terços da frota chega sem a linha.
   Quando o app reconhece a rota pelo movimento, mostra a linha como "provável" (contorno tracejado, "~" antes do número) e a previsão nunca passa de "aproximada".
   Os demais aparecem em cinza, só com o número do carro, e não entram nas previsões.
-- **Pontos fora do lugar na origem.** Alguns trajetos do cadastro da MTU têm pontos longe da rua ou fora de ordem, e a previsão nesses pontos pode sair errada.
-  Os casos mais visíveis: linha R01 (trajeto 182), 340 (trajeto 0), 853 (trajeto 240), A07 (trajeto 196) e A16 (trajeto 169); a correção precisa vir da MTU.
+- **Pontos fora do lugar na origem.** Alguns trajetos do cadastro da MTU têm pontos longe do trajeto desenhado.
+  Nesses pontos (mais de 150 m do trajeto, `src/data/offPath.ts`) o app não mostra previsão nem horário estimado, e diz por quê.
+  Em outros, o próprio trajeto não é a rua por onde os ônibus passam: linha R01 (trajeto 182), 340 (trajeto 0), 853 (trajeto 240), A07 (trajeto 196) e A16 (trajeto 169).
+  Lá de um terço a todos os ônibus aparecem fora do trajeto e sem previsão; os horários estimados continuam, marcados como estimativa; a correção precisa vir da MTU.
+- **Trajetos renumerados.** A MTU troca os números dos trajetos a cada carga de dados.
+  O app acha o trajeto pela linha, pelo sentido e pelo destino (`src/engine/feedTrajeto.ts`), mas só mostra um desvio ou uma tabela nova depois de `pnpm network` e de uma nova publicação; nada avisa sozinho que a MTU carregou dados novos.
+- **Nenhum ônibus localizado.** Um ônibus pode circular sem informar a linha, então o app diz "nenhum localizado", nunca que não há ônibus.
 - **Horário só no primeiro ponto.** A tabela traz só a saída do ponto inicial e a duração da viagem.
   O horário "programado" nos outros pontos é uma estimativa pela distância, não um horário oficial.
-- **Feriados.** São tratados como dias normais (útil, sábado ou domingo); a fonte não informa a tabela especial.
+- **Feriados.** A fonte não informa a tabela especial: em feriado ela manda a do dia da semana.
+  O app avisa do feriado, põe "~" nos horários e não marca a próxima saída.
+  A lista (nacionais, Mato Grosso, Cuiabá e Várzea Grande) está em `src/data/holidays.ts`; pontos facultativos, como o Carnaval, não estão nela.
 - **Fonte não documentada.** Posições, linhas e horários vêm de um endereço da MTU sem documentação pública nem garantia.
   Se ele mudar ou sair do ar, as posições ao vivo param até o app ser ajustado; linhas, pontos e horários já baixados continuam funcionando.
 

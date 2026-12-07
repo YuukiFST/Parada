@@ -23,43 +23,30 @@ import {
 import { NBSP } from '../../state/format';
 import { duplicatedNumbers, lineDirections, lineName } from '../../state/lines';
 import { clearRecents, recentViews } from '../../state/recents';
-import { vehicleLine } from '../../state/vehicles';
+import { countByLine, type BusCount } from '../../state/vehicles';
 import { FavButton, LineBadge, Loading, RouteLink, ViewHeader } from '../common';
 import { StopRow } from '../StopRow';
 
-interface Count {
-  live: number;
-  probable: number;
-}
-
-/** Buses per line right now: reported lines apart from engine-inferred ones; silent buses left out. */
-function useLineCounts(): Map<string, Count> | null {
+/** Buses per line right now (`countByLine`); null until the fleet arrives. */
+function useLineCounts(): Map<string, BusCount> | null {
   void trackedCount.value; // re-read every second, and once the fleet arrives
   const net = network.value;
   const eng = getEngine();
   if (!net || !eng || !fleetLoaded.value) return null;
-  const out = new Map<string, Count>();
-  for (const v of eng.views(clock.peek())) {
-    if (v.stale) continue;
-    const l = vehicleLine(net, v);
-    if (!l.lineId) continue;
-    const c = out.get(l.lineId) ?? { live: 0, probable: 0 };
-    if (l.kind === 'reported') c.live++;
-    else c.probable++;
-    out.set(l.lineId, c);
-  }
-  return out;
+  return countByLine(net, eng.views(clock.peek()));
 }
 
 /** "2 ao vivo · 1 com linha provável"; never "ao vivo" offline or with a late feed. */
-function LiveMeta({ c }: { c: Count | undefined | null }) {
+function LiveMeta({ c }: { c: BusCount | undefined | null }) {
   if (online.value && liveUnavailable.value) return <>posições indisponíveis</>;
   if (offlineNow()) return <>sem conexão</>;
   if (!fleetLoaded.value) return <>buscando ônibus…</>;
   if (feedStale.value) return <>posições atrasadas</>;
   const live = c?.live ?? 0;
   const probable = c?.probable ?? 0;
-  if (!live && !probable) return <>nenhum ônibus agora</>;
+  const old = c?.old ?? 0;
+  // Buses also run without reporting their line: none found is not none running.
+  if (!live && !old && !probable) return <>nenhum ônibus localizado</>;
   return (
     <>
       {live > 0 && (
@@ -67,6 +54,12 @@ function LiveMeta({ c }: { c: Count | undefined | null }) {
           <span class="live-dot" aria-hidden="true" />
           {live}
           {NBSP}ao vivo
+        </span>
+      )}
+      {old > 0 && (
+        <span>
+          {old}
+          {NBSP}com posição antiga
         </span>
       )}
       {probable > 0 && (
@@ -86,7 +79,7 @@ function FavLineRow({
   onUnstar,
 }: {
   line: Line;
-  count?: Count | null | undefined;
+  count?: BusCount | null | undefined;
   live: boolean;
   onUnstar?: (id: string) => void;
 }) {

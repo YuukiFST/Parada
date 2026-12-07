@@ -2,7 +2,7 @@
  * Decoder for public/data/network.json and schedules.json, written by scripts/network.ts.
  * Keep the two in sync; the format is documented at the top of the builder.
  */
-import { haversineM } from '../core/geo';
+import { haversineM } from '../core/geo.ts';
 import type { Line, Network, Sentido, Stop, Trajeto, TrajetoStop } from '../core/types';
 
 export const FORMAT_VERSION = 1;

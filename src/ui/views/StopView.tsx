@@ -17,7 +17,9 @@ import {
   toggleFavStop,
 } from '../../state/app';
 import { duplicatedNumbers, lineDirections, lineName } from '../../state/lines';
-import { nextPlanned, type PlannedTime } from '../../state/schedule';
+import { holidayOf, holidayText } from '../../data/holidays';
+import { offPathStops } from '../../data/offPath';
+import { plannedAtStop, type PlannedTime } from '../../state/schedule';
 import { addDaysYmd, formatClock } from '../../state/time';
 import { NBSP } from '../../state/format';
 import { hrefFor, navigate, route } from '../../state/router';
@@ -70,8 +72,9 @@ function Summary({ stop, groups, lineCount }: { stop: Stop; groups: Group[]; lin
             ? 'posições indisponíveis'
             : 'sem conexão',
       );
-    else if (feedStale.value) parts.push(`${n} a caminho, posições atrasadas`);
-    else parts.push(n ? `${n} a caminho` : 'nenhum a caminho');
+    else if (feedStale.value)
+      parts.push(n ? `${n} a caminho, posições atrasadas` : 'posições atrasadas');
+    else parts.push(n ? `${n} a caminho` : 'nenhum localizado a caminho');
     if (probable.size) parts.push(`${probable.size} com linha provável`);
   }
   if (lineCount) parts.push(`${lineCount}${NBSP}${lineCount === 1 ? 'linha' : 'linhas'}`);
@@ -351,6 +354,8 @@ function Arrivals({
   // trajeto (live buses cannot be projected an hour ahead, so the shifted list is timetable only).
   const sch = schedules.value;
   const today = localNow.value;
+  const tomorrowYmd = addDaysYmd(today.date, 1);
+  const tomorrowHoliday = holidayOf(tomorrowYmd);
   let fromSec = today.secOfDay;
   let shiftedTomorrow = false;
   if (aPartir) {
@@ -360,6 +365,8 @@ function Arrivals({
   }
   const planned: PlannedRow[] = [];
   let firstStopEverywhere = true;
+  /** Lines that list this stop away from their path: no time can be estimated for them here. */
+  const offPath = new Set<string>();
   if (sch) {
     for (const tid of stop.trajetoIds) {
       if (!aPartir && reportedTrajetos.has(tid)) continue;
@@ -367,15 +374,19 @@ function Arrivals({
       const line = t && net.lineById.get(t.lineId);
       const ts = t?.stops.find((x) => x.stopId === stop.id);
       if (!t || !line || !ts) continue;
-      const day = shiftedTomorrow ? addDaysYmd(today.date, 1) : today.date;
-      let next = nextPlanned(sch, t, ts.distM, day, fromSec, 4);
+      if (ts !== t.stops[0] && offPathStops(net).has(ts)) {
+        offPath.add(line.numero);
+        continue;
+      }
+      const day = shiftedTomorrow ? tomorrowYmd : today.date;
+      let next = plannedAtStop(net, sch, t, ts, day, fromSec, 4);
       let tomorrow = shiftedTomorrow;
       if (!next.length && !shiftedTomorrow) {
-        next = nextPlanned(sch, t, ts.distM, addDaysYmd(today.date, 1), 0, 4);
+        next = plannedAtStop(net, sch, t, ts, tomorrowYmd, 0, 4);
         tomorrow = next.length > 0;
       }
       if (!next.length) continue;
-      if (ts.distM > 1) firstStopEverywhere = false;
+      if (ts !== t.stops[0]) firstStopEverywhere = false;
       planned.push({ t, line, next, tomorrow, everyMin: headway(next) });
     }
     planned.sort((a, b) => +a.tomorrow - +b.tomorrow || a.next[0]!.secOfDay - b.next[0]!.secOfDay);
@@ -415,7 +426,7 @@ function Arrivals({
           </p>
         ) : groups.length === 0 ? (
           <p class="hint">
-            Nenhum ônibus a caminho deste ponto agora.
+            Nenhum ônibus localizado a caminho deste ponto agora.
             {planned.length ? ' Veja os horários programados abaixo.' : ''}
           </p>
         ) : (
@@ -467,7 +478,7 @@ function Arrivals({
               )}
               <ul class="list">
                 {shownPlanned.map((p) => (
-                  <PlannedGroupRow key={p.t.id} p={p} />
+                  <PlannedGroupRow key={p.t.id} p={p} ymd={p.tomorrow ? tomorrowYmd : today.date} />
                 ))}
               </ul>
               {planned.length > shownPlanned.length && (
@@ -477,6 +488,9 @@ function Arrivals({
                   onShow={() => setAllPlanned(true)}
                 />
               )}
+              {tomorrowHoliday && planned.some((p) => p.tomorrow) && (
+                <p class="hint small">{holidayText(tomorrowHoliday, 'amanhã')}</p>
+              )}
               {!firstStopEverywhere && (
                 <p class="hint small">
                   A tabela dá o horário no primeiro ponto da linha; aqui ele é estimado pela
@@ -485,6 +499,12 @@ function Arrivals({
               )}
             </>
           )}
+          {offPath.size > 0 && (
+            <p class="hint small">
+              Sem horário estimado aqui para {offPath.size === 1 ? 'a linha' : 'as linhas'}{' '}
+              {[...offPath].join(', ')}: a MTU cadastrou este ponto fora do trajeto.
+            </p>
+          )}
         </section>
       )}
       {sch === null && <p class="hint small">Carregando horários…</p>}
@@ -492,8 +512,8 @@ function Arrivals({
   );
 }
 
-function PlannedGroupRow({ p }: { p: PlannedRow }) {
-  const first = formatClock(p.next[0]!.secOfDay);
+function PlannedGroupRow({ p, ymd }: { p: PlannedRow; ymd: string }) {
+  const first = `${holidayOf(ymd) ? 'cerca de ' : ''}${formatClock(p.next[0]!.secOfDay)}`;
   const then = p.next[1] ? formatClock(p.next[1].secOfDay) : null;
   return (
     <li>
@@ -523,7 +543,7 @@ function PlannedGroupRow({ p }: { p: PlannedRow }) {
             )}
           </span>
         </span>
-        <Planned secOfDay={p.next[0]!.secOfDay} compact />
+        <Planned secOfDay={p.next[0]!.secOfDay} ymd={ymd} compact />
       </RouteLink>
     </li>
   );

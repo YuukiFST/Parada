@@ -70,6 +70,9 @@ The server loads a Cittati GTFS plus a real-time feed, and re-exposes them as JS
 
 296 vehicles appear in both samples. 202 of them changed `ts`, with a median step of **30 s**. `updatedAt` moved by 31.7 s, so the server pulls its upstream about every 30 s. Polling faster than 30 s gains nothing. The official page polls every 15 s.
 
+Corrected on 2026-12-06: over a longer recording `updatedAt` moves every 15.8 to 16.3 s, and the proxy and the client follow that period.
+Upstream also numbers its `patternId`s again at every GTFS load, so the app never uses them as ids, and `routeId` can disagree with `route.id` (the bus is on `route.id`'s path).
+
 **Browser usability.** `GET /api/status`, `/api/routes` and `/api/vehicles` with `Origin: https://example.org` return **no `Access-Control-Allow-Origin`**. `OPTIONS /api/status` with a preflight request returns `200 Allow: GET,HEAD` and no CORS headers. **A page on another origin cannot read it, so a proxy is required.**
 
 **Access and terms.** No key and no published terms or rate limits. No rate headers appeared in about 15 requests. It is an undocumented internal API of MTU's public map, so it may change without notice.

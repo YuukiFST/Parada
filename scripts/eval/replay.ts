@@ -56,6 +56,9 @@ const { createEngine, pacePriorFromSchedules } =
   await load<typeof import('../../src/engine/index')>('src/engine/index.ts');
 const { decodeNetwork, decodeSchedules, dayTypeOf } =
   await load<typeof import('../../src/data/codec')>('src/data/codec.ts');
+const { feedTrajetoResolver } = await load<typeof import('../../src/engine/feedTrajeto')>(
+  'src/engine/feedTrajeto.ts',
+);
 const { slimUpstream } =
   await load<typeof import('../../src/realtime/wire')>('src/realtime/wire.ts');
 const { haversineM } = await load<typeof import('../../src/core/geo')>('src/core/geo.ts');
@@ -98,6 +101,9 @@ const schedules = decodeSchedules(
   JSON.parse(readFileSync(join(root, 'public/data/schedules.json'), 'utf8')) as EncodedSchedules,
 );
 
+/** Feed labels as the engine reads them: line and direction, not the recorded pattern id. */
+const labelled = feedTrajetoResolver(net);
+
 interface RawVehicle {
   id?: unknown;
   delay?: unknown;
@@ -121,7 +127,7 @@ for (const line of readFileSync(recPath, 'utf8').split('\n')) {
   for (const r of (payload as { vehicles: RawVehicle[] }).vehicles) {
     if (typeof r.delay === 'number' && Number.isFinite(r.delay)) delay.set(String(r.id), r.delay);
   }
-  const fixes: VehicleFix[] = slim.v.map((v) => ({
+  const raw: VehicleFix[] = slim.v.map((v) => ({
     id: v.i,
     prefixo: v.l,
     lat: v.a,
@@ -141,7 +147,7 @@ for (const line of readFileSync(recPath, 'utf8').split('\n')) {
     offRoute: false,
     offline: false,
   }));
-  snaps.push({ T: fetchedAt, fixes, delay });
+  snaps.push({ T: fetchedAt, fixes: raw.map(labelled), delay });
 }
 snaps.sort((a, b) => a.T - b.T);
 if (snaps.length < 3) throw new Error(`${recPath}: only ${snaps.length} snapshots`);

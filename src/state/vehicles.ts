@@ -121,6 +121,41 @@ export function displayStateOf(
   return v.fix.trajetoId || v.inferredTrajetoId ? 'off-route' : 'unassigned';
 }
 
+/** Positions are current up to 90 s, old up to 180 s; past that the bus is silent. */
+export type SignalAge = 'live' | 'old' | 'silent';
+export const signalAge = (v: VehicleView): SignalAge =>
+  displayStateOf(v) === 'stale' ? 'silent' : v.ageSec > OLD_FIX_SEC ? 'old' : 'live';
+
+/** Buses on a line, each in exactly one group. */
+export interface BusCount {
+  /** The feed reported the line; position up to 90 s old. */
+  live: number;
+  /** The feed reported the line; position 90 to 180 s old. */
+  old: number;
+  /** The engine inferred the line ("linha provável"): never counted as live. */
+  probable: number;
+}
+
+/** Buses per line right now; a silent bus is in no group. */
+export function countByLine(net: Network, views: readonly VehicleView[]): Map<string, BusCount> {
+  const out = new Map<string, BusCount>();
+  for (const v of views) {
+    const l = vehicleLine(net, v);
+    const signal = signalAge(v);
+    if (!l.lineId || signal === 'silent') continue;
+    let c = out.get(l.lineId);
+    if (!c) out.set(l.lineId, (c = { live: 0, old: 0, probable: 0 }));
+    c[l.kind === 'inferred' ? 'probable' : signal]++;
+  }
+  return out;
+}
+
+/** Trajeto the bus was seen moving on; null while its direction is only the feed's word. */
+export function confirmedTrajetoId(v: VehicleView): string | null {
+  const st = displayStateOf(v);
+  return (st === 'on-route' || st === 'stale') && v.match ? v.match.trajetoId : null;
+}
+
 /** True when the bus is shown on `lineId` (reported or inferred). */
 export const onLine = (net: Network, v: VehicleView, lineId: string): boolean =>
   vehicleLine(net, v).lineId === lineId;
