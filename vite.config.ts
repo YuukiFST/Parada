@@ -68,7 +68,11 @@ const TRIP_CHUNKS = [
 const LOCATION_CHUNKS = [
   'assets/{LocationCard,locationWatch,mapLocation,locationCopy,Diag}-*.{js,css}',
 ];
-/** Install icons: the browser fetches them itself when the PWA is installed; not needed offline. */
+/**
+ * Install icons: the browser fetches them itself when the PWA is installed; not needed offline.
+ * /icons/* is cached for 7 days, so a manifest icon is named after its content (a new drawing, a new
+ * name). The unsuffixed copies in public/icons serve a manifest from before that.
+ */
 const INSTALL_ICONS = ['icons/icon-*.png', 'icons/apple-touch-icon.png'];
 
 export default defineConfig({
@@ -95,10 +99,10 @@ export default defineConfig({
         theme_color: '#1c1e21',
         background_color: '#1c1e21',
         icons: [
-          { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'icons/icon-192-1d342980.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icons/icon-512-e63106aa.png', sizes: '512x512', type: 'image/png' },
           {
-            src: 'icons/icon-512-maskable.png',
+            src: 'icons/icon-512-maskable-f9815cb4.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable',
