@@ -39,6 +39,7 @@ export function computeLabels(
   const ix = ctx.ix;
   const sc = ix.scratch;
   sc.egress.fill(Infinity);
+  sc.finish.fill(Infinity);
   for (const b of sc.board) b.fill(Infinity);
   for (const x of sc.xfer) x.fill(Infinity);
   let egressCount = 0;
@@ -83,6 +84,10 @@ function scanRound(ctx: QueryCtx, r: number): void {
       if (best < Infinity && bestStop !== s && pos < n - 1) {
         const w = waitAt(ctx, t, pos, reachGuess(ctx, s));
         const c = best - ride + w;
+        if (r === 0 && c < sc.finish[a + pos]!) {
+          sc.finish[a + pos] = c;
+          sc.finishAlight[a + pos] = bestI - (i - pos);
+        }
         if (c < board[s]!) {
           board[s] = c;
           boardPos[s] = a + pos;

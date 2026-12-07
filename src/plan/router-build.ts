@@ -21,12 +21,36 @@ export interface RideSpec {
   t: number;
   k: number;
   j: number;
+  /** The ride goes on past the last stop, aboard the same bus, to stop-position `j` of `t`. */
+  then?: { t: number; j: number };
 }
 
 /** Stop index where a ride alights. */
 export function alightStop(ctx: QueryCtx, ride: RideSpec): number {
+  if (ride.then) return ctx.ix.posStop[ctx.ix.trajStart[ride.then.t]! + ride.then.j]!;
   const n = scanLength(ctx.ix, ride.t).n;
   return ctx.ix.posStop[ctx.ix.trajStart[ride.t]! + localPos(n, ride.j)]!;
+}
+
+/** Street metres on foot of a ride chain between two local points, before its legs are built. */
+export function chainWalkM(
+  ctx: QueryCtx,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  chain: readonly RideSpec[],
+): number {
+  const { sx, sy, posStop, trajStart } = ctx.ix;
+  let here = from;
+  let m = 0;
+  const walkTo = (p: { x: number; y: number }) => (m += Math.hypot(p.x - here.x, p.y - here.y));
+  for (const ride of chain) {
+    const board = posStop[trajStart[ride.t]! + ride.k]!;
+    walkTo({ x: sx[board]!, y: sy[board]! });
+    const alight = alightStop(ctx, ride);
+    here = { x: sx[alight]!, y: sy[alight]! };
+  }
+  walkTo(to);
+  return m * ctx.walk.detourFactor;
 }
 
 /** Follow transfer labels after a first ride allowed `transfers` more rides. */
@@ -148,14 +172,12 @@ export function shapeUnusable(ctx: QueryCtx, ride: RideSpec, n: number, sliced: 
   return flatLengthM(sliced) > 2 * flatLengthM(path) + 300;
 }
 
-function rideLeg(ctx: QueryCtx, ride: RideSpec, atLocalS: number): RideLeg | null {
+/** What one trajeto contributes to a ride: its stops, metres, seconds and drawing. */
+function stretchOf(ctx: QueryCtx, ride: RideSpec) {
   const ix = ctx.ix;
   const traj = ix.trajetos[ride.t]!;
-  const line = ix.network.lineById.get(traj.lineId);
   const { n } = scanLength(ix, ride.t);
   const a = ix.trajStart[ride.t]!;
-  const waitS = waitAt(ctx, ride.t, ride.k, atLocalS);
-  if (waitS === Infinity) return null;
   const stopIds: string[] = [];
   for (let i = ride.k; i <= ride.j; i++) stopIds.push(ix.stopIds[ix.posStop[a + localPos(n, i)]!]!);
   const fromM = ix.posDistM[a + ride.k]!;
@@ -164,8 +186,28 @@ function rideLeg(ctx: QueryCtx, ride: RideSpec, atLocalS: number): RideLeg | nul
   const sliced = wraps
     ? [...sliceShape(traj, fromM, traj.lengthM), ...sliceShape(traj, 0, toM)]
     : sliceShape(traj, fromM, toM);
-  const fallback = shapeUnusable(ctx, ride, n, sliced);
-  const shape = fallback ? stopPath(ctx, ride, n) : sliced;
+  const shapeEstimated = shapeUnusable(ctx, ride, n, sliced);
+  return {
+    stopIds,
+    distanceM: distBetween(ix, ride.t, n, ride.k, ride.j),
+    ridingS: rideAt(ctx, ride.t, n, ride.j) - rideAt(ctx, ride.t, n, ride.k),
+    wraps,
+    suspect: ix.suspect[ride.t] === 1,
+    shape: shapeEstimated ? stopPath(ctx, ride, n) : sliced,
+    shapeEstimated,
+  };
+}
+
+function rideLeg(ctx: QueryCtx, ride: RideSpec, atLocalS: number): RideLeg | null {
+  const ix = ctx.ix;
+  const traj = ix.trajetos[ride.t]!;
+  const line = ix.network.lineById.get(traj.lineId);
+  const { n } = scanLength(ix, ride.t);
+  const waitS = waitAt(ctx, ride.t, ride.k, atLocalS);
+  if (waitS === Infinity) return null;
+  const a = stretchOf(ctx, ride);
+  const b = ride.then && stretchOf(ctx, { t: ride.then.t, k: 0, j: ride.then.j });
+  const stopIds = b ? [...a.stopIds, ...b.stopIds.slice(1)] : a.stopIds;
   return {
     kind: 'ride',
     lineId: traj.lineId,
@@ -178,17 +220,17 @@ function rideLeg(ctx: QueryCtx, ride: RideSpec, atLocalS: number): RideLeg | nul
     alightStopId: stopIds[stopIds.length - 1]!,
     stopIds,
     stopsCount: stopIds.length - 1,
-    distanceM: Math.round(distBetween(ix, ride.t, n, ride.k, ride.j)),
-    ridingS: Math.round(rideAt(ctx, ride.t, n, ride.j) - rideAt(ctx, ride.t, n, ride.k)),
+    distanceM: Math.round(a.distanceM + (b?.distanceM ?? 0)),
+    ridingS: Math.round(a.ridingS + (b?.ridingS ?? 0)),
     ridingBasis: rideBasis(ctx, ride.t, n, ride.k, ride.j),
     waitS: Math.round(waitS),
     waitBasis: ctx.waitBasis,
     afterTimetable: ctx.afterTimetable,
     busesPerHour: Number.isFinite(ctx.perHour) ? Math.round(ctx.perHour * 10) / 10 : null,
-    passesTerminal: wraps,
-    suspectTrajeto: ix.suspect[ride.t] === 1,
-    shape,
-    shapeEstimated: fallback,
+    passesTerminal: a.wraps || !!b,
+    suspectTrajeto: a.suspect || !!b?.suspect,
+    shape: b ? [...a.shape, ...b.shape] : a.shape,
+    shapeEstimated: a.shapeEstimated || !!b?.shapeEstimated,
   };
 }
 

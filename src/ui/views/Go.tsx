@@ -101,6 +101,7 @@ export function GoView() {
                   <span>{label}</span>
                   <span class="muted small" translate={false}>
                     {p.name}
+                    {p.detail && ` · ${p.detail}`}
                   </span>
                 </span>
               </RouteLink>

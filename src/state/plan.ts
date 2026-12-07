@@ -1,6 +1,6 @@
 /**
- * Pure rules of the "Como chegar" views (docs/DESIGN-COMO-CHEGAR.md): option keys, the order of
- * the trip list, duration and walking copy, and which step a rider following a trip is on.
+ * Pure rules of the "Como chegar" views (docs/DESIGN-COMO-CHEGAR.md): option keys, duration and
+ * walking copy, and which step a rider following a trip is on.
  * Imported only by the lazy trip chunk (src/ui/trip/).
  */
 import type { Itinerary, RideLeg } from '../plan/types';
@@ -37,39 +37,6 @@ export interface OptionOrder {
   boardStopId: string;
 }
 
-/** A direct option within this much of the best upper bound goes above any transfer option. */
-export const DIRECT_PREFERRED_S = 600;
-export const OPTIONS_PLANNED = 6;
-export const OPTIONS_SHOWN = 3;
-
-/**
- * The list order: by the upper bound of the arrival, then fewer transfers, then less walking; a
- * direct option within 10 min of the best upper bound above every transfer option; one option
- * per first line and boarding stop (the best); the walk first when it is faster than the best bus
- * option's lower bound, last otherwise. At most `OPTIONS_PLANNED` bus options.
- */
-export function orderOptions<T extends OptionOrder>(options: readonly T[]): T[] {
-  const byUpper = (a: T, b: T) => a.hiS - b.hiS || a.transfers - b.transfers || a.walkM - b.walkM;
-  const buses = options.filter((o) => !o.walkOnly).sort(byUpper);
-  const seen = new Set<string>();
-  const unique = buses.filter((o) => {
-    const k = `${o.firstLine}|${o.boardStopId}`;
-    if (seen.has(k)) return false;
-    seen.add(k);
-    return true;
-  });
-  const best = unique[0]?.hiS ?? Infinity;
-  const preferred = (o: T) => o.transfers === 0 && o.hiS <= best + DIRECT_PREFERRED_S;
-  const ordered = [...unique.filter(preferred), ...unique.filter((o) => !preferred(o))].slice(
-    0,
-    OPTIONS_PLANNED,
-  );
-  const walk = options.find((o) => o.walkOnly);
-  if (!walk) return ordered;
-  const lowest = Math.min(...ordered.map((o) => o.loS));
-  return walk.hiS < lowest ? [walk, ...ordered] : [...ordered, walk];
-}
-
 /** Whole minutes of a range: the lower end down, the upper end up, at least 1. */
 export function rangeMin(loS: number, hiS: number): [number, number] {
   const lo = Math.max(1, Math.floor(loS / 60));
@@ -99,10 +66,6 @@ export const stopRest = (name: string): string => name.replace(/^ponto\s+/i, '')
 /** Walking minutes, rounded up: a walk is never shorter than said. */
 export const walkMin = (s: number): number => Math.max(1, Math.ceil(s / 60));
 
-/** "6 min a pé"; "no ponto" under 1 min. */
-export const walkText = (s: number): string =>
-  s < 60 ? 'no ponto' : `${walkMin(s)}${NBSP}min a pé`;
-
 /** "~18 min": a ride time is an estimate by rule. */
 export const rideText = (s: number): string => `~${Math.max(1, Math.round(s / 60))}${NBSP}min`;
 
@@ -111,9 +74,6 @@ export function accuracyText(accuracyM: number): string | null {
   if (!(accuracyM > 200)) return null;
   return `localização aproximada (±${Math.round(accuracyM / 50) * 50}${NBSP}m)`;
 }
-
-/** "Mostrar mais 2 opções" / "Mostrar mais 1 opção". */
-export const moreText = (n: number): string => `Mostrar mais ${n} ${n === 1 ? 'opção' : 'opções'}`;
 
 /** "faltam 4 pontos" / "falta 1 ponto". */
 export const stopsLeftText = (n: number): string =>

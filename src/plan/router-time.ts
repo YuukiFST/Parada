@@ -75,6 +75,38 @@ interface SchedView {
   deps: (number[] | null)[];
   /** Median planned trip seconds per trajeto, NaN when unknown. */
   medDurS: Float64Array;
+  /** The trajeto the same bus continues on after the last stop of this one, -1 when none. */
+  through: Int32Array;
+}
+
+/**
+ * A line turns around downtown without stopping: line 311's 37 weekday arrivals at Est. Ipiranga
+ * all meet a "volta" leaving that stop in the same minute, while at its other end the bus rests
+ * for 16 min. The rider may stay aboard when at least this share of the arrivals do.
+ */
+const THROUGH_SHARE = 0.95;
+const THROUGH_WITHIN_S = 60;
+
+function throughTrajetos(ix: PlanIndex, deps: SchedView['deps'], ends: number[][]): Int32Array {
+  const byLine = new Map<string, number[]>();
+  ix.trajetos.forEach((t, k) => byLine.set(t.lineId, [...(byLine.get(t.lineId) ?? []), k]));
+  return Int32Array.from(ix.trajetos, (t, k) => {
+    const arrivals = ends[k]!;
+    const lastStop = t.stops.at(-1)?.stopId;
+    const meets = (next: number[]) =>
+      arrivals.filter((s) => {
+        const at = next[lowerBound(next, s - THROUGH_WITHIN_S)];
+        return at !== undefined && at <= s + THROUGH_WITHIN_S;
+      }).length;
+    const next = byLine.get(t.lineId)!.find((b) => {
+      const d = deps[b];
+      if (b === k || ix.circular[k] || !d?.length || arrivals.length === 0) return false;
+      if (ix.trajetos[b]!.sentido === t.sentido || ix.trajetos[b]!.stops[0]?.stopId !== lastStop)
+        return false;
+      return meets(d) >= THROUGH_SHARE * arrivals.length;
+    });
+    return next ?? -1;
+  });
 }
 
 const schedCache = new WeakMap<Schedules, Map<string, SchedView>>();
@@ -86,6 +118,8 @@ function schedViewOf(ix: PlanIndex, schedules: Schedules, day: DayType): SchedVi
   const hit = byDay.get(key);
   if (hit) return hit;
   const medDurS = new Float64Array(ix.trajetos.length).fill(NaN);
+  const ends: number[][] = ix.trajetos.map(() => []);
+  const fixDep = (d: number) => (d >= LAST_SERVICE_S ? d - DAY_S : d);
   const deps = ix.trajetos.map((t, k) => {
     const all = schedules.byTrajeto.get(t.id);
     if (!all) return null;
@@ -96,9 +130,10 @@ function schedViewOf(ix: PlanIndex, schedules: Schedules, day: DayType): SchedVi
       .filter((d) => d > 0)
       .sort((a, b) => a - b);
     if (durs.length > 0) medDurS[k] = durs[durs.length >> 1]! * 60;
-    return rec.depSecs.map((d) => (d >= LAST_SERVICE_S ? d - DAY_S : d)).sort((a, b) => a - b);
+    ends[k] = rec.depSecs.map((d, i) => fixDep(d) + fixDur(rec.durMin[i] ?? 0) * 60);
+    return rec.depSecs.map(fixDep).sort((a, b) => a - b);
   });
-  const view = { deps, medDurS };
+  const view = { deps, medDurS, through: throughTrajetos(ix, deps, ends) };
   byDay.set(key, view);
   return view;
 }

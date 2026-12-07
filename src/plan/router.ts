@@ -1,12 +1,21 @@
 /**
- * `planTrips`: ranked bus itineraries from a point to a point. Labels come from the backward
- * search (router-search.ts); the forward pass tries every trajeto at every stop within walking
- * reach of the origin and keeps, per first trajeto and transfer count, the best way to finish.
+ * `planTrips`: every way from a point to a point with the fewest buses, least walking first.
+ * Labels come from the backward search (router-search.ts); the forward pass tries every trajeto at
+ * every stop within walking reach of the origin and keeps the best direct ride per trajeto (or,
+ * for two transfers, the best way to finish); router-pairs.ts has the best way to ride each pair
+ * of lines.
  */
 import { forEachStopWithin, KX, KY, MAX_RIDES, type PlanIndex } from './index-build';
-import { buildItinerary, chainAfter, walkOnlyItinerary, type RideSpec } from './router-build';
+import {
+  buildItinerary,
+  chainAfter,
+  chainWalkM,
+  walkOnlyItinerary,
+  type RideSpec,
+} from './router-build';
 import { enrichWithLive } from './router-live';
-import { isUseful, rankItineraries } from './router-rank';
+import { boardingsNear, linePairs, throughRides } from './router-pairs';
+import { isUseful, longWalkSeconds, rankItineraries, WALK_OPTION_MAX_M } from './router-rank';
 import { computeLabels, straightRadius, walkSeconds } from './router-search';
 import {
   DEFAULT_ROUTER_PARAMS,
@@ -23,7 +32,12 @@ import type { Itinerary, LatLng, NextService, NoRouteReason, PlanQuery, PlanResu
 
 export const DEFAULT_MAX_WALK_M = 800;
 export const DEFAULT_MAX_TRANSFERS = 1;
-export const DEFAULT_LIMIT = 5;
+/**
+ * Walking weight of the search for the ride that walks least: a metre spared (0.8 s on foot at
+ * 1.2 m/s) is worth up to 17 s more on the bus, so a loop line is not ridden all
+ * the way round to save a few steps.
+ */
+const LEAST_WALK_RELUCTANCE = 20;
 /** Local hour from which the next service is searched (first departures start about 04:30). */
 export const SERVICE_START_H = 4;
 /**
@@ -107,33 +121,42 @@ export function noRouteReason(
   return withoutServiceLimit() > 0 ? 'sem-servico-no-horario' : 'sem-conexao';
 }
 
-/** Candidate itineraries before ranking, and the counts behind the no-route reason. */
-function candidates(ix: PlanIndex, q: PlanQuery, params: RouterParams) {
+/**
+ * Ride chains with exactly `transfers` transfers, and the counts behind the no-route reason. Each
+ * line (or pair of lines) is searched twice: its cheapest ride, and the one that walks least.
+ */
+export function candidates(ix: PlanIndex, q: PlanQuery, params: RouterParams, transfers: number) {
   const maxWalkM = q.maxWalkM ?? DEFAULT_MAX_WALK_M;
-  const maxTransfers = Math.min(
-    MAX_RIDES - 1,
-    Math.max(0, q.maxTransfers ?? DEFAULT_MAX_TRANSFERS),
-  );
   const from = toLocal(q.from);
   const to = toLocal(q.to);
   const ctx = makeCtx(ix, from, q.departAtMs, q.walk, q.pace, q.schedules, params, q.live?.buses);
   const directM = Math.hypot(to.x - from.x, to.y - from.y);
   const directWalkM = Math.round(directM * ctx.walk.detourFactor);
-  const egress = computeLabels(ctx, to.x, to.y, maxWalkM, maxTransfers + 1);
-
-  const best = new Map<number, FirstRide>();
-  const access = forwardPass(ctx, from, maxWalkM, maxTransfers, (s, ride, transfers, cost) => {
-    const key = ride.t * MAX_RIDES + transfers;
-    const cur = best.get(key);
-    if (!cur || cost < cur.cost) best.set(key, { ride, transfers, accessStop: s, cost });
-  });
-
-  const built: Itinerary[] = [];
-  for (const f of best.values()) {
-    const it = buildItinerary(ctx, q.from, q.to, chainAfter(ctx, f.ride, f.transfers));
-    if (it) built.push(it);
+  const chains = new Map<string, RideSpec[]>();
+  let access = 0;
+  let egress = 0;
+  for (const walkReluctance of [params.walkReluctance, LEAST_WALK_RELUCTANCE]) {
+    const c: QueryCtx = { ...ctx, p: { ...params, walkReluctance } };
+    egress = computeLabels(c, to.x, to.y, maxWalkM, transfers === 2 ? 3 : 1);
+    const best = new Map<number, FirstRide>();
+    // One transfer is `linePairs`' work; the labels answer direct rides and two transfers.
+    access = forwardPass(c, from, maxWalkM, transfers === 2 ? 2 : 0, (s, ride, n, cost) => {
+      const cur = best.get(ride.t);
+      if (n === transfers && (!cur || cost < cur.cost))
+        best.set(ride.t, { ride, transfers, accessStop: s, cost });
+    });
+    const found = [...best.values()].map((f) => chainAfter(c, f.ride, f.transfers));
+    if (transfers === 0)
+      found.push(...throughRides(c, boardingsNear(c, from, maxWalkM)).map((ride) => [ride]));
+    if (transfers === 1) found.push(...linePairs(c, boardingsNear(c, from, maxWalkM)));
+    for (const chain of found)
+      // Walking as much as going on foot: `isUseful` would drop it, so it is not built.
+      if (chain.length === transfers + 1 && chainWalkM(c, from, to, chain) < directWalkM + 2)
+        chains.set(chain.map((r) => `${r.t},${r.k},${r.j},${r.then?.j}`).join('>'), chain);
+    ctx.notRunning += c.notRunning;
   }
-  return { ctx, built, access, egress, directM, directWalkM };
+  const build = (chain: RideSpec[]) => buildItinerary(ctx, q.from, q.to, chain);
+  return { ctx, chains: [...chains.values()], build, access, egress, directM, directWalkM };
 }
 
 /** Local clock of the first boarding of a bus itinerary planned from `departAtMs`, ms. */
@@ -191,43 +214,99 @@ function planNextService(
   return { result, next: { departAtMs: at, firstDepartureMs, tomorrow: start.tomorrow } };
 }
 
+/**
+ * Door-to-door seconds of each candidate on the departures the rider will be shown (the first
+ * planned bus they surely reach at each stop), not on average waits: 711 + 530 from Distrito to
+ * Tijucal averages 35 min and at 10:00 takes 162. Candidates with a ride whose next planned bus is
+ * hours away are left out of `running`. A ride on a bus past the timetable keeps its own estimate,
+ * and a candidate `worthTiming` refuses is not timed (ranking drops it anyway).
+ */
+export function timeByTimetable(
+  ix: PlanIndex,
+  q: PlanQuery,
+  built: Itinerary[],
+  worthTiming: (it: Itinerary) => boolean,
+) {
+  const timeS = new Map<Itinerary, number>();
+  const { schedules } = q;
+  if (!schedules) return { running: built, timeS };
+  const running = built.filter((it) => {
+    if (!worthTiming(it)) return true;
+    if (it.legs.some((l) => l.kind === 'ride' && l.afterTimetable !== null)) return true;
+    const planned = enrichWithLive(ix, it, () => [], schedules, q.departAtMs);
+    if (planned.rides.some((r) => r.departures.kind === 'fora-de-hora')) return false;
+    timeS.set(it, (planned.arriveEstMs - q.departAtMs) / 1000);
+    return true;
+  });
+  return { running, timeS };
+}
+
 export function planTrips(
   ix: PlanIndex,
   q: PlanQuery,
   params: RouterParams = DEFAULT_ROUTER_PARAMS,
 ): PlanResult {
-  const { ctx, built, access, egress, directM, directWalkM } = candidates(ix, q, params);
-  const walkAll = walkOnlyItinerary(ctx, q.from, q.to);
-  const ranked = rankItineraries(ctx, built, walkAll, {
-    directWalkM,
-    to: q.to,
-    limit: q.limit ?? DEFAULT_LIMIT,
-  });
-  // Near the end of service the search may count the evening's last bus as caught while the
-  // anchored departure (the bus the rider surely reaches) is tomorrow's: with `nextDay`, such a
-  // timetable option is tonight's no longer, and the next service is planned instead.
-  const gone = (it: Itinerary) =>
-    !it.walkOnly &&
-    !!q.schedules &&
-    it.legs.every((l) => l.kind === 'walk' || l.afterTimetable === null) &&
-    enrichWithLive(ix, it, () => [], q.schedules, q.departAtMs).rides.some(
-      (r) => r.departures.kind === 'fora-de-hora',
+  const maxTransfers = Math.min(
+    MAX_RIDES - 1,
+    Math.max(0, q.maxTransfers ?? DEFAULT_MAX_TRANSFERS),
+  );
+  // The fewest buses that make the trip, and only those options (owner, 2026-12-06): one more bus
+  // is searched only when no trip was left with fewer.
+  let itineraries: Itinerary[] = [];
+  let endedTonight = false;
+  let runsNow = false;
+  let notRunning = 0;
+  let found = candidates(ix, q, params, 0);
+  const { access, egress, directM, directWalkM } = found;
+  const walkAll = walkOnlyItinerary(found.ctx, q.from, q.to);
+  for (let transfers = 0; ;) {
+    const { ctx, chains, build } = found;
+    const built = chains.map(build).filter((it): it is Itinerary => it !== null);
+    const { running, timeS } = timeByTimetable(
+      ix,
+      q,
+      built,
+      (it) =>
+        it.totals.durationS < longWalkSeconds(ctx, walkAll) && isUseful(ctx, it, directWalkM, q.to),
     );
-  const itineraries = q.nextDay ? ranked.filter((it) => !gone(it)) : ranked;
-  const endedTonight = itineraries.length < ranked.length;
+    // Near the end of service the search may count the evening's last bus as caught while the
+    // anchored departure (the bus the rider surely reaches) is tomorrow's: with `nextDay`, such a
+    // timetable option is tonight's no longer, and the next service is planned instead.
+    const tonight = q.nextDay ? running : built;
+    if (tonight.length < built.length) endedTonight = true;
+    notRunning += ctx.notRunning;
+    runsNow ||= running.some((it) => isUseful(ctx, it, directWalkM, q.to));
+    const ranked = rankItineraries(ctx, tonight, walkAll, { directWalkM, to: q.to, timeS });
+    // A walk offered because every direct bus is slower stays offered when two buses are too.
+    if (ranked.length > 0) itineraries = ranked;
+    if (ranked.some((i) => !i.walkOnly) || ++transfers > maxTransfers) break;
+    found = candidates(ix, q, params, transfers);
+  }
   const walkOnly = itineraries.some((i) => i.walkOnly);
   const buses = itineraries.filter((i) => !i.walkOnly).length;
   // Everything running: a connection exists when a useful trip appears, however long its wait.
-  const relaxed = () => {
-    if (ctx.notRunning === 0) return 0;
-    const r = candidates(ix, q, { ...params, noServiceAfterS: Infinity });
-    return r.built.filter((it) => isUseful(r.ctx, it, r.directWalkM, q.to)).length;
+  let connections: number | null = null;
+  const relaxed = () => (connections ??= notRunning > 0 && connectionExists() ? 1 : 0);
+  const connectionExists = () => {
+    for (let n = 0; n <= maxTransfers; n++) {
+      const r = candidates(ix, q, { ...params, noServiceAfterS: Infinity }, n);
+      for (const chain of r.chains) {
+        const it = r.build(chain);
+        if (it && isUseful(r.ctx, it, r.directWalkM, q.to)) return true;
+      }
+    }
+    return false;
   };
   // Walking is the answer when it is listed (rankItineraries says when).
   const noRoute = buses > 0 || walkOnly ? null : noRouteReason(access, egress, buses, relaxed);
+  // A short walk that beats the buses running now needs no plan for tomorrow.
+  const walkWins = runsNow && directWalkM <= WALK_OPTION_MAX_M;
   const overTonight =
-    buses === 0 && (noRoute === 'sem-servico-no-horario' || endedTonight || relaxed() > 0);
-  if (q.nextDay && overTonight && access > 0 && egress > 0) {
+    q.nextDay &&
+    !walkWins &&
+    buses === 0 &&
+    (noRoute === 'sem-servico-no-horario' || endedTonight || relaxed() > 0);
+  if (overTonight && access > 0 && egress > 0) {
     const later = planNextService(ix, q, params);
     if (later) {
       const busIts = later.result.itineraries.filter((i) => !i.walkOnly);

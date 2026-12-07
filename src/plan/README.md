@@ -7,7 +7,7 @@ Evaluation: `node scripts/eval/plan.ts [--json] [--at=ISO] [--transfers=2]`.
 
 - `planIndexFor(network)` / `buildPlanIndex(network, { transferRadiusM })`: built once (about 3 to 10 ms on a desktop, about 1.1 MB).
   The index owns scratch arrays reused by every query, so queries are not reentrant: run one at a time (one per worker).
-- `planTrips(index, { from, to, departAtMs, maxWalkM = 800, maxTransfers = 1, limit = 5, walk, pace, schedules })` returns `PlanResult`: ranked `Itinerary[]` (walk and ride legs, totals, ranking cost) and `noRoute` with the reason when nothing was found.
+- `planTrips(index, { from, to, departAtMs, maxWalkM = 800, maxTransfers = 1, walk, pace, schedules })` returns `PlanResult`: every `Itinerary` with the fewest buses, least walking first (walk and ride legs, totals, ranking cost) and `noRoute` with the reason when nothing was found.
 - `stopsServing(index, { near, to, departAtMs, ... })`: stops near the rider from which some line reaches the destination, one option per line, with the alight stop and whether a transfer is needed.
 - `enrichWithLive(index, itinerary, stopId => engine.arrivals(stopId, now), schedules, now)`: next buses per ride, `ao-vivo` or `programado` (never mixed), and an arrival range.
 

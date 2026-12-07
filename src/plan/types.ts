@@ -127,7 +127,11 @@ export interface RideLeg {
   afterTimetable: AfterTimetable | null;
   /** Planned buses per hour at the boarding stop around boarding time, null when unknown. */
   busesPerHour: number | null;
-  /** The ride passes the terminal of a circular trajeto (the bus may stand there a while). */
+  /**
+   * The ride passes the terminal: of a circular trajeto (the bus may stand there a while), or a
+   * turn where the timetable has the same bus go straight on as the other direction. `trajetoId`,
+   * `sentido` and `headsign` are the boarded direction's.
+   */
   passesTerminal: boolean;
   /** The trajeto's stop data is known to be inconsistent; times on it are rougher. */
   suspectTrajeto: boolean;
@@ -215,8 +219,6 @@ export interface PlanQuery {
   maxWalkM?: number;
   /** Default 1; 2 is supported. */
   maxTransfers?: number;
-  /** Maximum itineraries returned (walk-only included). Default 5. */
-  limit?: number;
   walk?: Partial<WalkParams>;
   pace?: PlanPace;
   /** Timetables; without them every wait is `desconhecido`. */

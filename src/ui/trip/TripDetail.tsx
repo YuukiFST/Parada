@@ -740,6 +740,12 @@ function RideStep({
           </>
         )}
       </p>
+      {leg.passesTerminal && (
+        <p class="small">
+          Continuação não confirmada: o ônibus chega ao ponto final e deve seguir viagem com você a
+          bordo. Confirme com o motorista ao embarcar.
+        </p>
+      )}
       {paused && (
         <p class="hint">
           Acompanhamento pausado: localização imprecisa. Confira os pontos pelo nome.

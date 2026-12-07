@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-06T21:49:39.077Z",
+  "date": "2026-12-07T00:36:05.296Z",
   "env": {
     "platform": "win32",
     "arch": "x64",
@@ -13,76 +13,76 @@
     "build.entry_js_bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 94468,
-      "min": 94468,
-      "max": 94468,
+      "median": 94483,
+      "min": 94483,
+      "max": 94483,
       "tolerance": 0,
       "samples": [
-        94468,
-        94468,
-        94468,
-        94468,
-        94468
+        94483,
+        94483,
+        94483,
+        94483,
+        94483
       ]
     },
     "build.entry_js_gzip_bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 34975,
-      "min": 34975,
-      "max": 34975,
+      "median": 34987,
+      "min": 34987,
+      "max": 34987,
       "tolerance": 0,
       "samples": [
-        34975,
-        34975,
-        34975,
-        34975,
-        34975
+        34987,
+        34987,
+        34987,
+        34987,
+        34987
       ]
     },
     "build.app_js_gzip_bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 119502,
-      "min": 119502,
-      "max": 119502,
+      "median": 122060,
+      "min": 122060,
+      "max": 122060,
       "tolerance": 0,
       "samples": [
-        119502,
-        119502,
-        119502,
-        119502,
-        119502
+        122060,
+        122060,
+        122060,
+        122060,
+        122060
       ]
     },
     "build.map_js_gzip_bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 455865,
-      "min": 455865,
-      "max": 455865,
+      "median": 456070,
+      "min": 456070,
+      "max": 456070,
       "tolerance": 0,
       "samples": [
-        455865,
-        455865,
-        455865,
-        455865,
-        455865
+        456070,
+        456070,
+        456070,
+        456070,
+        456070
       ]
     },
     "build.css_gzip_bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 25034,
-      "min": 25034,
-      "max": 25034,
+      "median": 25046,
+      "min": 25046,
+      "max": 25046,
       "tolerance": 0,
       "samples": [
-        25034,
-        25034,
-        25034,
-        25034,
-        25034
+        25046,
+        25046,
+        25046,
+        25046,
+        25046
       ]
     },
     "build.network_json_gzip_bytes": {
@@ -103,16 +103,16 @@
     "build.precache_bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 1980280,
-      "min": 1980280,
-      "max": 1980280,
+      "median": 1981199,
+      "min": 1981199,
+      "max": 1981199,
       "tolerance": 0,
       "samples": [
-        1980280,
-        1980280,
-        1980280,
-        1980280,
-        1980280
+        1981199,
+        1981199,
+        1981199,
+        1981199,
+        1981199
       ]
     },
     "build.precache_entries": {
@@ -955,16 +955,16 @@
     "build.plan_js_gzip_bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 24061,
-      "min": 24061,
-      "max": 24061,
+      "median": 26574,
+      "min": 26574,
+      "max": 26574,
       "tolerance": 0,
       "samples": [
-        24061,
-        24061,
-        24061,
-        24061,
-        24061
+        26574,
+        26574,
+        26574,
+        26574,
+        26574
       ]
     },
     "build.places_js_gzip_bytes": {
@@ -1118,12 +1118,12 @@
     "data.trip_warm.bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 75168,
-      "min": 75168,
-      "max": 75168,
+      "median": 78860,
+      "min": 78860,
+      "max": 78860,
       "tolerance": 3000,
       "samples": [
-        75168
+        78860
       ]
     },
     "data.trip_warm.requests": {
@@ -1140,12 +1140,12 @@
     "data.trip_follow.bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 78343,
-      "min": 78343,
-      "max": 78343,
+      "median": 70602,
+      "min": 70602,
+      "max": 70602,
       "tolerance": 3000,
       "samples": [
-        78343
+        70602
       ]
     },
     "data.trip_follow.requests": {

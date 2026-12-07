@@ -111,6 +111,10 @@ A fifth tab would shrink every label at 320 px and split one job across two plac
   Opening a trip list with no origin calls `requestLocation()` once, as Perto does today (`src/state/location.ts`).
 - The trip list header shows two rows, "De" and "Para"; activating either opens the endpoint chooser for that end.
   A button "Inverter partida e destino" swaps them.
+- The chooser's field also takes a point: "lat, lng", or a maps link that carries coordinates, offers "Usar este local" as the first row.
+  It is read on the device; the link is never opened and the text never reaches the URL.
+- A point chosen on the map or by coordinates is named by the street under it (from the loaded tiles) or the nearest stop, with "ponto no mapa" under the name.
+- The crosshair sits on the map's centre inside the visible area (`--pick-x`, `--pick-y`, set by `src/map/controller.ts`), the exact point "Confirmar este local" takes.
 - The endpoint chooser is the search view in a mode: title "Escolher partida" or "Escolher destino", results limited to places and stops, and first rows "Sua localização" (origin chooser only, and destination chooser after a swap) and "Escolher no mapa".
   Choosing returns to the trip list with the new endpoint; the chooser's history entry is consumed, so Back from the trip list goes to whatever opened it, not back into the chooser.
 - Location denied or unavailable: the "De" row reads "Escolha de onde sair" and the list slot explains it (section 7), with "Buscar partida" and "Escolher no mapa" as actions.
@@ -161,7 +165,7 @@ Under it the endpoint block ("De", "Para", swap button), then the options, then 
 ┌───────────────────────────────────────────────┐
 │ [205]  ›  [A07]                       4 min   │  plates with direction stripe; Eta or Planned
 │ Ponto Av. Fernando Corrêa, 1200               │  boarding stop, clamped to 2 lines
-│ 6 min a pé · 32–45 min · 1 baldeação          │  meta, label-13
+│ 450 m a pé · 32–45 min · 1 baldeação          │  meta, label-13
 └───────────────────────────────────────────────┘
 ```
 
@@ -170,16 +174,18 @@ Under it the endpoint block ("De", "Para", swap button), then the options, then 
   Catchable means the bus reaches the stop at least 1 min after the rider's estimated walk; earlier buses are skipped.
   This is the heaviest mark in the row (`interface-quality.md` → "Hierarchy through typography first").
 - **Second line:** "Ponto <name>" of the boarding stop, wrapping to 2 lines, then clamped with the full name in the accessible name.
-- **Meta line:** walk to the first stop ("6 min a pé", from the planner's estimate), total duration as a range ("32–45 min"; "~35 min" when the range is under 3 min wide), transfers ("1 baldeação"; nothing when direct).
-  A walk under 1 min reads "no ponto".
+- **Meta line:** all the walking of the trip ("450 m a pé", from the planner's estimate; metres, because the list is ordered by them), total duration as a range ("32–45 min"; "~35 min" when the range is under 3 min wide), transfers ("1 baldeação"; nothing when direct).
+  Under 5 m it reads "sem caminhada".
 - The whole row is one link to the detail (`RouteLink`, `rule/links-are-links`), 56 px minimum, growing with content.
 
 ### Order and count
 
-- Ordered by the upper bound of the estimated arrival at the destination, then fewer transfers, then less walking.
-  A direct option within 10 min of the best option's upper bound goes above a transfer option, because a transfer whose second bus is only scheduled can fail silently.
-- No two options share the same first line and boarding stop; the planner's duplicates differing only by alight stop keep the best one.
-- Up to 6 options are planned; 3 are shown, then "Mostrar mais N opções".
+Owner's rule, 2026-12-06 (numbers in `docs/como-chegar-roteador.md`, last section):
+
+- Only options with the fewest buses that make the trip: no transfer is shown when a direct line gets there.
+- Every such option, with no cap; 10 rows are drawn and more are added when the end of the list comes on screen.
+- Least walking first in steps of 100 m (300 to 399 m are equal), then the soonest arrival. Each row shows its real metres, and none carries a marker for the least walking.
+- A ride past the end point says on the row that it is not confirmed.
 - The order is fixed while the view is open; values (the `Eta`, the next catchable bus) update in place.
   Changing an endpoint, the walking limit or "Atualizar opções" re-plans and re-ranks.
 
@@ -408,10 +414,12 @@ Sentence case, imperative for actions, numerals for counts, non-breaking space b
 | Swap button | Inverter partida e destino (accessible name) |
 | Limit raised | Caminhada até 1,5 km · Voltar para 800 m |
 | Moved | Você saiu do lugar usado no cálculo. · Atualizar opções |
-| Option meta | <n> min a pé · no ponto · <a>–<b> min · ~<n> min · 1 baldeação |
+| Option meta | <n> m a pé · sem caminhada · <a>–<b> min · ~<n> min · 1 baldeação |
 | Walk-only option | A pé · <x> km a pé · caminho estimado |
 | Already close | Você já está perto: <n> min a pé. |
-| More | Mostrar mais <n> opções |
+| Past the end point, row | Passa do ponto final, não confirmado: confirme com o motorista |
+| Past the end point, step | Continuação não confirmada: o ônibus chega ao ponto final e deve seguir viagem com você a bordo. Confirme com o motorista ao embarcar. |
+| Point in the chooser | Usar este local · ponto no mapa |
 | Footnote | Tempos estimados com as posições ao vivo e a tabela de horários. Confira a linha e o destino no letreiro do ônibus. |
 | Option gone | Esta opção não está mais disponível. Veja as opções de agora. |
 | Loading | Procurando sua localização… · Calculando opções… |
@@ -513,7 +521,7 @@ Runtime performance and mobile-data economy (`AGENTS.md` → "Priorities"; the o
 | Places index | when the search field or the chooser receives focus | on app load, on Início |
 | Network and timetables | already cached (`network.json`, `schedules.json`) | re-fetched for planning |
 | Walking paths (`walkPath`) | for the opened itinerary only: at most 3 legs, after the detail opens | for the list (the list uses the planner's estimate) |
-| Live positions | list: the first-leg lines of the shown options (at most 4 lines); detail: the itinerary's lines; Perto filtered: the listed lines (at most 8) | the whole fleet; faster than every 30 s; through the service worker cache |
+| Live positions | list: the first-leg lines of the drawn rows (at most 8 lines); detail: the itinerary's lines; Perto filtered: the listed lines (at most 8) | the whole fleet; faster than every 30 s; through the service worker cache |
 
 - Places index and planner chunk are precached by the service worker after their first use, so planning works offline afterwards.
 - The list's walk minutes are the planner's estimate and the detail may refine them from `walkPath`; the detail's number wins and the list is not re-rendered for it.
@@ -585,7 +593,6 @@ Trip list:
 │ Ponto Av. Rubens de Mendonça…        │
 │ 11 min a pé · 40–52 min              │
 │                                      │
-│ Mostrar mais 2 opções                │
 │ Tempos estimados com as posições ao  │
 │ vivo e a tabela de horários. Confira │
 │ a linha e o destino no letreiro.     │
@@ -741,7 +748,7 @@ Into `docs/design/como-chegar/`, fake fleet (`?fake=1&frota=450`) with a frozen 
 | "Ir para" after Favoritos on Início | first on Início | favourites are the most frequent job (`product-judgment.md`); the field above both is one tap away |
 | Rank by upper bound of arrival, direct preferred within 10 min | rank by fastest midpoint | the upper bound punishes the uncertain schedule-only connection that strands riders |
 | Order fixed while the list is open | live re-ranking | rows that jump under a thumb cause wrong taps; values still tick |
-| 3 options shown, up to 6 | 5 shown | at the half snap 3 rows fit with the endpoint block |
+| every option with the fewest buses, least walking first | a short list ordered by arrival | owner, 2026-12-06 |
 | Walking limit 800 m, raisable to 1,5 km | 500 m or a slider | Cuiabá heat argues short; a slider is a setting the default should make unnecessary (open question 1) |
 | Departure in the list from live data only for non-inferred lines | include inferred lines with "~" | a planned trip built on a guessed line can send a rider to a bus that is not going there |
 | Rider's location never in a URL; `casa`/`trabalho` as tokens | full coordinates in the link | privacy of the sender, and a shared trip from the recipient's location is the useful one |

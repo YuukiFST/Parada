@@ -69,7 +69,7 @@ const LOCATION_CHUNKS = [
   'assets/{LocationCard,locationWatch,mapLocation,locationCopy,Diag}-*.{js,css}',
 ];
 /** Install icons: the browser fetches them itself when the PWA is installed; not needed offline. */
-const INSTALL_ICONS = ['icons/icon-192.png', 'icons/icon-512*.png'];
+const INSTALL_ICONS = ['icons/icon-*.png', 'icons/apple-touch-icon.png'];
 
 export default defineConfig({
   base,
@@ -103,7 +103,6 @@ export default defineConfig({
             type: 'image/png',
             purpose: 'maskable',
           },
-          { src: 'icons/icon.svg', sizes: 'any', type: 'image/svg+xml' },
         ],
       },
       workbox: {

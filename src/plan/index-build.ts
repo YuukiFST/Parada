@@ -39,6 +39,12 @@ export interface PlanScratch {
   /** Flat stop-position where that ride boards, and the doubled index where it alights. */
   boardPos: Int32Array[];
   boardAlight: Int32Array[];
+  /**
+   * Per flat stop-position: cost of boarding that trajeto there as the last ride (wait, ride, walk
+   * to the destination), and the doubled index where it alights. Infinity when it does not get there.
+   */
+  finish: Float64Array;
+  finishAlight: Int32Array;
   /** xfer[r][y]: best cost after alighting at y, transferring, then up to r+1 rides. */
   xfer: Float64Array[];
   /** The stop boarded after the transfer (y itself for a same-stop transfer). */
@@ -72,6 +78,9 @@ export interface PlanIndex {
   trajIdx: Map<string, number>;
   /** Flat stop-positions: trajeto t owns [trajStart[t], trajStart[t+1]). */
   trajStart: Int32Array;
+  /** Dense line number of each trajeto, below `lineCount`. */
+  trajLine: Int32Array;
+  lineCount: number;
   posStop: Int32Array;
   posTraj: Int32Array;
   posDistM: Float64Array;
@@ -167,6 +176,8 @@ function newScratch(nStops: number, nPos: number, nTraj: number): PlanScratch {
     board: rounds.map(f),
     boardPos: rounds.map(i),
     boardAlight: rounds.map(i),
+    finish: new Float64Array(nPos),
+    finishAlight: new Int32Array(nPos),
     xfer: rounds.slice(1).map(f),
     xferTo: rounds.slice(1).map(i),
     rideCum: new Float64Array(nPos),
@@ -207,6 +218,9 @@ export function buildPlanIndex(network: Network, options: PlanIndexOptions = {})
   const trajStart = new Int32Array(nTraj + 1);
   trajetos.forEach((t, k) => (trajStart[k + 1] = trajStart[k]! + t.stops.length));
   const nPos = trajStart[nTraj]!;
+  const lineIdx = new Map<string, number>();
+  for (const t of trajetos) if (!lineIdx.has(t.lineId)) lineIdx.set(t.lineId, lineIdx.size);
+  const trajLine = Int32Array.from(trajetos, (t) => lineIdx.get(t.lineId)!);
   const posStop = new Int32Array(nPos);
   const posTraj = new Int32Array(nPos);
   const posDistM = new Float64Array(nPos);
@@ -264,7 +278,7 @@ export function buildPlanIndex(network: Network, options: PlanIndexOptions = {})
   const scratch = newScratch(nStops, nPos, nTraj);
   const arrays: unknown[] = [sx, sy, grid.start, grid.items, trajStart, posStop, posTraj];
   arrays.push(posDistM, posGapM, circular, suspect, spStart, spPos, trStart, trStop, trDistM);
-  arrays.push(Object.values(scratch));
+  arrays.push(trajLine, Object.values(scratch));
   return {
     network,
     stopIds,
@@ -275,6 +289,8 @@ export function buildPlanIndex(network: Network, options: PlanIndexOptions = {})
     trajetos,
     trajIdx: new Map(trajetos.map((t, k) => [t.id, k])),
     trajStart,
+    trajLine,
+    lineCount: lineIdx.size,
     posStop,
     posTraj,
     posDistM,

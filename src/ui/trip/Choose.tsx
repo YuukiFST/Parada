@@ -3,7 +3,7 @@
  * localização" and "Escolher no mapa" first; and the map-pick and long-press panels.
  */
 import { useEffect, useState } from 'preact/hooks';
-import { searchIndex } from '../../state/app';
+import { network, searchIndex } from '../../state/app';
 import { sheetSnap } from '../../state/layout';
 import {
   goBack,
@@ -28,7 +28,9 @@ import {
 import type { ChooseEnd, Endpoint, TripParams } from '../../state/url';
 import { Empty, useResultCount, ViewHeader } from '../common';
 import { IconClose, IconLocate, IconPlace, IconSearch, IconStop } from '../icons';
-import { MAP_PIN_NAME, rememberPlace, type Point } from './planner';
+import { isLink, isPointText, parsePoint } from './coords';
+import { pinPoint } from './pin';
+import { insideNetworkArea, rememberPlace, type Point } from './planner';
 import type { Place } from './places';
 import { IconCrosshair, tripTo } from './shared';
 
@@ -72,6 +74,11 @@ type ChooseRoute = Extract<Route, { view: 'choose' }>;
 export function ChooseView({ r }: { r: ChooseRoute }) {
   const field = `choose:${r.end}` as const;
   const q = queryOf(field);
+  // Coordinates and links stay here: the field's query is written to the URL.
+  const [pointText, setPointText] = useState('');
+  const parsed = parsePoint(pointText);
+  const point =
+    parsed && insideNetworkArea(parsed) ? pinPoint(network.value, parsed.lat, parsed.lng) : null;
   const idx = searchIndex.value;
   const mod = placesModule.value;
   const [places, setPlaces] = useState<Place[] | null>(null);
@@ -111,16 +118,40 @@ export function ChooseView({ r }: { r: ChooseRoute }) {
           enterKeyHint="search"
           autoComplete="off"
           spellcheck={false}
-          placeholder="Ex.: UFMT ou Shopping…"
+          placeholder="Lugar, ponto ou coordenadas…"
           aria-label="Buscar ponto ou lugar"
-          value={q}
+          value={pointText || q}
           onFocus={ensurePlaces}
           onInput={(e) => {
-            setQuery(field, e.currentTarget.value);
+            const text = e.currentTarget.value;
+            const isPoint = isPointText(text) || parsePoint(text) !== null;
+            setPointText(isPoint ? text : '');
+            setQuery(field, isPoint ? '' : text);
           }}
         />
       </div>
       <ul class="list" aria-label="Resultados">
+        {point && (
+          <li>
+            <button
+              type="button"
+              class="row"
+              onClick={() =>
+                choose(r.end, ctx, { kind: 'mapa', lat: point.lat, lng: point.lng }, point)
+              }
+            >
+              <span class="row-icon" aria-hidden="true">
+                <IconPlace size={20} stroke={1.5} />
+              </span>
+              <span class="row-main">
+                <span>Usar este local</span>
+                <span class="muted small">
+                  <span translate={false}>{point.name}</span> · {point.detail}
+                </span>
+              </span>
+            </button>
+          </li>
+        )}
         {hereRow && (
           <li>
             <button
@@ -221,6 +252,13 @@ export function ChooseView({ r }: { r: ChooseRoute }) {
           </li>
         )}
       </ul>
+      {parsed && !point && <Empty>Este lugar fica fora da área das linhas da MTU.</Empty>}
+      {!parsed && isLink(pointText) && (
+        <Empty>
+          Este link não traz as coordenadas. Copie as coordenadas do lugar no app de mapas e cole
+          aqui, ou escolha no mapa.
+        </Empty>
+      )}
       {q.trim() && mod && places && merged.length === 0 && (
         <Empty>Nenhum ponto ou lugar encontrado para “{q.trim()}”. Tente parte do nome.</Empty>
       )}
@@ -260,7 +298,7 @@ export function MapPickPanel() {
     const c = mapBridge.center();
     pickMode.value = null;
     if (!c) return;
-    const at: Point = { lat: c.lat, lng: c.lng, name: MAP_PIN_NAME };
+    const at: Point = pinPoint(network.peek(), c.lat, c.lng);
     const e: Endpoint = { kind: 'mapa', lat: c.lat, lng: c.lng };
     // From a chooser: its entry is consumed. From a trip list or "Ir para": a new view.
     const fromChooser = route.peek().view === 'choose';
@@ -268,7 +306,7 @@ export function MapPickPanel() {
   };
   return (
     <div class="map-card is-pick">
-      <p>Mova o mapa até o local no centro</p>
+      <p>Aproxime e mova o mapa até o local ficar na mira</p>
       <div class="actions">
         <button type="button" class="btn pick-confirm" onClick={confirm}>
           Confirmar este local

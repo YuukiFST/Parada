@@ -21,15 +21,11 @@ import { locStatus, requestLocation, userPos } from '../../state/location';
 import {
   accuracyText,
   distM,
-  moreText,
   MOVED_M,
-  optionKey as keyOf,
-  OPTIONS_SHOWN,
   ridesOf,
   stopRest,
   walkMin,
-  walkText,
-  WALK_KEY,
+  optionKey,
 } from '../../state/plan';
 import { navigate } from '../../state/router';
 import {
@@ -44,6 +40,7 @@ import { RAISED_WALK_M, type ChooseEnd, type Endpoint } from '../../state/url';
 import { Empty, LineBadge, Loading, RouteLink, useResultCount, ViewHeader } from '../common';
 import { IconChevron, IconSwap } from '../icons';
 import { LocationNoteSlot as LocationNote } from '../location/lazy';
+import { PIN_DETAIL } from './pin';
 import { TripDetail } from './TripDetail';
 import {
   DEFAULT_WALK_M,
@@ -75,12 +72,18 @@ import {
   tripTo,
   type TripRoute,
 } from './shared';
+import type { Itinerary } from '../../plan';
+import { shownM } from './options';
 
 /** A bus reaching the plan's lines this soon after a night plan re-plans it once. */
 const LATE_BUS_REPLAN_MS = 60_000;
 
 /** "Você já está perto": the destination is this close to the origin (straight line). */
 const ALREADY_CLOSE_M = 150;
+/** Rows drawn at first and added each time the list's end comes on screen. */
+const ROWS_STEP = 10;
+/** First-leg lines asked live for the drawn rows; the rows of any other line show the timetable. */
+const LIVE_LINES_MAX = 8;
 /** Stops drawn around the destination by "Ver pontos perto de <destino>". */
 const NEAR_DEST_M = 800;
 
@@ -142,7 +145,7 @@ export function TripView({ r }: { r: TripRoute }) {
     setNonce((n) => n + 1),
   );
   if (r.option && plan) {
-    const it = plan.planned.result.itineraries.find((i) => keyOf(i) === r.option);
+    const it = plan.planned.result.itineraries.find((x) => optionKey(x) === r.option);
     if (it) return <TripDetail r={r} plan={plan} it={it} toName={nameOf(toRes)} />;
   }
   return (
@@ -201,19 +204,17 @@ function TripList({
   const sch = schedules.value;
   const now = clock.value;
   const order = useOrder(plan?.planned ?? null, sch);
-  const [all, setAll] = useState(false);
+  const [rows, setRows] = useState(ROWS_STEP);
+  useEffect(() => setRows(ROWS_STEP), [plan]);
   const [nearDest, setNearDest] = useState(false);
-  const options = plan ? optionsAt(plan.planned, sch, now) : [];
-  const byKey = new Map(options.map((o) => [o.key, o]));
-  const ordered = order.map((k) => byKey.get(k)).filter((o): o is OptionLive => !!o);
   const close = plan && plan.planned.result.directM < ALREADY_CLOSE_M;
-  const list = close ? ordered.filter((o) => o.walkOnly) : ordered;
-  const shown = all ? list : list.slice(0, OPTIONS_SHOWN);
+  const list = close ? order.filter((it) => it.walkOnly) : order;
+  const shown = optionsAt(list.slice(0, rows), sch, now);
   const toName = nameOf(toRes);
 
-  // Live positions: the first-leg lines of the shown options (at most 4).
+  // Live positions: the first-leg lines of the drawn rows.
   const linesKey = [...new Set(shown.flatMap((o) => (o.firstLine ? [o.firstLine] : [])))]
-    .slice(0, 4)
+    .slice(0, LIVE_LINES_MAX)
     .join(',');
   useEffect(() => {
     tripLines.value = linesKey ? linesKey.split(',') : [];
@@ -455,7 +456,7 @@ function TripList({
       )}
       {close && list[0] && (
         <p class="hint">
-          Você já está perto: {walkMin(list[0].it.totals.walkS)}
+          Você já está perto: {walkMin(list[0].totals.walkS)}
           {NBSP}min a pé.
         </p>
       )}
@@ -467,10 +468,8 @@ function TripList({
           ))}
         </ol>
       )}
-      {!all && list.length > shown.length && (
-        <button type="button" class="link-btn more-btn" onClick={() => setAll(true)}>
-          {moreText(list.length - shown.length)}
-        </button>
+      {list.length > shown.length && (
+        <MoreRows key={rows} onNear={() => setRows(rows + ROWS_STEP)} />
       )}
       {list.length > 0 && (
         <p class="footnote">
@@ -486,10 +485,14 @@ function TripList({
  * The list's lead line when nothing runs tonight: when the first bus option leaves on the next
  * service. A walk listed above it is the faster answer and needs no lead.
  */
-function NightLead({ plan, list }: { plan: PlanState; list: OptionLive[] }) {
-  const next = plan.planned.result.nextService;
-  const buses = list.filter((o) => !o.walkOnly);
-  if (!next || !buses.length || buses.some((o) => !o.live.startsLater)) return null;
+function NightLead({ plan, list }: { plan: PlanState; list: readonly Itinerary[] }) {
+  if (!plan.planned.result.nextService) return null;
+  const buses = optionsAt(
+    list.filter((it) => !it.walkOnly),
+    schedules.value,
+    clock.value,
+  );
+  if (!buses.length || buses.some((o) => !o.live.startsLater)) return null;
   // The rows' own first departures (`planOnce` sets `firstDepartureMs` to the same at plan time;
   // the rows are recomputed every tick, so they stay the source).
   const first = Math.min(...buses.map((o) => o.live.startsLater!.departureMs));
@@ -501,6 +504,20 @@ function NightLead({ plan, list }: { plan: PlanState; list: OptionLive[] }) {
         : `Sem ônibus agora para esse trajeto. A primeira opção sai às ${clockText(first)}.`}
     </p>
   );
+}
+
+/** The end of the drawn rows: asks for more as it comes on screen, since drawn rows are polled. */
+function MoreRows({ onNear }: { onNear: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const io = new IntersectionObserver((seen) => seen.some((e) => e.isIntersecting) && onNear(), {
+      root: document.getElementById('painel'),
+      rootMargin: '100px',
+    });
+    io.observe(ref.current!);
+    return () => io.disconnect();
+  }, []);
+  return <div ref={ref} />;
 }
 
 const originOf = (r: TripRoute): Endpoint => r.from ?? AQUI;
@@ -564,6 +581,7 @@ function EndpointBlock({
           <span class="endpoint-val">
             <span translate={false}>{fromName}</span>
             {approx && <span class="muted small">{approx}</span>}
+            {originOf(r).kind === 'mapa' && <span class="muted small">{PIN_DETAIL}</span>}
           </span>
         </RouteLink>
         <RouteLink
@@ -572,8 +590,9 @@ function EndpointBlock({
           aria-label={`Destino: ${toName}. Alterar destino.`}
         >
           <span class="endpoint-key muted">Para</span>
-          <span class="endpoint-val" translate={false}>
-            {toName}
+          <span class="endpoint-val">
+            <span translate={false}>{toName}</span>
+            {r.to.kind === 'mapa' && <span class="muted small">{PIN_DETAIL}</span>}
           </span>
         </RouteLink>
       </div>
@@ -585,6 +604,9 @@ function EndpointBlock({
 }
 
 // ---------------------------------------------------------------- one option
+
+/** A ride past the end point (`passesTerminal`): no source confirms that the rider may stay aboard. */
+const UNCONFIRMED = 'Passa do ponto final, não confirmado: confirme com o motorista';
 
 function TripOptionRow({ o, n, r }: { o: OptionLive; n: number; r: TripRoute }) {
   const net = network.value!;
@@ -613,15 +635,15 @@ function TripOptionRow({ o, n, r }: { o: OptionLive; n: number; r: TripRoute }) 
   const rides = ridesOf(o.it);
   const first = rides[0]!;
   const board = net.stopById.get(first.boardStopId);
-  const firstWalk = o.it.legs[0]?.kind === 'walk' ? o.it.legs[0].durationS : 0;
   const dep = rowDeparture(o.live);
   const arrival = arrivalOf(o.live, clock.peek());
   const provavel = isProvavel(o.live);
+  const unconfirmed = rides.some((x) => x.passesTerminal);
   const transfers = o.transfers;
   const label =
     `Opção ${n}: linha ${first.lineNumber} para ${first.headsign}, do ponto ${stopRest(board?.nome ?? first.boardStopId)}` +
     `${dep ? `, ${departureSpoken(dep)}` : ''}${arrival.startSpoken ? `; ${arrival.startSpoken}` : ''}. ` +
-    `${firstWalk < 60 ? 'Você está no ponto' : `${walkMin(firstWalk)} minutos a pé até o ponto`}. ` +
+    `${shownM(o.walkM) ? `${walkMin(o.it.totals.walkS)} minutos a pé no total, ${spokenDistance(o.walkM)}` : 'Sem caminhada'}. ` +
     (arrival.startSpoken
       ? `${arrival.spoken[0]!.toUpperCase()}${arrival.spoken.slice(1)}`
       : arrival.spoken) +
@@ -630,7 +652,8 @@ function TripOptionRow({ o, n, r }: { o: OptionLive; n: number; r: TripRoute }) 
           .slice(1)
           .map((x) => x.lineNumber)
           .join(' e ')}.`
-      : '.');
+      : '.') +
+    (unconfirmed ? ` ${UNCONFIRMED}.` : '');
   return (
     <li>
       <RouteLink class="row trip-option" to={to} aria-label={label}>
@@ -660,7 +683,7 @@ function TripOptionRow({ o, n, r }: { o: OptionLive; n: number; r: TripRoute }) 
             </span>
           )}
           <span class="muted small meta">
-            <span>{walkText(firstWalk)}</span>
+            <span class="num">{shownM(o.walkM) ? `${metres(o.walkM)} a pé` : 'sem caminhada'}</span>
             <span aria-hidden="true">·</span>
             <span class="num">{arrival.text}</span>
             {transfers > 0 && (
@@ -684,6 +707,7 @@ function TripOptionRow({ o, n, r }: { o: OptionLive; n: number; r: TripRoute }) 
               </>
             )}
           </span>
+          {unconfirmed && <span class="small">{UNCONFIRMED}</span>}
         </span>
         {dep && (
           <span class="row-end trip-dep">
@@ -699,5 +723,3 @@ const spokenDistance = (m: number): string =>
   m >= 1000
     ? `${(Math.round(m / 100) / 10).toLocaleString('pt-BR')} quilômetro${m >= 2000 ? 's' : ''}`
     : `${Math.round(m / 10) * 10} metros`;
-
-export { WALK_KEY };

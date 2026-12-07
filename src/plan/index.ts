@@ -6,7 +6,7 @@ export {
   type PlanIndex,
   type PlanIndexOptions,
 } from './index-build';
-export { planTrips, DEFAULT_LIMIT, DEFAULT_MAX_TRANSFERS, DEFAULT_MAX_WALK_M } from './router';
+export { planTrips, DEFAULT_MAX_TRANSFERS, DEFAULT_MAX_WALK_M } from './router';
 export { stopsServing } from './router-stops';
 export { enrichWithLive } from './router-live';
 export { DEFAULT_ROUTER_PARAMS, DEFAULT_WALK, type RouterParams } from './router-time';

@@ -22,16 +22,12 @@ import {
 } from '../../plan';
 import { clockOffsetMs, getEngine, network, offlineNow, schedules } from '../../state/app';
 import { locStatus, userPos } from '../../state/location';
-import {
-  orderOptions,
-  optionKey,
-  ridesOf,
-  OPTIONS_PLANNED,
-  type OptionOrder,
-} from '../../state/plan';
+import { optionKey, ridesOf } from '../../state/plan';
 import { recents, saved } from '../../state/trip';
 import type { Endpoint } from '../../state/url';
 import { isInferred } from '../../state/vehicles';
+import { orderByWalking, type TripOrder } from './options';
+import { pinPoint } from './pin';
 import { placeById, type Place } from './places';
 
 export const DEFAULT_WALK_M = 800;
@@ -56,7 +52,6 @@ export type Resolution =
   | { state: 'unknown' }
   | { state: 'loading' };
 
-export const MAP_PIN_NAME = 'Local no mapa';
 const SAVED_NAME = { casa: 'Casa', trabalho: 'Trabalho' } as const;
 
 /** Places looked up by id this session (a cold `lugar:` link needs the index). */
@@ -90,7 +85,9 @@ export function resolveNow(e: Endpoint, net: Network | null): Resolution | null 
         : { state: 'unknown' };
     }
     case 'mapa':
-      return { state: 'ok', at: { lat: e.lat, lng: e.lng, name: MAP_PIN_NAME } };
+      // Named by its nearest stop after a reload, so it waits for the network.
+      if (!net) return { state: 'loading' };
+      return { state: 'ok', at: pinPoint(net, e.lat, e.lng) };
     case 'casa':
     case 'trabalho': {
       const p = saved.value[e.kind];
@@ -214,7 +211,6 @@ export function planOnce(
     from,
     to,
     maxWalkM: walkM,
-    limit: OPTIONS_PLANNED + 1,
     schedules: sch,
     departAtMs: at,
     pace: paceNow(net, sch, at),
@@ -246,7 +242,7 @@ export const planTrajetos = (p: Planned): Set<string> =>
 // ---------------------------------------------------------------- live values
 
 /** A trip option with its values at `now`. */
-export interface OptionLive extends OptionOrder {
+export interface OptionLive extends TripOrder {
   it: Itinerary;
   live: LiveItinerary;
 }
@@ -299,12 +295,16 @@ export const tripRange = (live: LiveItinerary, now: number): { lo: number; hi: n
   };
 
 /**
- * Options with live values and their order (the order is the caller's to keep fixed). Always
+ * Options with their live values (the order is the caller's to keep fixed). Always
  * enriched at the real now: a next-day option says when it starts (`startsLater`) and keeps the
  * wait out of its duration.
  */
-export function optionsAt(planned: Planned, sch: Schedules | null, now: number): OptionLive[] {
-  return planned.result.itineraries.map((it) => {
+export function optionsAt(
+  its: readonly Itinerary[],
+  sch: Schedules | null,
+  now: number,
+): OptionLive[] {
+  return its.map((it) => {
     const live = it.walkOnly ? walkLive(it, now) : liveOf(it, sch, now);
     const first = ridesOf(it)[0];
     const range = tripRange(live, now);
@@ -316,6 +316,7 @@ export function optionsAt(planned: Planned, sch: Schedules | null, now: number):
       // A later start ranks after tonight's options: what counts for the rider is the arrival.
       loS: range.lo + startOffsetS(live, now),
       hiS: range.hi + startOffsetS(live, now),
+      arriveMs: live.arriveEstMs,
       firstLine: first?.lineId ?? '',
       boardStopId: first?.boardStopId ?? '',
       it,
@@ -328,10 +329,13 @@ export function optionsAt(planned: Planned, sch: Schedules | null, now: number):
 const startOffsetS = (live: LiveItinerary, now: number): number =>
   live.startsLater ? Math.max(0, (live.startsLater.leaveAtMs - now) / 1000) : 0;
 
-/** The list order, computed once per plan (rows never jump under a thumb). */
-export function useOrder(planned: Planned | null, sch: Schedules | null): string[] {
+/** The options in list order, computed once per plan (rows never jump under a thumb). */
+export function useOrder(planned: Planned | null, sch: Schedules | null): Itinerary[] {
   return useMemo(
-    () => (planned ? orderOptions(optionsAt(planned, sch, planned.at)).map((o) => o.key) : []),
+    () =>
+      planned
+        ? orderByWalking(optionsAt(planned.result.itineraries, sch, planned.at)).map((o) => o.it)
+        : [],
     // Deps: once per plan
     [planned],
   );

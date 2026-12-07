@@ -1,19 +1,17 @@
 /**
- * Pruning and ranking of candidate itineraries so the list a rider sees is short and useful.
+ * Which candidate itineraries are options for the rider, and in what order.
  */
 import { KX, KY } from './index-build';
 import type { QueryCtx } from './router-time';
 import type { Itinerary, LatLng, RideLeg } from './types';
 
-/** Times within this many seconds count as equal when one option walks clearly less. */
-export const SAME_TIME_S = 180;
-/** "Clearly less walking" for the rule above, street metres. */
-export const LESS_WALK_M = 150;
-/** An extra transfer must save at least this much time to be shown. */
-export const TRANSFER_MUST_SAVE_S = 300;
-/** Options slower than the fastest by more than this factor and this margin are dropped. */
-export const MAX_SLOWER_FACTOR = 1.5;
-export const MAX_SLOWER_S = 900;
+/**
+ * Two ways to ride the same lines are two options only when the one that walks more arrives at
+ * least `VARIANT_SOONER_S` earlier and walks at least `VARIANT_WALK_M` more. A smaller walk
+ * difference keeps the sooner one, a smaller time difference the one that walks less.
+ */
+export const VARIANT_WALK_M = 100;
+export const VARIANT_SOONER_S = 300;
 /** The walk-only option is listed up to this street distance (spec: "A pé" at 2 km or less). */
 export const WALK_OPTION_MAX_M = 2000;
 /**
@@ -27,11 +25,9 @@ export const LONG_WALK_DETOUR = 1.68;
 export const BACKTRACK_M = 300;
 /**
  * An itinerary whose first ride rides away is dropped when an itinerary without that detour is
- * at most this much slower; otherwise it stays, with `BACKTRACK_COST_PER_M` added to its cost.
+ * at most this much slower.
  */
 export const BACKTRACK_TOLERANCE_S = 600;
-/** Ranking seconds per metre ridden away: riding it twice (away and back) at 18 km/h. */
-export const BACKTRACK_COST_PER_M = 2 / 5;
 
 function rides(it: Itinerary): RideLeg[] {
   return it.legs.filter((l): l is RideLeg => l.kind === 'ride');
@@ -70,94 +66,101 @@ export function firstRideAwayM(ctx: QueryCtx, it: Itinerary, to: LatLng): number
   return distM(ctx, first.alightStopId, to) - distM(ctx, first.boardStopId, to);
 }
 
-/** Does a make b not worth showing? */
-function dominates(a: Itinerary, b: Itinerary): boolean {
-  const ta = a.totals;
-  const tb = b.totals;
-  if (ta.transfers > tb.transfers) return false;
-  const plain =
-    ta.durationS <= tb.durationS &&
-    ta.walkM <= tb.walkM &&
-    (ta.durationS < tb.durationS || ta.walkM < tb.walkM || ta.transfers < tb.transfers);
-  if (plain) return true;
-  if (ta.durationS <= tb.durationS + SAME_TIME_S && ta.walkM <= tb.walkM - LESS_WALK_M) return true;
-  return (
-    ta.transfers < tb.transfers &&
-    tb.durationS > ta.durationS - TRANSFER_MUST_SAVE_S &&
-    tb.walkM >= ta.walkM - LESS_WALK_M
-  );
-}
-
+/** By public number, as the rider reads it: two lines numbered 409 would make two equal rows. */
 function lineKey(it: Itinerary): string {
   return rides(it)
-    .map((r) => r.lineId)
+    .map((r) => r.lineNumber)
     .join('>');
 }
 
+/** Walking all the way at `LONG_WALK_DETOUR`: no bus trip this slow is listed. */
+export function longWalkSeconds(ctx: QueryCtx, walkAll: Itinerary): number {
+  return (walkAll.totals.walkS * LONG_WALK_DETOUR) / ctx.walk.detourFactor;
+}
+
+export interface RankOptions {
+  directWalkM: number;
+  to: LatLng;
+  /** Seconds to arrive on the timetable's own departures; absent: the average-wait estimate. */
+  timeS?: ReadonlyMap<Itinerary, number>;
+  /** Evaluation only (scripts/eval/plan-options.ts): which rule removed an itinerary. */
+  onDrop?: (it: Itinerary, rule: string) => void;
+}
+
+/** The ways to ride one sequence of lines that a rider would tell apart, least walking first. */
+function variants(
+  same: Itinerary[],
+  time: (it: Itinerary) => number,
+  drop: (it: Itinerary) => void,
+): Itinerary[] {
+  const kept: Itinerary[] = [];
+  for (const it of same.sort((a, b) => a.totals.walkM - b.totals.walkM || time(a) - time(b))) {
+    const last = kept.at(-1);
+    if (last && time(it) > time(last) - VARIANT_SOONER_S) {
+      drop(it);
+      continue;
+    }
+    if (last && it.totals.walkM < last.totals.walkM + VARIANT_WALK_M) drop(kept.pop()!);
+    kept.push(it);
+  }
+  return kept;
+}
+
 /**
- * Drop invalid itineraries and bus trips not faster than walking all the way, drop a first ride
- * that rides away from the destination when a comparable itinerary does not, keep one per
- * sequence of lines, filter dominated ones, keep the best direct option and the walk-only one
- * when it is offered, sort by ranking cost and cut to `limit`.
+ * The options among candidates with the same number of buses: every distinct one, no cap (owner,
+ * 2026-12-06), least walking first, then soonest. Out go invalid trips, those not faster than
+ * walking all the way, and a first ride away from the destination when a comparable trip does not
+ * ride away. `planTrips` asks for one more bus only when this leaves no bus trip.
  *
  * `walkAll` is the walk-only itinerary, always computed: no bus trip that is slower is listed,
  * whatever the distance. It is offered itself up to `WALK_OPTION_MAX_M`, or when no bus trip is
- * left (walking is then the honest answer).
+ * left (walking is then the honest answer), and comes last.
  */
 export function rankItineraries(
   ctx: QueryCtx,
   candidates: Itinerary[],
   walkAll: Itinerary,
-  opts: { directWalkM: number; to: LatLng; limit: number },
+  opts: RankOptions,
 ): Itinerary[] {
-  const longWalkS = (walkAll.totals.walkS * LONG_WALK_DETOUR) / ctx.walk.detourFactor;
-  const byLines = new Map<string, Itinerary>();
+  const longWalkS = longWalkSeconds(ctx, walkAll);
+  const time = (it: Itinerary) => opts.timeS?.get(it) ?? it.totals.durationS;
+  const byLines = new Map<string, Itinerary[]>();
   let useful = 0;
   for (const it of candidates) {
     if (!isUseful(ctx, it, opts.directWalkM, opts.to)) continue;
     useful++;
-    if (it.totals.durationS >= longWalkS) continue;
+    if (Math.max(time(it), it.totals.durationS) >= longWalkS) {
+      opts.onDrop?.(it, 'mais lenta que andar');
+      continue;
+    }
     const key = lineKey(it);
-    const cur = byLines.get(key);
-    if (!cur || it.cost < cur.cost) byLines.set(key, it);
+    const same = byLines.get(key);
+    if (same) same.push(it);
+    else byLines.set(key, [it]);
   }
-  let buses = [...byLines.values()];
-  const away = new Map(buses.map((it) => [it, firstRideAwayM(ctx, it, opts.to)]));
-  const straight = buses.filter((it) => away.get(it)! <= BACKTRACK_M);
-  buses = buses.filter((b) => {
-    const m = away.get(b)!;
-    if (m <= BACKTRACK_M) return true;
-    if (straight.some((a) => a.totals.durationS <= b.totals.durationS + BACKTRACK_TOLERANCE_S))
-      return false;
-    b.cost = Math.round(b.cost + m * BACKTRACK_COST_PER_M);
-    return true;
+  let buses = [...byLines.values()].flat();
+  const ridesAway = (it: Itinerary) => firstRideAwayM(ctx, it, opts.to) > BACKTRACK_M;
+  const straight = Math.min(...buses.filter((it) => !ridesAway(it)).map(time));
+  buses = buses.filter((it) => {
+    if (straight > time(it) + BACKTRACK_TOLERANCE_S || !ridesAway(it)) return true;
+    opts.onDrop?.(it, 'afasta do destino');
+    return false;
   });
+  const left = new Set(buses);
+  buses = [...byLines.values()].flatMap((same) =>
+    variants(
+      same.filter((it) => left.has(it)),
+      time,
+      (it) => opts.onDrop?.(it, 'mesmas linhas, sem ganho'),
+    ),
+  );
+  buses.sort((a, b) => a.totals.walkM - b.totals.walkM || time(a) - time(b));
   // Walking is listed within its 2 km, when it beats the fastest bus trip left, or when every bus
   // trip found was slower than a long walk; never for a destination no bus reaches (27 km on foot
   // is not an answer).
-  const fastestBus = Math.min(...buses.map((b) => b.totals.durationS));
   const walkOnly =
     opts.directWalkM <= WALK_OPTION_MAX_M ||
-    (buses.length > 0 && walkAll.totals.durationS < fastestBus) ||
-    (buses.length === 0 && useful > 0)
-      ? walkAll
-      : null;
-  const pool = walkOnly ? [...buses, walkOnly] : buses;
-  if (pool.length === 0) return [];
-  const bestDirect = pool
-    .filter((i) => !i.walkOnly && i.totals.transfers === 0)
-    .reduce<Itinerary | null>((m, i) => (m && m.cost <= i.cost ? m : i), null);
-  const fastest = Math.min(...pool.map((i) => i.totals.durationS));
-  const limitS = Math.max(fastest * MAX_SLOWER_FACTOR, fastest + MAX_SLOWER_S);
-  const kept = pool.filter(
-    (b) =>
-      b === bestDirect ||
-      b === walkOnly ||
-      (b.totals.durationS <= limitS && !pool.some((a) => a !== b && dominates(a, b))),
-  );
-  kept.sort((a, b) => a.cost - b.cost);
-  const out = [bestDirect, walkOnly].filter((i): i is Itinerary => i !== null);
-  const limit = Math.max(opts.limit, out.length);
-  for (const it of kept) if (out.length < limit && !out.includes(it)) out.push(it);
-  return out.sort((a, b) => a.cost - b.cost);
+    (buses.length > 0 && walkAll.totals.durationS < Math.min(...buses.map(time))) ||
+    (buses.length === 0 && useful > 0);
+  return walkOnly ? [...buses, walkAll] : buses;
 }

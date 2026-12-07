@@ -40,6 +40,9 @@ import {
 import * as ml from './maplibre';
 import { DIR_KEYS, readPalette, type MapPalette } from './palette';
 
+/** From this zoom on the tiles name every street, not only the avenues. */
+const STREET_NAMES_ZOOM = 14;
+
 const SRC = {
   veh: 'parada-veh',
   stops: 'parada-stops',
@@ -984,12 +987,18 @@ export function mountMap(container: HTMLElement): () => void {
         safeTop: safeTop.value,
         cardPx: mapCardPx.value,
       });
+      const el = map.getContainer();
+      const x = (padding.left + el.clientWidth - padding.right) / 2;
+      const y = (padding.top + el.clientHeight - padding.bottom) / 2;
+      // The pick crosshair marks the map's centre, the point "Confirmar este local" takes.
+      const root = document.documentElement.style;
+      root.setProperty('--pick-x', `${x}px`);
+      root.setProperty('--pick-y', `${y}px`);
       if (!padded) {
         padded = true;
         map.setPadding(padding);
         return;
       }
-      const el = map.getContainer();
       // A resize reaches this effect before MapLibre's own resize observer: measure first, or a
       // fit would use the old size (and fail to fit when the new padding is wider than it).
       if (
@@ -997,10 +1006,7 @@ export function mountMap(container: HTMLElement): () => void {
         el.clientHeight !== map.getCanvas().clientHeight
       )
         map.resize();
-      const center = map.unproject([
-        (padding.left + el.clientWidth - padding.right) / 2,
-        (padding.top + el.clientHeight - padding.bottom) / 2,
-      ]);
+      const center = map.unproject([x, y]);
       map.jumpTo({ center, padding });
       if (reframe) reframe();
       else if (route.peek().view === 'vehicle' && following.peek()) followedId = '';
@@ -1085,7 +1091,24 @@ export function mountMap(container: HTMLElement): () => void {
     const c = map.getCenter();
     return { lat: c.lat, lng: c.lng };
   };
-  disposers.push(() => (mapBridge.center = () => null));
+  mapBridge.streets = () => {
+    if (map.getZoom() < STREET_NAMES_ZOOM) return [];
+    const vector = Object.entries(map.getStyle().sources).filter(([, s]) => s.type === 'vector');
+    return vector.flatMap(([id]) =>
+      map.querySourceFeatures(id, { sourceLayer: 'transportation_name' }).flatMap((f) => {
+        const name: unknown = f.properties.name;
+        const g = f.geometry;
+        if (typeof name !== 'string') return [];
+        if (g.type === 'LineString') return [{ name, line: g.coordinates.flat() }];
+        if (g.type !== 'MultiLineString') return [];
+        return g.coordinates.map((c: number[][]) => ({ name, line: c.flat() }));
+      }),
+    );
+  };
+  disposers.push(() => {
+    mapBridge.center = () => null;
+    mapBridge.streets = () => [];
+  });
 
   let lastCommand = 0;
   disposers.push(

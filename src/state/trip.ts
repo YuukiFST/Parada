@@ -155,8 +155,15 @@ export const listAnnounce = signal<{ view: string; text: string } | null>(null);
 export const pickMode = signal<{ end: ChooseEnd; ctx: TripParams } | null>(null);
 /** A long press (or right click) on the map: the card with "Ir para cá" and "Sair daqui". */
 export const pressedAt = signal<{ lat: number; lng: number } | null>(null);
-/** The map's centre, set by the map controller once it mounts. */
-export const mapBridge = { center: (): { lat: number; lng: number } | null => null };
+/** What the trip views ask the map, set by the map controller once it mounts. */
+export const mapBridge = {
+  center: (): { lat: number; lng: number } | null => null,
+  /**
+   * Named streets in the tiles already loaded, flat [lng, lat, ...]; empty when zoomed out, where
+   * the tiles name only the avenues.
+   */
+  streets: (): { name: string; line: number[] }[] => [],
+};
 
 // ---------------------------------------------------------------- lazy chunks
 

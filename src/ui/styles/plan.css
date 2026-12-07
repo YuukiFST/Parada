@@ -27,6 +27,10 @@
 .actions .link-btn {
   margin: 0;
 }
+/* "Confirmar este local" and "Cancelar" share one row from 360 px up. */
+.is-pick .actions .btn {
+  padding-inline: var(--space-3);
+}
 .empty .actions {
   margin-top: var(--space-2);
 }

@@ -15,10 +15,10 @@ It is a round-based search in the spirit of RAPTOR, run backwards from the desti
    It keeps the best "alight here and finish" value seen so far and writes, for each earlier stop, the cost of boarding there: expected wait plus in-vehicle time plus that best finish.
    Riding is therefore only forward along a trajeto's stop order; the opposite direction is a different trajeto and is never ridden backwards.
 3. Between rounds, each stop's boarding cost spreads to itself (same-stop transfer) and to its walking neighbours (within 250 m), plus a transfer time and a transfer penalty.
-4. Forward pass: for every stop within walking reach of the origin and every trajeto serving it, the router scans forward and keeps, per first trajeto and per number of transfers, the cheapest way to finish.
-   Parent pointers left by the rounds rebuild the rest of the chain.
+4. Forward pass: for every stop within walking reach of the origin and every trajeto serving it, the router scans forward and keeps the cheapest direct ride per trajeto.
+   Two-bus trips come from `router-pairs.ts`, which keeps the best way to ride every pair of lines; trips with two transfers follow the parent pointers left by the rounds.
 5. Every candidate is rebuilt leg by leg with real times: the walk, the wait at the hour the rider actually reaches the stop, the ride, the transfer.
-6. Pruning and ranking (below) cut the list to at most five itineraries.
+6. The option rule (below) says which of them the rider sees.
 
 The backward labels also power `stopsServing`: the same forward pass, grouped by boarding stop and by line, lists the stops near the rider that reach the destination.
 
@@ -67,12 +67,12 @@ Walking is the straight line times 1.3 at 1.2 m/s, as the task fixed; it is not 
 
 ### Pruning and ranking
 
+Since 2026-12-06 (last section): every way with the fewest buses, no cap, least walking first in steps of 100 m.
+
 1. Dropped outright: walking at least as much as walking straight to the destination; a bus trip slower than the walk-only trip; a ride back to its own stop; a transfer to the same line; a last ride that ends no closer to the destination than it starts.
-2. One itinerary per sequence of lines: alternatives that only board one stop earlier or later collapse into the cheapest.
-3. Dominance: A removes B when A has no more transfers and is no slower and walks no more; when A is at most 3 min slower but walks at least 150 m less; or when B has more transfers and saves less than 5 min without walking clearly less.
-4. Options more than 50 % and more than 15 min slower than the fastest are dropped.
-5. The best direct option and the walk-only option (when the destination is within `maxWalkM`) are always kept.
-6. Order by ranking cost (time plus extra walking weight plus transfer penalty), at most `limit` (5).
+2. Dropped when its first ride goes more than 300 m away from the destination and a trip without that detour is at most 10 min slower.
+3. The same line numbers in the same order are one option, unless a second way of riding them arrives at least 5 min earlier and walks at least 100 m more.
+4. One more bus is searched only when no bus trip is left with fewer.
 
 ### Live enrichment
 
@@ -171,7 +171,6 @@ The three worst results the evaluation flags:
 
 Other limits:
 
-- The ranking cost depends on estimated waits, not on the next real bus: the order can change once `enrichWithLive` shows the actual next departures.
 - Walking is a straight line times 1.3: a river, a highway or a fenced campus between the rider and the stop is not seen.
   A walking transfer across the Rio Cuiabá is checked only in the evaluation, against a hand-drawn river line (no case found).
 - Later legs pick their timetable hour from a distance guess; on long trips near the end of service a leg may be judged running when it is not, or the reverse.
@@ -326,3 +325,58 @@ Competitor categories ("Explorar a cidade") against our kinds, for the chips of 
 
 "Pronto atendimento" needs no new kind: `saude` places at importance 72 are UPA and policlínicas.
 For search, `src/plan/places-search.ts` (places engineer) should add `farmacia: ['farmacia', 'drogaria']` to `KIND_WORDS`, so typing "farmácia" lists them all.
+
+## 2026-12-06: which options are listed
+
+"Como chegar" listed too few ways to get there.
+The owner then set the rule: show every way with the fewest buses, none with more, least walking first.
+
+### Rule
+
+- **Fewest buses only.** Direct lines are searched first; two buses only when no direct trip is left, and never three (`maxTransfers` is 1 in the app).
+  A line with no departure in the next 3 h, or a trip slower than walking all the way, does not count as a way to get there.
+- **No cap.** Options differ by line numbers, or by stops that change the walk: the same lines are a second option when it arrives at least 5 min earlier and walks at least 100 m more.
+- **Least walking first, in steps of 100 m,** then the soonest arrival.
+  The step is the shown metres rounded down to the hundred (300 to 399 m are equal), so 370 m arriving in 15 min come before 350 m arriving in 26.
+  The row shows the real metres.
+  Each line, or pair of lines, is searched twice: the cheapest ride, and the one that walks least (`LEAST_WALK_RELUCTANCE`: a metre spared is worth up to 17 s on the bus).
+- **Slower than walking** is judged on the departures the rider will be shown, not on average waits (711 + 530 from Distrito to Tijucal averaged 35 min and took 162).
+- **Walking only** is listed as before.
+
+### Staying aboard where a line turns around
+
+Line 311 stops closest to IFMT on its way back, a few stops after its end point downtown, so no single trajeto joins Av. Historiador Rubens de Mendonça to IFMT within 800 m.
+The timetable shows that the same bus goes on: all 37 weekday arrivals of the "ida" meet a "volta" leaving the same stop in the same minute.
+A direct ride may therefore continue into the other direction when at least 95 % of the day's arrivals do so within 1 min (`throughTrajetos`).
+No source confirms that the rider may stay aboard, so the option row says "Passa do ponto final, não confirmado: confirme com o motorista" and the steps say "Continuação não confirmada".
+This rests on the timetable only: the recordings do not show a 311 or 340 at that moment.
+Two-bus trips and `stopsServing` do not use it.
+
+### Measured
+
+`node scripts/eval/plan-options.ts [--pairs] [--par=lat,lng:lat,lng]`: 60 pairs, Monday 2026-12-07 at 10:00, no bus on the road.
+
+| | Before | Now |
+| --- | --: | --: |
+| Pairs with 0 / 1 / 2 / 3 / 4 / 5 options | 1 / 27 / 22 / 9 / 1 / 0 | 1 / 16 / 11 / 5 / 4 / 1 |
+| Pairs with 6 or more | 0 | 22 |
+| Options per pair, p50 / p95 / max | 2 / 3 / 4 | 3 / 60 / 137 |
+| Pairs with a direct trip that also list a transfer | 18 of 30 | 0 of 30 |
+| Planning time, p50 / p95 / max, desktop | 0.7 / 1.5 / – ms | 0.6 / 2.6 / 5.4 ms |
+| Planning time, p50 / p95 / max, Chromium at 4× CPU | 2.8 / 5.4 / 62 ms | 2.4 / 11 / 35 ms |
+
+Fewest buses: 1 on 30 pairs, 2 on 28; one pair is walk-only and one has no route.
+
+Why options were missing before, by pairs listing fewer than five: the search kept one continuation per first trajeto and one second line per stop (51); the dominance filter (47); a first ride away from the destination (9); the "far slower" limit (3); the list's one option per first line and boarding stop (3).
+
+What the rule costs, on the 30 pairs with a direct line:
+
+- On 7, a hidden two-bus trip leaves at least 30 min sooner; on 8, one arrives at least 15 min sooner (median saving 19 min).
+  The worst is Pedra 90 to Centro: the direct 720 arrives in 129 min, 721 + 711 in 72.
+  The row shows when the direct bus leaves.
+- 184 listed options arrive both 30 min and 75 % later than the first to arrive; 179 of them are on two-bus lists.
+- 70 combinations are left out by the detour rule, almost all from Coxipó to CPA 4.
+
+A trip that lists more lines asks for more live positions: `data.trip_warm` went from 75,168 to 78,858 B in 5 min (one line listed before, three now).
+
+The list draws 10 rows and adds 10 when its end comes on screen; only drawn rows are recomputed each second, and only their first lines (at most 8) are asked live.
