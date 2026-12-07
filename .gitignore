@@ -35,3 +35,6 @@ fixtures/live/2026-12-05-noite/competitor.ndjson
 
 # Wrangler local state (wrangler dev / deploy --dry-run)
 .wrangler/
+
+# Continuous fleet recordings (docs/gravacao.md)
+gravacoes/
