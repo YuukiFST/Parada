@@ -81,3 +81,27 @@ matching), `display.ts` (prediction, hold, bearing, display state), `eta.ts`, `d
 Measured by `node scripts/eval/replay.ts <recording> [--json]`: section "invariants" in the
 text, `invariants` in the JSON (`scripts/eval/invariants.ts` documents every field). `views()`
 is sampled at 1 Hz between snapshots and compared with truth interpolated between fixes.
+
+## Learned times (seam, switched off)
+
+`engine.setStretchTimes(times | null)`, types in `stretch.ts`, exported by `index.ts`. Nothing calls
+it yet; without a call every prediction is bit for bit what it was (`node scripts/eval/replay.ts
+<recording> --json` gave byte-identical output on both Saturday recordings).
+
+- `times.profile(trajetoId, fromM, toM, nowMs)` returns `{ p10, p50, p90, n }` in seconds per metre,
+  stops included, for the hour and day type of `nowMs`. `p50` replaces the trajeto's own pace as the
+  prior of that 200 m stretch. `p10` and `p90` are accepted and not used yet: the range on screen
+  comes from the engine's measured error (`src/state/faixas.ts`).
+- `times.recent(trajetoId, fromM, toM, nowMs)` returns `{ pace, n, atMs }`, the pace of the last
+  passages. It pulls the prior by `n / (n + RECENT_PACE_PRIOR_N)` and is dropped after
+  `RECENT_PACE_MAX_AGE_MS`. `atMs` is on the device clock, like `VehicleFix.transmittedAt`.
+- Either lookup may be absent or return null for a stretch; that stretch keeps today's prior.
+- What the phone itself observed stays on top: the segment's own traversals and the bus's ratio.
+- The fleet factor scales the timetable only, so a profile is not corrected by it: publish profile
+  and recent pace together (`docs/aprendizado.md`).
+- Ids are those of the loaded network. A published file must be keyed by line, direction and
+  geometry and resolved to `trajeto.id` by the caller, since the MTU renumbers trajetos.
+- The lookups run for every stretch of every arrival, every second: an array read, no allocation.
+
+`RECENT_PACE_PRIOR_N` is a guess: tune it on the scoreboard, then prove the whole thing there
+(`docs/avaliacao-previsoes.md`) before any call ships, and run `pnpm eval:faixas --gravar` after.

@@ -166,6 +166,13 @@ export const VEHICLE_RATIO_MEMORY_S = 300;
 export const VEHICLE_RATIO_MIN = 0.8;
 export const VEHICLE_RATIO_MAX = 1.25;
 
+/**
+ * Learned times per stretch (stretch.ts): passages the profile is worth against the recent pace, and
+ * the age at which a recent pace is dropped. Not measured yet: tune on the scoreboard before use.
+ */
+export const RECENT_PACE_PRIOR_N = 3;
+export const RECENT_PACE_MAX_AGE_MS = 30 * 60 * 1000;
+
 // ── Arrivals ────────────────────────────────────────────────────────────────
 /** A stop up to this far behind the predicted position still counts as "not passed". */
 export const STOP_PASSED_TOL_M = 10;

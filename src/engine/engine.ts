@@ -14,6 +14,7 @@ import { getGeom, lateralM, pointAt } from './geometry';
 import { matchCore, type MatchResult } from './match';
 import { SpeedModel, type RemainingTime } from './model';
 import { Inferrer, type InferParams } from './infer';
+import type { StretchTimes } from './stretch';
 import { FeedHeading } from './heading';
 import { createDisplay } from './display';
 import { feedTrajetoResolver } from './feedTrajeto';
@@ -69,6 +70,11 @@ export interface EngineWithModel extends Engine {
   ): { lat: number; lng: number; distM: number | null } | null;
   /** Replace the cold-start pace prior (e.g. once schedules have loaded). */
   setPacePrior(prior: ReadonlyMap<string, number>): void;
+  /**
+   * Learned times per stretch (profile by hour and day type, recent pace) in place of the
+   * trajeto's own pace as the prior. null, the default, changes nothing (README, "Learned times").
+   */
+  setStretchTimes(times: StretchTimes | null): void;
   /** Match of the vehicle's latest fix at its transmittedAt (null when unmatched). */
   fixMatch(vehicleId: string): MatchedPosition | null;
   /**
@@ -489,6 +495,9 @@ export function createEngineImpl(network: Network, options: EngineOptions = {}):
     },
     setPacePrior(prior) {
       model.setPrior(prior);
+    },
+    setStretchTimes(times) {
+      model.setStretchTimes(times);
     },
     rideTime: (trajetoId, fromM, toM, nowMs) => model.remaining(trajetoId, fromM, toM, nowMs),
     etaTo(vehicleId, stopId, stopDistM, nowMs) {
