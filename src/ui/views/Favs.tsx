@@ -20,66 +20,43 @@ import {
   toggleFavStop,
   trackedCount,
 } from '../../state/app';
-import { NBSP } from '../../state/format';
 import { duplicatedNumbers, lineDirections, lineName } from '../../state/lines';
 import { clearRecents, recentViews } from '../../state/recents';
-import { countByLine, type BusCount } from '../../state/vehicles';
+import { countLine, countTexts } from '../../state/vehicles';
 import { FavButton, LineBadge, Loading, RouteLink, ViewHeader } from '../common';
 import { StopRow } from '../StopRow';
 
-/** Buses per line right now (`countByLine`); null until the fleet arrives. */
-function useLineCounts(): Map<string, BusCount> | null {
+/** The line view's count and words for the whole line; never a green dot offline or with a late feed. */
+function LiveMeta({ lineId }: { lineId: string }) {
   void trackedCount.value; // re-read every second, and once the fleet arrives
   const net = network.value;
   const eng = getEngine();
-  if (!net || !eng || !fleetLoaded.value) return null;
-  return countByLine(net, eng.views(clock.peek()));
-}
-
-/** "2 ao vivo · 1 com linha provável"; never "ao vivo" offline or with a late feed. */
-function LiveMeta({ c }: { c: BusCount | undefined | null }) {
   if (online.value && liveUnavailable.value) return <>posições indisponíveis</>;
   if (offlineNow()) return <>sem conexão</>;
-  if (!fleetLoaded.value) return <>buscando ônibus…</>;
+  if (!net || !eng || !fleetLoaded.value) return <>buscando ônibus…</>;
   if (feedStale.value) return <>posições atrasadas</>;
-  const live = c?.live ?? 0;
-  const probable = c?.probable ?? 0;
-  const old = c?.old ?? 0;
+  const c = countLine(net, eng.views(clock.peek()), lineId);
+  const texts = countTexts(c);
   // Buses also run without reporting their line: none found is not none running.
-  if (!live && !old && !probable) return <>nenhum ônibus localizado</>;
+  if (!texts.length) return <>nenhum ônibus localizado</>;
   return (
     <>
-      {live > 0 && (
-        <span>
-          <span class="live-dot" aria-hidden="true" />
-          {live}
-          {NBSP}ao vivo
+      {texts.map((text, i) => (
+        <span key={text}>
+          {i === 0 && c.running > 0 && <span class="live-dot" aria-hidden="true" />}
+          {text}
         </span>
-      )}
-      {old > 0 && (
-        <span>
-          {old}
-          {NBSP}com posição antiga
-        </span>
-      )}
-      {probable > 0 && (
-        <span>
-          ~{probable}
-          {NBSP}com linha provável
-        </span>
-      )}
+      ))}
     </>
   );
 }
 
 function FavLineRow({
   line,
-  count,
   live,
   onUnstar,
 }: {
   line: Line;
-  count?: BusCount | null | undefined;
   live: boolean;
   onUnstar?: (id: string) => void;
 }) {
@@ -96,7 +73,7 @@ function FavLineRow({
           {(dirs || live) && (
             <span class="meta muted small">
               {dirs && <span translate={false}>{dirs}</span>}
-              {live && <LiveMeta c={count} />}
+              {live && <LiveMeta lineId={line.id} />}
             </span>
           )}
         </span>
@@ -150,7 +127,6 @@ export function FavsView() {
   const net = network.value;
   const fav = favorites.value;
   const rec = recentViews.value;
-  const counts = useLineCounts();
   const [removed, setRemoved] = useUndo();
   if (!net)
     return (
@@ -214,13 +190,7 @@ export function FavsView() {
           </h3>
           <ul class="list" aria-label="Linhas favoritas">
             {lines.map((l) => (
-              <FavLineRow
-                key={l.id}
-                line={l}
-                count={counts?.get(l.id)}
-                live
-                onUnstar={unstarLine}
-              />
+              <FavLineRow key={l.id} line={l} live onUnstar={unstarLine} />
             ))}
           </ul>
         </section>

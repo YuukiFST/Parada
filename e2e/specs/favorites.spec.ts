@@ -54,7 +54,7 @@ test('favourite line and stop persist and open the app on Favoritos', async ({ p
   await expect(favLines(page)).toHaveCount(1);
   await expect(favLines(page).first().locator('.badge')).toHaveText('205');
   // The fake fleet runs 205: its live count, never offline words while connected.
-  await expect(favLines(page).first()).toContainText(/ao vivo|nenhum ônibus localizado/);
+  await expect(favLines(page).first()).toContainText(/ônibus (em operação|com|localizado)/);
   await expect(favStops(page)).toHaveCount(1);
   await expect(favStops(page).first()).toContainText(stopName);
   await expect(favStops(page).first().locator('.line-chip').first()).toBeVisible();

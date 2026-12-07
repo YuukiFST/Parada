@@ -7,6 +7,7 @@
  * for favourite lines only, the buses the feed already polls for the map. No request of its own.
  */
 import '../styles/lines.css';
+import { Fragment } from 'preact';
 import { useEffect } from 'preact/hooks';
 import type { Line, Network } from '../../core/types';
 import {
@@ -39,7 +40,7 @@ import { clearRecents, recentViews } from '../../state/recents';
 import { queryOf } from '../../state/router';
 import { holidayOf } from '../../data/holidays';
 import { formatClock } from '../../state/time';
-import { countByLine } from '../../state/vehicles';
+import { countLine, countTexts } from '../../state/vehicles';
 import {
   Empty,
   FavButton,
@@ -324,30 +325,31 @@ function SpanFact({ line }: { line: Line }) {
 }
 
 /**
- * "2 ao vivo" with the live dot, only while live data is arriving and current; buses on an
- * inferred line counted apart. Reads the 1 Hz clock, so only these few rows re-render each second.
+ * The line view's count and words for the whole line, only while live data is arriving and
+ * current. Reads the 1 Hz clock, so only these few rows re-render each second.
  */
 function LiveFacts({ net, lineId }: { net: Network; lineId: string }) {
   const now = clock.value;
   if (!fleetLoaded.value || offlineNow() || feedStale.value) return null;
   const eng = getEngine();
   if (!eng) return null;
-  const c = countByLine(net, eng.views(now)).get(lineId);
-  if (!c) return null;
-  const { live, old, probable } = c;
+  const c = countLine(net, eng.views(now), lineId);
   return (
     <>
-      {live > 0 && (
-        <span class="lines-live">
-          <span class="live-dot" aria-hidden="true" />
-          {live}&nbsp;ao vivo
-        </span>
-      )}
-      {live > 0 && old > 0 && <Sep />}
-      {old > 0 && <>{old}&nbsp;com posição antiga</>}
-      {live + old > 0 && probable > 0 && <Sep />}
-      {probable > 0 && <>{probable}&nbsp;com linha provável</>}
-      {schedules.value && <Sep />}
+      {countTexts(c).map((text, i) => (
+        <Fragment key={text}>
+          {i > 0 && <Sep />}
+          {i === 0 && c.running > 0 ? (
+            <span class="lines-live">
+              <span class="live-dot" aria-hidden="true" />
+              {text}
+            </span>
+          ) : (
+            text
+          )}
+        </Fragment>
+      ))}
+      {countTexts(c).length > 0 && schedules.value && <Sep />}
     </>
   );
 }

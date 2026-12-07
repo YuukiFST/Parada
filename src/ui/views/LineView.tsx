@@ -29,6 +29,8 @@ import { addDaysYmd, formatClock } from '../../state/time';
 import type { TimetableDay } from '../../state/url';
 import {
   confirmedTrajetoId,
+  countBuses,
+  countTexts,
   displayStateOf,
   isInferred,
   onLine,
@@ -36,6 +38,7 @@ import {
   signalAge,
   vehicleSentido,
   vehicleTrajetoId,
+  type BusCount,
 } from '../../state/vehicles';
 import {
   DirIcon,
@@ -69,34 +72,15 @@ const IconClock = (p: P) => (
 /** Live data is arriving and current: the only state allowed to read as live (the green dot). */
 const liveNow = (): boolean => fleetLoaded.value && !offlineNow() && !feedStale.value;
 
-/** Buses listed for one direction, each in exactly one group. */
-interface Count {
-  /** Line reported by the feed, seen running this direction. */
-  reported: number;
-  /** Line inferred by the engine. */
-  probable: number;
-  /** Line reported, direction not confirmed yet: it may belong to the other segment. */
-  unconfirmed: number;
-  /** No position for 180 s or more: not "em operação". */
-  silent: number;
-}
-const countOf = (vs: VehicleView[], t: Trajeto | undefined, only: boolean): Count => {
-  const c: Count = { reported: 0, probable: 0, unconfirmed: 0, silent: 0 };
-  for (const v of vs) {
-    if (signalAge(v) === 'silent') c.silent++;
-    else if (isInferred(v)) c.probable++;
-    else if (only || confirmedTrajetoId(v) === t?.id) c.reported++;
-    else c.unconfirmed++;
-  }
-  return c;
-};
+const countOf = (vs: VehicleView[], t: Trajeto | undefined, only: boolean): BusCount =>
+  countBuses(vs, (v) => only || confirmedTrajetoId(v) === t?.id);
 
 /**
  * Row 2 of the card: "2 ônibus em operação", "1 com linha provável", "1 sem sinal". Offline or with
- * a stale feed it says how old the count is. Every kind of bus is counted apart (`Count`), and none
+ * a stale feed it says how old the count is. Every kind of bus is counted apart (`BusCount`), and none
  * found is "nenhum localizado": buses also run without reporting their line.
  */
-function countFacts(c: Count): string[] {
+function countFacts(c: BusCount): string[] {
   const unavailable = online.value && liveUnavailable.value;
   if (!fleetLoaded.value)
     return [
@@ -107,7 +91,7 @@ function countFacts(c: Count): string[] {
           : 'buscando ônibus…',
     ];
   // Offline every bus turns silent in time: the count is the last update's.
-  const known = c.reported + c.unconfirmed + c.silent;
+  const known = c.running + c.unconfirmed + c.silent;
   const probable = c.probable > 0 ? [`${c.probable} com linha provável`] : [];
   if (unavailable)
     return [`${formatBusCount(known)} na última atualização, posições indisponíveis`, ...probable];
@@ -117,15 +101,7 @@ function countFacts(c: Count): string[] {
       known ? `${formatBusCount(known)}, posições atrasadas` : 'posições atrasadas',
       ...probable,
     ];
-  const groups: [number, string][] = [
-    [c.reported, 'em operação'],
-    [c.unconfirmed, 'com sentido não confirmado'],
-    [c.probable, 'com linha provável'],
-    [c.silent, 'sem sinal'],
-  ];
-  const facts = groups
-    .filter(([n]) => n > 0)
-    .map(([n, what], i) => `${i === 0 ? formatBusCount(n) : n} ${what}`);
+  const facts = countTexts(c);
   return facts.length ? facts : ['nenhum ônibus localizado'];
 }
 
@@ -254,7 +230,7 @@ function LineCard({
   tripMin: number | undefined;
   line: Line;
   t: Trajeto | undefined;
-  count: Count;
+  count: BusCount;
   horarios: TimetableDay | undefined;
   wide: boolean;
 }) {
@@ -288,7 +264,7 @@ function LineCard({
       }
       facts={
         <span class="facts-line num">
-          {liveNow() && count.reported > 0 && <span class="live-dot" aria-hidden="true" />}
+          {liveNow() && count.running > 0 && <span class="live-dot" aria-hidden="true" />}
           {facts.map((f, i) => (
             <span key={i} class={warning && i === 0 ? 'warn-text' : undefined}>
               {i > 0 && (
@@ -360,7 +336,7 @@ function Directions({
   const segment = (x: Trajeto) => {
     const c = countOf(inDir(x), x, trajetos.length === 1);
     const found: string[] = [];
-    if (c.reported > 0) found.push(`${formatBusCount(c.reported)} em operação`);
+    if (c.running > 0) found.push(`${formatBusCount(c.running)} em operação`);
     if (c.probable > 0)
       found.push(`${found.length ? c.probable : formatBusCount(c.probable)} com linha provável`);
     const said =
@@ -380,7 +356,7 @@ function Directions({
           {fleetLoaded.value && found.length > 0 && (
             <span class="seg-count num" aria-hidden="true">
               <IconBus size={14} />
-              {c.reported > 0 && c.reported}
+              {c.running > 0 && c.running}
               {c.probable > 0 && <span class="line-dir-probable">~{c.probable}</span>}
             </span>
           )}

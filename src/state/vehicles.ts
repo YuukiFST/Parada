@@ -18,7 +18,7 @@ import type {
   VehicleFix,
   VehicleView,
 } from '../core/types';
-import { formatSpeed } from './format';
+import { formatBusCount, formatSpeed } from './format';
 
 /** Fixes older than this make a prediction low-confidence regardless of the engine's score. */
 export const OLD_FIX_SEC = 90;
@@ -126,28 +126,54 @@ export type SignalAge = 'live' | 'old' | 'silent';
 export const signalAge = (v: VehicleView): SignalAge =>
   displayStateOf(v) === 'stale' ? 'silent' : v.ageSec > OLD_FIX_SEC ? 'old' : 'live';
 
-/** Buses on a line, each in exactly one group. */
+/** Buses on a line or one of its directions, each in exactly one group. */
 export interface BusCount {
-  /** The feed reported the line; position up to 90 s old. */
-  live: number;
-  /** The feed reported the line; position 90 to 180 s old. */
-  old: number;
-  /** The engine inferred the line ("linha provável"): never counted as live. */
+  /** The feed reported the line, and the bus was seen running the direction. */
+  running: number;
+  /** The feed reported the line; the direction is not confirmed, so it may be either one's. */
+  unconfirmed: number;
+  /** The engine inferred the line ("linha provável"). */
   probable: number;
+  /** No position for 180 s or more: not "em operação". */
+  silent: number;
 }
 
-/** Buses per line right now; a silent bus is in no group. */
-export function countByLine(net: Network, views: readonly VehicleView[]): Map<string, BusCount> {
-  const out = new Map<string, BusCount>();
+/**
+ * The only count of buses: Favoritos, Linhas and the line view say the same numbers in the same
+ * words (`countTexts`). `onDirection`: whether a bus was seen running what is being counted.
+ */
+export function countBuses(
+  views: readonly VehicleView[],
+  onDirection: (v: VehicleView) => boolean,
+): BusCount {
+  const c: BusCount = { running: 0, unconfirmed: 0, probable: 0, silent: 0 };
   for (const v of views) {
-    const l = vehicleLine(net, v);
-    const signal = signalAge(v);
-    if (!l.lineId || signal === 'silent') continue;
-    let c = out.get(l.lineId);
-    if (!c) out.set(l.lineId, (c = { live: 0, old: 0, probable: 0 }));
-    c[l.kind === 'inferred' ? 'probable' : signal]++;
+    if (signalAge(v) === 'silent') c.silent++;
+    else if (isInferred(v)) c.probable++;
+    else if (onDirection(v)) c.running++;
+    else c.unconfirmed++;
   }
-  return out;
+  return c;
+}
+
+/** Buses of the whole line; with one trajeto there is no direction to confirm. */
+export const countLine = (net: Network, views: readonly VehicleView[], lineId: string): BusCount =>
+  countBuses(
+    views.filter((v) => onLine(net, v, lineId)),
+    (v) => net.lineById.get(lineId)?.trajetoIds.length === 1 || confirmedTrajetoId(v) !== null,
+  );
+
+/** "2 ônibus em operação", "1 com sentido não confirmado"…; empty when none was found. */
+export function countTexts(c: BusCount): string[] {
+  const groups: [number, string][] = [
+    [c.running, 'em operação'],
+    [c.unconfirmed, 'com sentido não confirmado'],
+    [c.probable, 'com linha provável'],
+    [c.silent, 'sem sinal'],
+  ];
+  return groups
+    .filter(([n]) => n > 0)
+    .map(([n, what], i) => `${i === 0 ? formatBusCount(n) : n} ${what}`);
 }
 
 /** Trajeto the bus was seen moving on; null while its direction is only the feed's word. */

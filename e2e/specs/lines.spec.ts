@@ -66,7 +66,7 @@ test('with no favourite, Linhas lists every line in number order and asks for no
   ).not.toHaveCount(0);
   await expect(panel(page).getByText('fora do horário')).toHaveCount(0);
   // No live count on a line that is not a favourite (its buses are not polled).
-  await expect(panel(page).getByText(/ao vivo/)).toHaveCount(0);
+  await expect(panel(page).getByText(/em operação/)).toHaveCount(0);
 
   // Scrolling the whole list and filtering by name never asks for buses.
   await allLines(page).last().scrollIntoViewIfNeeded();
@@ -131,9 +131,9 @@ test('a favourite shows its live count; other rows never do', async ({ page }) =
   const favs = panel(page).getByRole('region', { name: 'Favoritas' });
   await expect(favs.getByRole('listitem')).toHaveCount(1);
   await expect(favs.locator('.badge')).toHaveText('101');
-  await expect(favs.getByText(/^\d+\sao vivo$/)).toBeVisible({ timeout: 30_000 });
+  await expect(favs.getByText(/^\d+\sônibus em operação$/)).toBeVisible({ timeout: 30_000 });
   await expect(favs.locator('.live-dot')).toHaveCount(1);
-  await expect(allLines(page).getByText(/ao vivo/)).toHaveCount(0);
+  await expect(allLines(page).getByText(/em operação/)).toHaveCount(0);
 
   // The star is a toggle with a constant name.
   const star = allLines(page)
