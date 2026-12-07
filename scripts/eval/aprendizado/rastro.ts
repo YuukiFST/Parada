@@ -4,6 +4,7 @@
  */
 import type { Network, Trajeto, VehicleFix } from '../../../src/core/types';
 import { createEngine } from '../../../src/engine/index';
+import { feedTrajetoResolver } from '../../../src/engine/feedTrajeto';
 import { FeedHeading } from '../../../src/engine/heading';
 import type { SlimVehicle } from '../../../src/realtime/wire';
 import type { Snapshot } from './leitura';
@@ -28,6 +29,8 @@ export interface TrackPoint {
   uncertain: boolean;
   /** The engine held the fix back as an impossible jump. */
   held: boolean;
+  /** Silences in the recording before this fix: two fixes with different counts have one between. */
+  silences: number;
 }
 
 export type Tracks = Map<string, TrackPoint[]>;
@@ -62,14 +65,19 @@ export class TrackRecorder {
   private readonly engine;
   private readonly headings = new FeedHeading();
   private readonly last = new Map<string, VehicleFix>();
+  private silences = 0;
+  /** The feed names a trajeto by line, direction and headsign; the recorder needs our id. */
+  private readonly labelled;
 
   constructor(net: Network) {
     this.net = net;
     this.engine = createEngine(net);
+    this.labelled = feedTrajetoResolver(net);
   }
 
   add(snapshot: Snapshot): void {
-    const fixes = snapshot.vehicles.map((v) => toFix(v, snapshot.at));
+    this.silences += snapshot.silences.length;
+    const fixes = snapshot.vehicles.map((v) => this.labelled(toFix(v, snapshot.at)));
     this.engine.ingestSnapshot(fixes);
     for (const fix of fixes) {
       const prev = this.last.get(fix.id);
@@ -104,6 +112,7 @@ export class TrackRecorder {
       offsetM: view?.offsetM ?? null,
       uncertain: view?.displayState === 'uncertain',
       held,
+      silences: this.silences,
     };
   }
 }

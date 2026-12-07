@@ -9,6 +9,8 @@ export const MAX_KMH = 80;
 export const MAX_MPS = MAX_KMH / 3.6;
 /** Buses report every 30 s: up to one lost report is bridged, two are not. */
 export const MAX_GAP_S = 75;
+/** Across a silence of the recording not even one: above this a report was lost in it. */
+export const MAX_SILENCE_GAP_S = 45;
 /** A fix this close (m, along the shape) to a stop is at the stop. */
 export const STOP_ZONE_M = 30;
 /** Consecutive fixes within this distance of the first one are the same standstill. */

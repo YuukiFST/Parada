@@ -21,6 +21,7 @@ import type { TrackPoint } from './rastro';
 import {
   MAX_GAP_S,
   MAX_MPS,
+  MAX_SILENCE_GAP_S,
   STANDSTILL_S,
   STILL_M,
   STOP_ZONE_M,
@@ -290,9 +291,12 @@ export function crossingsOf(run: Run, segments: Segment[]): Crossing[] {
     for (let k = from.departStep; k <= to.arriveStep; k++)
       for (const r of run.steps[k]!.rules) rules.add(r);
     // A standing bus may stay silent for long, but a passage cannot be timed inside that silence.
-    for (const k of [from.departStep, to.arriveStep])
-      if (run.points[k + 1]!.p.t - run.points[k]!.p.t > MAX_GAP_S && !run.steps[k]!.off.length)
-        rules.add('lacuna');
+    for (const k of [from.departStep, to.arriveStep]) {
+      const a = run.points[k]!.p;
+      const b = run.points[k + 1]!.p;
+      const longest = a.silences === b.silences ? MAX_GAP_S : MAX_SILENCE_GAP_S;
+      if (b.t - a.t > longest && !run.steps[k]!.off.length) rules.add('lacuna');
+    }
     const zones = [
       zoneOf(run.trajeto, segment.index),
       zoneOf(run.trajeto, segment.index + 1),

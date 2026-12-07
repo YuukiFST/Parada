@@ -19,6 +19,9 @@ export interface Block {
   files: string[];
   startMs: number;
   endMs: number;
+  /** Seconds the recorder was silent inside the block, and seconds the source published nothing. */
+  ourSilenceS: number;
+  sourceSilenceS: number;
   crossings: Crossing[];
   noLine: Crossing[];
   deviations: Deviation[];
@@ -52,6 +55,8 @@ interface OpenBlock {
   files: Set<string>;
   startMs: number;
   endMs: number;
+  ourSilenceS: number;
+  sourceSilenceS: number;
   recorder: TrackRecorder;
 }
 
@@ -75,6 +80,8 @@ class DayBuilder {
       files: [...open.files],
       startMs: open.startMs,
       endMs: open.endMs,
+      ourSilenceS: open.ourSilenceS,
+      sourceSilenceS: open.sourceSilenceS,
       crossings: [],
       noLine: [],
       deviations: [],
@@ -130,10 +137,16 @@ export function* observeDays(
       day = null;
     }
     day ??= new DayBuilder(net, index, matcher, today);
+    for (const s of block ? snapshot.silences : []) {
+      if (s.ours) block!.ourSilenceS += (s.to - s.from) / 1000;
+      else block!.sourceSilenceS += (s.to - s.from) / 1000;
+    }
     block ??= {
       files: new Set(),
       startMs: snapshot.at,
       endMs: snapshot.at,
+      ourSilenceS: 0,
+      sourceSilenceS: 0,
       recorder: new TrackRecorder(net),
     };
     block.files.add(snapshot.file);

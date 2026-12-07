@@ -46,6 +46,9 @@ export interface BlockLine {
   de: string;
   ate: string;
   horas: number;
+  /** Seconds without a new update: the recorder's fault, or the source's. */
+  silencioNosso: number;
+  silencioDaFonte: number;
   validas: number;
   semLinha: number;
   descartes: Record<Rule, number>;
@@ -134,6 +137,8 @@ function blockLine(net: Network, rede: string, day: Day, block: Block): BlockLin
     de: clock(day, block.startMs / 1000),
     ate: clock(day, block.endMs / 1000),
     horas: Number(((block.endMs - block.startMs) / 3_600_000).toFixed(3)),
+    silencioNosso: Math.round(block.ourSilenceS),
+    silencioDaFonte: Math.round(block.sourceSilenceS),
     validas: block.crossings.filter((c) => c.rule === null).length,
     semLinha: block.noLine.length,
     descartes: Object.fromEntries(RULES.map((r) => [r, by(r).length])) as Record<Rule, number>,

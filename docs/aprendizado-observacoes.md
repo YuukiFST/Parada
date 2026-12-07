@@ -16,6 +16,7 @@ node scripts/eval/aprendizado/conferir.mjs [--gravar]                       # co
 
 `observar` aceita `gravacoes/AAAA-MM-DD/HH.ndjson.gz` e `fixtures/live/`.
 Ele lê um arquivo `.gz` cortado até onde dá e conta a última linha como ilegível.
+As linhas de silêncio do gravador (`gap`) não são ilegíveis: cada bloco soma o silêncio nosso e o da fonte, e nenhuma passagem é calculada por cima de um deles quando um envio do ônibus se perdeu ali (mais de 45 s entre as posições).
 Nove horas simuladas (a gravação **a** repetida, no formato do gravador) levaram 10 s.
 
 ## Definições
@@ -191,7 +192,7 @@ As três gravações dão 462 kB.
 | `dwell` | parada vista no segundo ponto, em segundos (mínimo), ou nulo |
 | marcas | `g` os dois pontos entre as mesmas posições; `c` sentido corrigido; `n` sem linha |
 
-- `{"k":"bloco"}` vem antes das observações dele: dia, tipo de dia (`util`, `sabado`, `domingo`), meia-noite, versão da rede, contagem e exemplos de descartes.
+- `{"k":"bloco"}` vem antes das observações dele: dia, tipo de dia (`util`, `sabado`, `domingo`), meia-noite, versão da rede, segundos de silêncio (`silencioNosso`, `silencioDaFonte`), contagem e exemplos de descartes.
 - `{"k":"desvio"}`: um ônibus que saiu e voltou, com o motivo provável.
 - `{"k":"evento"}`: um evento de desvio, com pontos, carros, tempos e coordenadas.
 

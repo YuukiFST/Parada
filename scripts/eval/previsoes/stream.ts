@@ -25,7 +25,7 @@ async function* rawLines(path: string): AsyncGenerator<string> {
     for await (const chunk of input as AsyncIterable<Uint8Array>) {
       const lines = (rest + text.decode(chunk, { stream: true })).split('\n');
       rest = lines.pop()!;
-      for (const line of lines) if (line.trim()) yield line;
+      for (const line of lines) if (line.trim() && !isGap(line)) yield line;
     }
   } catch (e) {
     // Only a corrupt archive: what came before the damage was already delivered.
@@ -34,8 +34,14 @@ async function* rawLines(path: string): AsyncGenerator<string> {
   } finally {
     file.destroy();
   }
-  if (rest.trim()) yield rest;
+  if (rest.trim() && !isGap(rest)) yield rest;
 }
+
+/**
+ * A silence noted by the recorder (scripts/gravacoes.ts). It carries the `fetchedAt` of the update
+ * that ends it, so taken as a record it would make that update a repeated instant.
+ */
+const isGap = (line: string): boolean => /"payload":\{\},"gap":/.test(line.slice(0, 80));
 
 function parse(line: string): RecordedLine | null {
   try {

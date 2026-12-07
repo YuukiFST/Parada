@@ -6,12 +6,15 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { constants, gunzipSync } from 'node:zlib';
 import { slimUpstream, type SlimVehicle } from '../../../src/realtime/wire';
+import type { Gap } from '../../gravacoes';
 
 export interface Snapshot {
   file: string;
   /** Epoch ms on the server's clock. */
   at: number;
   vehicles: SlimVehicle[];
+  /** Silences the recorder noted since the snapshot before: ours (`ours`) or the source's. */
+  silences: Gap[];
 }
 
 export interface ReadProblems {
@@ -38,15 +41,20 @@ function readLines(file: string): string[] {
 }
 
 function* readSnapshots(file: string, problems: ReadProblems): Generator<Snapshot> {
+  let silences: Gap[] = [];
   for (const line of readLines(file)) {
     if (!line.trim()) continue;
-    const snapshot = parseRecord(file, line);
-    if (snapshot) yield snapshot;
-    else problems.unreadableLines++;
+    const record = parseRecord(file, line);
+    if (!record) problems.unreadableLines++;
+    else if ('gap' in record) silences.push(record.gap);
+    else {
+      yield { ...record, silences };
+      silences = [];
+    }
   }
 }
 
-function parseRecord(file: string, line: string): Snapshot | null {
+function parseRecord(file: string, line: string): Omit<Snapshot, 'silences'> | { gap: Gap } | null {
   let record: unknown;
   try {
     record = JSON.parse(line);
@@ -54,6 +62,7 @@ function parseRecord(file: string, line: string): Snapshot | null {
     return null;
   }
   if (typeof record !== 'object' || record === null) return null;
+  if ('gap' in record) return { gap: record.gap as Gap };
   if (!('fetchedAt' in record) || !('payload' in record)) return null;
   const body = slimUpstream(record.payload);
   if (!body || typeof record.fetchedAt !== 'number') return null;
