@@ -262,7 +262,7 @@ Todas as gravações somam 90 minutos de um único sábado.
   Primeira meta: uma terça, uma sexta, um sábado, um domingo e duas noites, das 16h às 24h.
   A noite responde a que horas a fonte para de informar a linha, o que hoje é desconhecido (`docs/precisao-linha-nao-informada.md`).
   Lugar: o computador do dono.
-  O GitHub Actions é grátis em repositório público, com 6 h por job, mas é preciso ler os termos de uso antes de rodar um coletor contínuo nele.
+  O gravador é `node gravar.mjs`; os termos do GitHub Actions não permitem um coletor contínuo (`docs/gravacao.md`).
   As gravações brutas ficam fora do git; entram só recortes pequenos para as catracas.
 - **Custo:** S para o script, mais uma semana de espera.
 - **Risco:** um pedido a cada 16 s na fonte, o mesmo ritmo de um passageiro.

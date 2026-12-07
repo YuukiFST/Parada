@@ -25,6 +25,8 @@
     "aprendizado:conferir": "node scripts/eval/aprendizado/conferir.mjs",
     "network": "node scripts/network.ts",
     "places": "node scripts/places.ts",
+    "gravar": "node gravar.mjs",
+    "gravar:relatorio": "node scripts/gravacao-relatorio.mjs",
     "skills:sync": "node scripts/sync-skills.mjs",
     "skills:check": "node scripts/sync-skills.mjs --check"
   },
