@@ -61,6 +61,23 @@ Ele grava estado local em `.wrangler/`, ignorado pelo Git; apague a pasta depois
 - **Builds:** 3.000 minutos por mês, um por vez, no máximo 20 minutos cada.
 - **Arquivos estáticos:** até 20.000 arquivos por versão e 25 MiB por arquivo; o build tem pouco mais de 50.
 
+## O coletor (segundo Worker, opcional)
+
+`coletor/` é um Worker separado, publicado à mão, que grava a frota a cada minuto e alimenta `/api/ritmo`.
+O app funciona sem ele.
+O passo a passo completo, com as fontes, a conferência e como voltar atrás, está em `coletor/README.md`; em resumo, na raiz do repositório:
+
+```
+npx wrangler login
+npx wrangler d1 create parada --location enam                               # cole o id em coletor/wrangler.jsonc
+npx wrangler d1 migrations apply parada --remote -c coletor/wrangler.jsonc
+npx wrangler deploy -c coletor/wrangler.jsonc
+```
+
+Depois, confira o estado e a CPU do coletor e só então ligue o banco no `wrangler.jsonc` da raiz.
+Para parar a coleta, use `"crons": []` em `coletor/wrangler.jsonc` e publique o coletor de novo.
+**Ao atualizar `public/data/`, publique também o coletor**: o app ignora um ritmo calculado com outra versão dos dados.
+
 ## Alternativa: Cloudflare Pages
 
 Se o painel oferecer o fluxo do Pages, o mesmo repositório funciona sem mudança: o Pages publica `functions/api/*.ts` como rotas e serve `dist/`.

@@ -119,7 +119,7 @@ function pairRules(a: TrackPoint, b: TrackPoint, rules: Set<Rule>): void {
 }
 
 /** Splits a track into runs, and reports the segments driven backwards. */
-function splitRuns(
+export function splitRuns(
   track: TrackPoint[],
   index: SegmentIndex,
 ): { runs: Run[]; leftForGood: number; backwards: Crossing[] } {
@@ -281,11 +281,20 @@ export function zoneOf(trajeto: Trajeto, stop: number): number {
 
 export function crossingsOf(run: Run, segments: Segment[]): Crossing[] {
   const out: Crossing[] = [];
-  const passages = run.trajeto.stops.map((s, i) => passageAt(run, s.distM, zoneOf(run.trajeto, i)));
+  // Only the stops of `segments` are timed: the collector asks for the few a bus just passed.
+  const passages = new Map<number, Passage | null>();
+  const passage = (stop: number): Passage | null => {
+    let p = passages.get(stop);
+    if (p === undefined) {
+      p = passageAt(run, run.trajeto.stops[stop]!.distM, zoneOf(run.trajeto, stop));
+      passages.set(stop, p);
+    }
+    return p;
+  };
   for (const segment of segments) {
     if (!segment.stretch) continue;
-    const from = passages[segment.index];
-    const to = passages[segment.index + 1];
+    const from = passage(segment.index);
+    const to = passage(segment.index + 1);
     if (!from || !to || from.departStep >= run.steps.length || to.arriveStep < 0) continue;
     const rules = new Set<Rule>();
     for (let k = from.departStep; k <= to.arriveStep; k++)

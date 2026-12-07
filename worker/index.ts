@@ -37,6 +37,7 @@ type PagesModule = Partial<Record<string, PagesHandler>>;
 const ROUTES: Record<string, string> = {
   '/api/vehicles': 'vehicles',
   '/api/memoria': 'memoria',
+  '/api/ritmo': 'ritmo',
 };
 
 const modules = new Map<string, Promise<PagesModule | null>>();
