@@ -199,18 +199,19 @@ export type ParsePayload = (x: unknown) => {
 } | null;
 
 /** Feed-mimic: the fixes the app would hand the engine per snapshot (see src/realtime/feed.ts). */
-interface Step {
+export interface Step {
   T: number;
   snapshot: VehicleFix[] | null;
   upserts: VehicleFix[];
   removals: string[];
 }
-function feedSteps(lines: RecordedLine[], parsePayload: ParsePayload): Step[] {
+/** One recorded response at a time; null when the payload is unusable. */
+export function createFeedSteps(parsePayload: ParsePayload): (line: RecordedLine) => Step | null {
   const fleet = new Map<string, { fix: VehicleFix; ts: number; misses: number }>();
-  const steps: Step[] = [];
-  for (const { fetchedAt, payload } of lines) {
+  let started = false;
+  return ({ fetchedAt, payload }) => {
     const p = parsePayload(payload);
-    if (!p) continue;
+    if (!p) return null;
     const changed: VehicleFix[] = [];
     const present = new Set<string>();
     for (const v of p.vehicles) {
@@ -255,16 +256,19 @@ function feedSteps(lines: RecordedLine[], parsePayload: ParsePayload): Step[] {
         removals.push(id);
       }
     }
-    if (steps.length === 0) {
-      steps.push({
-        T: fetchedAt,
-        snapshot: [...fleet.values()].map((e) => e.fix),
-        upserts: [],
-        removals: [],
-      });
-    } else steps.push({ T: fetchedAt, snapshot: null, upserts: changed, removals });
-  }
-  return steps;
+    if (started) return { T: fetchedAt, snapshot: null, upserts: changed, removals };
+    started = true;
+    return {
+      T: fetchedAt,
+      snapshot: [...fleet.values()].map((e) => e.fix),
+      upserts: [],
+      removals: [],
+    };
+  };
+}
+function feedSteps(lines: RecordedLine[], parsePayload: ParsePayload): Step[] {
+  const next = createFeedSteps(parsePayload);
+  return lines.map(next).filter((s) => s !== null);
 }
 
 /** Truth track per vehicle: fixes by time, spikes (away and back at > SPIKE_KMH) removed. */
