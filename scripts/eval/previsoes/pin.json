@@ -1,0 +1,57 @@
+[
+  {
+    "horizon": "0–2 min",
+    "n": 6610,
+    "p50": 23,
+    "p90": 81,
+    "bias": -4,
+    "early": 0.452,
+    "missed": 0.025,
+    "coverage": 0.951,
+    "noShow": 0.002
+  },
+  {
+    "horizon": "2–5 min",
+    "n": 8017,
+    "p50": 47,
+    "p90": 149,
+    "bias": -3,
+    "early": 0.479,
+    "missed": 0.155,
+    "coverage": 0.915,
+    "noShow": 0.006
+  },
+  {
+    "horizon": "5–10 min",
+    "n": 9504,
+    "p50": 81,
+    "p90": 229,
+    "bias": -3,
+    "early": 0.488,
+    "missed": 0.283,
+    "coverage": 0.839,
+    "noShow": 0.008
+  },
+  {
+    "horizon": "10–20 min",
+    "n": 8844,
+    "p50": 129,
+    "p90": 340,
+    "bias": 1,
+    "early": 0.502,
+    "missed": 0.374,
+    "coverage": 0.711,
+    "noShow": 0.007
+  },
+  {
+    "horizon": "> 20 min",
+    "n": 1052,
+    "p50": 185,
+    "p90": 489,
+    "bias": 15,
+    "early": 0.523,
+    "missed": 0.433,
+    "coverage": 0.45,
+    "noShow": 0.005
+  }
+]
