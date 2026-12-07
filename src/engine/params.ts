@@ -152,6 +152,12 @@ export const MODEL_TERMINAL_ZONE_M = 150;
  * prior. Prior strength in seconds of evidence; 0 disables the factor.
  */
 export const MODEL_FLEET_PRIOR_S = 300;
+/**
+ * The factor a timetable pace starts from, before the phone has seen any bus move: buses run faster
+ * than the timetable, and starting at 1 made riders who had just opened the app miss buses. Chosen on
+ * one recording and checked on two others (docs/avaliacao-previsoes.md, "App recém-aberto").
+ */
+export const MODEL_FLEET_START = 0.85;
 /** The fleet factor forgets half its evidence per this much wall time (traffic changes by hour). */
 export const MODEL_FLEET_HALF_LIFE_MS = 30 * 60 * 1000;
 export const MODEL_FLEET_MIN = 0.5;

@@ -5,6 +5,7 @@ import {
   MODEL_FLEET_MAX,
   MODEL_FLEET_MIN,
   MODEL_FLEET_PRIOR_S,
+  MODEL_FLEET_START,
   MODEL_HALF_LIFE_MS,
   MODEL_MAX_DWELL_S,
   MODEL_MAX_OBS_DT_S,
@@ -80,11 +81,16 @@ export class SpeedModel {
     return this.stretches ? stretchPace(this.stretches, id, k, nowMs, tp) : tp;
   }
 
-  /** Observed / prior-expected travel time over the whole fleet, shrunk toward 1. */
+  /**
+   * Observed / prior-expected travel time over the whole fleet, shrunk toward MODEL_FLEET_START
+   * (toward 1 with no timetable: DEFAULT_PACE is not a timetable pace).
+   */
   fleetFactor(nowMs: number): number {
     if (!(MODEL_FLEET_PRIOR_S > 0)) return 1;
     const f = fleetDecay(this.fleetAt, nowMs);
-    const r = (this.fleetT * f + MODEL_FLEET_PRIOR_S) / (this.fleetE * f + MODEL_FLEET_PRIOR_S);
+    const start = this.prior.size > 0 ? MODEL_FLEET_START : 1;
+    const r =
+      (this.fleetT * f + MODEL_FLEET_PRIOR_S * start) / (this.fleetE * f + MODEL_FLEET_PRIOR_S);
     return Math.min(MODEL_FLEET_MAX, Math.max(MODEL_FLEET_MIN, r));
   }
 

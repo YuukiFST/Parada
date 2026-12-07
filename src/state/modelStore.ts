@@ -2,14 +2,16 @@
  * Persistence of the engine's learned speed model in localStorage.
  *
  * Stored as { v, k, at, m }: `v` is this wrapper's version, `k` identifies the network the model
- * was learned on (GTFS publisher/version/validity), `m` is the engine's own export. A record with a
- * different `v` or `k` is discarded; the engine additionally rejects an export it cannot read.
+ * was learned on (the data file and its GTFS version), `m` is the engine's own export. A record with a
+ * different `v` or `k`, or older than MODEL_MAX_AGE_MS, is discarded; the engine additionally rejects an export it cannot read.
  */
 import type { StorageLike } from './favorites';
 
 export const MODEL_KEY = 'parada:modelo';
 export const MODEL_STORE_VERSION = 1;
 export const SAVE_EVERY_MS = 60_000;
+/** The engine halves what it learned every 24 h: after a week nothing useful is left of it. */
+export const MODEL_MAX_AGE_MS = 7 * 86_400_000;
 
 interface Record_ {
   v: number;
@@ -23,13 +25,14 @@ export interface ModelEngine {
   importModel(json: string): void;
 }
 
-export function readModel(storage: StorageLike | null, networkKey: string): string | null {
+export function readModel(storage: StorageLike | null, networkKey: string, now = 0): string | null {
   if (!storage) return null;
   try {
     const raw = storage.getItem(MODEL_KEY);
     if (!raw) return null;
     const r = JSON.parse(raw) as Partial<Record_>;
     if (r.v !== MODEL_STORE_VERSION || r.k !== networkKey || typeof r.m !== 'string') return null;
+    if (typeof r.at !== 'number' || now - r.at > MODEL_MAX_AGE_MS) return null;
     return r.m;
   } catch {
     return null;
@@ -64,7 +67,7 @@ export function persistModel(
   networkKey: string,
   now: () => number = Date.now,
 ): { flush(): void; stop(): void } {
-  const saved = readModel(storage, networkKey);
+  const saved = readModel(storage, networkKey, now());
   if (saved) eng.importModel(saved);
   let lastJson = saved ?? '';
   let lastAt = now();

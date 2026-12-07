@@ -18,7 +18,7 @@ import type { StretchTimes } from './stretch';
 import { FeedHeading } from './heading';
 import { createDisplay } from './display';
 import { feedTrajetoResolver } from './feedTrajeto';
-import { capInferred, confidenceOf, etaCore } from './eta';
+import { capConfidence, confidenceOf, etaCore } from './eta';
 import {
   estimateSpeed,
   headingKnown,
@@ -447,7 +447,7 @@ export function createEngineImpl(network: Network, options: EngineOptions = {}):
           stopId,
           etaSec: eta,
           distM: Math.max(0, stopDist - pos),
-          confidence: capInferred(s, confidenceOf(age, s.match.offsetM, learnedN, modelEta, op)),
+          confidence: capConfidence(s, confidenceOf(age, s.match.offsetM, learnedN, modelEta, op)),
           source,
           passengers: s.fix.passengers,
         });
