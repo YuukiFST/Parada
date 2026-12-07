@@ -1,0 +1,143 @@
+# coletor — Worker that records the fleet every minute and computes the "ritmo de agora". Owner: realtime engineer.
+
+Passos 3 e 5 de `docs/aprendizado.md`.
+A cada minuto, um cron lê a fonte uma vez, grava as posições novas no D1 e recalcula quanto os últimos ônibus levaram em cada trecho de rua na última meia hora.
+O app lê esse ritmo em `/api/ritmo`, no Worker principal; nenhuma tela usa ainda.
+
+## Colocar no ar
+
+Rode tudo na raiz do repositório, com `pnpm install` feito e a rede (`public/data/`) igual à publicada.
+O Wrangler não é dependência do projeto: o `npx` baixa a versão atual.
+Nada aqui foi executado na conta Cloudflare; os comandos locais foram testados com o Wrangler 4.171.0.
+
+1. Entrar na conta e criar o banco:
+
+   ```
+   npx wrangler login
+   npx wrangler d1 create parada --location enam
+   ```
+
+   Se ele oferecer alterar a configuração, responda que não.
+   Copie o `database_id` que ele mostra para `coletor/wrangler.jsonc`, no lugar de `COLE-AQUI-O-ID-DO-BANCO`.
+   A lista de locais não tem América do Sul; `enam` é o leste da América do Norte.
+   ([comandos do D1](https://developers.cloudflare.com/workers/wrangler/commands/d1/), [começar](https://developers.cloudflare.com/d1/get-started/))
+
+2. Criar as tabelas ([migrações](https://developers.cloudflare.com/d1/reference/migrations/)):
+
+   ```
+   npx wrangler d1 migrations apply parada --remote -c coletor/wrangler.jsonc
+   ```
+
+3. Publicar o coletor ([deploy](https://developers.cloudflare.com/workers/wrangler/commands/workers/)):
+
+   ```
+   npx wrangler deploy -c coletor/wrangler.jsonc
+   ```
+
+   O cron pode levar até 15 minutos para começar ([cron](https://developers.cloudflare.com/workers/configuration/cron-triggers/)).
+
+4. Conferir em `https://parada-coletor.<seu-subdomínio>.workers.dev/`:
+   `minutosDesdeAUltima` deve ficar em 0 ou 1, `linhasHoje` deve subir a cada minuto e `lacunas` lista os minutos sem dados.
+   Para ver cada execução: `npx wrangler tail parada-coletor`.
+
+5. **Conferir a CPU**, o número que falta: no painel, **Workers & Pages > parada-coletor > Observability**.
+   O p99 das execuções do cron deve ficar abaixo de 8 ms; o limite é 10 ms ([limites](https://developers.cloudflare.com/workers/platform/limits/)).
+   Se passar, as posições continuam gravadas, porque vão para o banco antes do cálculo do ritmo, mas é preciso avisar quem cuida do código.
+
+6. Ligar o `/api/ritmo`: em `wrangler.jsonc` (o da raiz), antes de `"observability"`, com o mesmo id:
+
+   ```jsonc
+   "d1_databases": [{ "binding": "BANCO", "database_name": "parada", "database_id": "<id>" }],
+   ```
+
+   Faça commit e push; o build publica sozinho.
+   Não deixe `database_id` de fora: o Wrangler criaria outro banco ([configuração](https://developers.cloudflare.com/workers/wrangler/configuration/)).
+   Até esse passo, `/api/ritmo` responde `{"ritmo":null,"motivo":"sem-banco"}` e o resto do app não muda.
+
+**Sempre que `public/data/` mudar**, repita o passo 3.
+O ritmo leva a versão dos dados, e o app ignora um ritmo feito para outra versão.
+
+## Voltar atrás
+
+- **Parar a coleta:** troque por `"crons": []` em `coletor/wrangler.jsonc` e repita o passo 3 (apagar a linha não desliga o cron).
+  Em 5 minutos `/api/ritmo` passa a responder `atrasado`.
+- **Versão anterior do código:** `npx wrangler rollback --name parada-coletor` ([rollback](https://developers.cloudflare.com/workers/configuration/versions-and-deployments/rollbacks/)).
+  Os dados do banco não mudam.
+- **Desligar o `/api/ritmo`:** tire o `d1_databases` da raiz e faça push.
+- **Guardar uma cópia antes de apagar:** `npx wrangler d1 export parada --remote --output=parada.sql`.
+- **Apagar:** `npx wrangler d1 delete parada` apaga o banco, sem volta.
+  Cuidado com `npx wrangler delete`: a documentação diz que apaga o Worker "and all associated Cloudflare developer platform resources", sem dizer se isso inclui o banco.
+
+## Como funciona
+
+- **Pedido:** um por minuto de cron, reservado no banco antes de sair; um cron entregue duas vezes não pede de novo.
+  Dois pedidos podem ficar a menos de 60 s se o Cloudflare atrasar um cron.
+  Depois de falhas, espera 1, 2, 4, 8 e então 10 min; com 403 ou 429, 10 min no mínimo; `Retry-After` em segundos é respeitado até 1 h.
+- **`minutos`:** uma linha por minuto, JSON em colunas com deflate (`minuto.ts`): id do carro, linha, sentido, letreiro, posição, rumo e a hora da posição.
+  Só entram posições mais novas que a última daquele carro.
+  35 dias; cada minuto apaga até 5 linhas vencidas.
+  O dia de serviço (`dia`) vira às 3h de Cuiabá, 7h UTC.
+- **`lacunas`:** `coletor` (nosso cron não rodou ou não terminou), `sem-resposta` (nenhuma resposta útil, de qualquer lado) e `fonte` (respondeu sem nada novo).
+- **Ritmo:** calculado no cron, minuto a minuto (`trilhas.ts`), com o estado guardado no D1.
+  O encaixe no trajeto é o do motor, e os tempos e descartes são os de `scripts/eval/aprendizado/`.
+  Refazer a meia hora a cada leitura custaria dezenas de ms.
+- **Rede:** pronta no build (`scripts/coletor/rede.mjs`) e montada no escopo global, que também exercita o código (`aquecer.ts`).
+- **Dois Workers, um banco:** o D1 é ligado aos dois.
+  Um endpoint no coletor gastaria um segundo pedido por leitura e montaria a rede para responder.
+
+### Ônibus sem linha ficam fora do ritmo
+
+A regra estrita (12 posições, 3.000 m, nenhum caminho rival discordando) foi construída minuto a minuto e medida.
+Somaria 395 observações a 2.838 na gravação **a** e 160 a 1.408 na **b** (14 % e 11 %).
+Custaria de 4 a 5 ms por minuto gravado, mais que todo o resto, porque são cerca de 1.300 trajetos a testar por minuto.
+**Tarde da noite, quando a fonte não informa linha, o ritmo fica vazio.**
+As posições deles são gravadas, então o aprendizado em lote pode usá-las.
+
+## Medidas
+
+Números desta máquina (Ryzen 5 5500, com outros processos rodando), da gravação **a** de sábado, com 310 ônibus.
+Nenhum foi medido no Cloudflare.
+
+| Medida                                                   | Valor                                                             |
+| -------------------------------------------------------- | ----------------------------------------------------------------- |
+| CPU por execução no workerd, código aquecido             | 4,1 a 5,2 ms (média de 460 execuções, com D1 simulado em memória) |
+| Só o nosso código, processo novo, sem aquecimento        | 26 ms (mediana de 15)                                             |
+| Só o nosso código, processo novo, com aquecimento        | 5,2 ms (mediana de 15)                                            |
+| Execução inteira no Node, processo novo, com aquecimento | p50 8 a 9 ms, p99 15 a 32 ms                                      |
+| Execução inteira no Node, processo aquecido              | p50 4 a 7 ms, p99 18 a 25 ms                                      |
+| Início (escopo global)                                   | 140 a 195 ms                                                      |
+| Linha por minuto                                         | 3,5 kB; 5,0 MB por dia; 176 MB em 35 dias                         |
+| `/api/ritmo`, gzip                                       | 435 B para uma linha (maior 959 B); 3,0 kB para dez               |
+
+Os p99 do Node trazem o ruído da máquina e o custo dos streams do Node, e **não provam o limite de 8 ms**.
+Só o passo 5 responde isso.
+
+Com a frota crescendo, **a CPU quebra primeiro**: no Node, processo aquecido, o p50 vai a cerca de 8 a 10 ms com 620 ônibus e 10 a 12 ms com 930.
+O banco aguentaria 930 ônibus com 243 MB; essa simulação repete as mesmas posições, que comprimem melhor, então uma frota real três vezes maior ficaria perto de 530 MB e pediria menos dias.
+
+| Limite grátis                     | Uso                                                         | Folga                      |
+| --------------------------------- | ----------------------------------------------------------- | -------------------------- |
+| 10 ms de CPU por cron             | cerca de 5 ms aqui                                          | não provada                |
+| 1 s de início                     | até 0,2 s aqui                                              | 5 vezes                    |
+| 100.000 linhas escritas por dia   | 8.640 (6 por minuto)                                        | 11 vezes                   |
+| 5 milhões de linhas lidas por dia | menos de 20.000 do coletor; até 2 por pedido a `/api/ritmo` | 20 vezes                   |
+| 500 MB por banco                  | 176 MB                                                      | 2,8 vezes                  |
+| 5 crons por conta                 | 1                                                           | 4                          |
+| 100.000 pedidos por dia           | 1.440 execuções, se contarem (a documentação não diz)       | ver `docs/dados-moveis.md` |
+
+## Conferir
+
+```
+node scripts/coletor/conferir.mjs            # gravação pelo código real: linhas, ritmo, lacunas e /api/ritmo
+node scripts/coletor/conferir.mjs --medir    # também CPU e tamanhos
+```
+
+A conferência exige que cada linha volte às mesmas posições.
+O ritmo tem de ter a mesma contagem da análise em lote e mediana a até 2 s, em 98,4 % dos trechos (hoje 1.179 de 1.196).
+A diferença vem da inferência do motor, que o coletor não usa.
+
+Uma leitura por minuto, em vez de a cada 16 s, mantém 94 % (a) e 90 % (b) das observações com linha, e a mediana por trecho muda 4 s (p50) e 16 a 17 s (p90).
+
+Para testar o Worker localmente: `npx wrangler d1 migrations apply parada --local -c coletor/wrangler.jsonc`, depois `npx wrangler dev -c coletor/wrangler.jsonc --test-scheduled` e abra `/cdn-cgi/local/scheduled`.
+Cada disparo pede à fonte real.
+Apague `coletor/.wrangler/` depois, porque o `pnpm lint` lê os arquivos dela.

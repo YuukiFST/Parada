@@ -4,6 +4,7 @@
 - `proxy.ts` — caching proxy handler (Fetch API), used by `functions/api/vehicles.ts` (Cloudflare Pages) and `devProxy.ts` (`pnpm dev` / `pnpm preview`).
 - `feed.ts` — cadence-tracking poller, clock-offset correction, diffing, status. `index.ts` wires browser defaults.
 
+- `ritmo.ts` — reader of `/api/ritmo` (road-stretch pace of the last 30 min, computed by `coletor/`); nothing calls it yet.
 - `subset.ts` — the subset a request asks for (`linhas`, `bbox`, `ids`, `amostra`), its canonical query, the filter and the compact `f: 2` rows; shared by the proxy, the client and their tests.
 
 The proxy fetches upstream once per cadence and caches the whole slimmed fleet for every rider; each

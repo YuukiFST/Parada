@@ -15,6 +15,8 @@
 - Zero-length shapes (two identical points; today only A69 pattern 139) are skipped and reported.
 - Shapes are simplified with Douglas–Peucker at 1 m (below the 1e-5° ≈ 1.1 m quantisation).
 
+The collector Worker has its own scripts in `scripts/coletor/` (`coletor/README.md`).
+
 Schedules: the API serves any date in the feed's validity (`?date=`). The builder samples the next
 Wednesday (`util`), Saturday and Sunday from the build date. Weekday variations
 (e.g. Friday-only trips) are not modelled, and on holidays the API still sends the weekday table; rebuild when the feed changes (`/api/status` `loadedAt`).

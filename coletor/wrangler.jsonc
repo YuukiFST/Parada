@@ -1,0 +1,21 @@
+// The collector: a Worker apart from the app (docs/aprendizado.md), published by hand
+// (coletor/README.md). Keys from https://developers.cloudflare.com/workers/wrangler/configuration/
+{
+  "name": "parada-coletor",
+  "main": "./index.ts",
+  "compatibility_date": "2026-12-05",
+  "triggers": { "crons": ["* * * * *"] },
+  // Writes .cache/rede.json from public/data before every deploy and dev run. Runs in the folder
+  // wrangler was called from: the repository root.
+  "build": { "command": "node scripts/coletor/rede.mjs" },
+  "d1_databases": [
+    {
+      "binding": "BANCO",
+      "database_name": "parada",
+      // Paste the id printed by `wrangler d1 create` (coletor/README.md, step 1).
+      "database_id": "COLE-AQUI-O-ID-DO-BANCO",
+      "migrations_dir": "migrations",
+    },
+  ],
+  "observability": { "enabled": true },
+}
