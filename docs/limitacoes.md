@@ -3,7 +3,7 @@
 
 - **Atraso da fonte.** Cada posição que a MTU publica já tem de 30 a 60 segundos quando chega.
   O app projeta o ônibus para frente, mas uma freada ou um desvio só aparece no envio seguinte.
-  Nas duas gravações de 2026-12-05 (`fixtures/live/`, 45 e 30 min), em 2,0 % e 2,5 % das amostras o ônibus desenhado fica a mais de 500 m de onde estava, e mais de 90 % desses casos vêm desse atraso.
+  Nas duas gravações de 2026-12-05 (`fixtures/live/`, 45 e 30 min), em 2,1 % e 2,6 % das amostras o ônibus desenhado fica a mais de 500 m de onde estava, e cerca de 90 % desses casos vêm desse atraso.
 - **Sentido errado na fonte.** A MTU informa o sentido (ida ou volta) errado em cerca de 1,2 % do tempo de ônibus em circulação.
   O app não usa o sentido informado: ele confere pelo movimento e corrige, no p90 em até cerca de 19 s.
   Enquanto o sentido não se confirma, o ônibus aparece como "posição em confirmação", parado no último ponto informado.
