@@ -103,16 +103,16 @@
     "build.precache_bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 1988670,
-      "min": 1988670,
-      "max": 1988670,
+      "median": 1988697,
+      "min": 1988697,
+      "max": 1988697,
       "tolerance": 0,
       "samples": [
-        1988670,
-        1988670,
-        1988670,
-        1988670,
-        1988670
+        1988697,
+        1988697,
+        1988697,
+        1988697,
+        1988697
       ]
     },
     "build.precache_entries": {
@@ -955,16 +955,16 @@
     "build.plan_js_gzip_bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 27413,
-      "min": 27413,
-      "max": 27413,
+      "median": 27414,
+      "min": 27414,
+      "max": 27414,
       "tolerance": 0,
       "samples": [
-        27413,
-        27413,
-        27413,
-        27413,
-        27413
+        27414,
+        27414,
+        27414,
+        27414,
+        27414
       ]
     },
     "build.places_js_gzip_bytes": {
