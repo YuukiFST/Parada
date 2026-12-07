@@ -38,7 +38,7 @@ test("after midnight, the last bus of yesterday's table is still offered", async
   // Line 711 leaves at 01:00 on the weekday table: Wednesday's, read on Thursday at 00:30.
   await openTrip(page, '2026-12-10T00:30', '204401909', '207428280');
   await expect(options(page).first()).toContainText('01:00');
-  await expect(panel(page).getByText(/^Sem ônibus/)).toHaveCount(0);
+  await expect(panel(page).getByText(/^Pela tabela, sem/)).toHaveCount(0);
 });
 
 test('on a holiday, a trip on the timetable carries the notice and "~"', async ({ page }) => {

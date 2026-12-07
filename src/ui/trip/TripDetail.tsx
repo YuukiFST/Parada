@@ -606,7 +606,7 @@ function WaitStep({
       {missed > 0 && liveShown.length > 0 && <p class="hint">{missedText(missed)}</p>}
       {departures?.kind === 'fora-de-hora' && (
         <p class="hint">
-          A linha {leg.lineNumber} não está rodando agora. Próxima saída deste ponto{' '}
+          Pela tabela, a linha {leg.lineNumber} não roda agora. Próxima saída deste ponto{' '}
           {departures.tomorrow ? 'amanhã ' : ''}às <PlannedAt ms={departures.nextAtMs} />
         </p>
       )}

@@ -40,7 +40,7 @@ test('uma viagem depois do último horário mostra a saída de amanhã e a dura�
   await expect(panel(page)).not.toContainText(/\d{3}–\d{3}\s*min/);
   await expect(
     panel(page).getByText(
-      /^Sem ônibus hoje para esse trajeto\. A primeira opção amanhã sai às 05:\d\d\.$/,
+      /^Pela tabela, sem mais ônibus hoje para esse trajeto\. A primeira opção amanhã sai às 05:\d\d\.$/,
     ),
   ).toBeVisible();
   // Not a live departure: no Eta anywhere on the list.

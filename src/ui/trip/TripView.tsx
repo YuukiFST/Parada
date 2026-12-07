@@ -502,8 +502,8 @@ function NightLead({ plan, list }: { plan: PlanState; list: readonly Itinerary[]
   return (
     <p class="notice trip-note num">
       {tomorrow
-        ? `Sem ônibus hoje para esse trajeto. A primeira opção amanhã sai às ${plannedText(first)}.`
-        : `Sem ônibus agora para esse trajeto. A primeira opção sai às ${plannedText(first)}.`}
+        ? `Pela tabela, sem mais ônibus hoje para esse trajeto. A primeira opção amanhã sai às ${plannedText(first)}.`
+        : `Pela tabela, sem ônibus agora para esse trajeto. A primeira opção sai às ${plannedText(first)}.`}
     </p>
   );
 }
