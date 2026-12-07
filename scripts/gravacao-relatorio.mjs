@@ -110,6 +110,11 @@ for (const [day, s] of [...stats].sort(([a], [b]) => a.localeCompare(b))) {
   console.log(`  lacunas nossas      ${gapCount}, somando ${hours(s.lostMs)} h`);
   for (const [reason, n] of s.gaps) console.log(`    ${n} x ${reason}`);
   console.log(`  fonte sem publicar  ${s.sourceGaps}, somando ${hours(s.sourceMs)} h`);
+  const coveredMs = Math.max(0, end - start - s.lostMs);
+  if (s.captured > 1)
+    console.log(
+      `  ritmo da fonte      uma atualização a cada ${number(coveredMs / s.captured / 1000, 1)} s`,
+    );
   console.log(`  ônibus vistos       ${s.buses.size}`);
   console.log(`  posições com linha  ${percent(s.withLine, s.positions)}`);
   console.log(`  em disco            ${number(dayBytes(flags.pasta, day) / 1e6, 1)} MB`);

@@ -9,7 +9,7 @@
  * already says, and digits far below GPS precision.
  *
  * Pace: one request per source cycle, aimed at the middle of the cycle, where an update that comes
- * early or late is still caught. Never less than 15 s apart, slower while the source fails. A
+ * early or late is still caught. Never less than a cycle apart, slower while the source fails. A
  * source that answers but has nothing new keeps the same pace (it freezes for a minute or two and
  * comes back at any moment) and slows down only after 10 min of that.
  */
@@ -30,7 +30,8 @@ import {
   type RecordedLine,
 } from '../gravacoes.ts';
 
-const MIN_INTERVAL_MS = 15_000;
+const MIN_PERIOD_MS = 15_000;
+const MAX_PERIOD_MS = 18_000;
 const MAX_BACKOFF_MS = 60_000;
 /** Repeated answers in a row (about 10 min) before the pace drops to MAX_BACKOFF_MS. */
 const FROZEN_AFTER = 38;
@@ -41,6 +42,8 @@ const TIMEOUT_MS = 12_000;
 const STATUS_EVERY_MS = 60_000;
 /** A pause this much longer than planned means the machine (or the process) was suspended. */
 const SUSPENDED_MS = 30_000;
+/** Shorter silences of the source are recorded and counted, not logged one by one. */
+const LOGGED_SILENCE_MS = 5 * 60_000;
 const LOG_MAX_BYTES = 5_000_000;
 
 const { values: flags, positionals } = parseArgs({
@@ -196,6 +199,7 @@ const seen = new Set<string>();
 let saved = 0;
 let missedTotal = 0;
 let gapCount = 0;
+let silenceCount = 0;
 let busesNow = 0;
 
 let lastUpdate: string | null = null;
@@ -213,14 +217,16 @@ const recordedUpTo = (): number =>
 
 async function saveGap(gap: Gap, fetchedAt: number): Promise<void> {
   await writer.append({ fetchedAt, payload: {}, gap });
-  gapCount++;
-  missedTotal += gap.missed;
   const seconds = Math.round((gap.to - gap.from) / 1000);
-  log(
-    gap.ours
-      ? `lacuna de ${seconds} s, ~${gap.missed} atualizações perdidas: ${gap.reason}`
-      : `a fonte ficou ${seconds} s sem publicar nada novo`,
-  );
+  if (gap.ours) {
+    gapCount++;
+    missedTotal += gap.missed;
+    log(`lacuna de ${seconds} s, ~${gap.missed} atualizações perdidas: ${gap.reason}`);
+    return;
+  }
+  silenceCount++;
+  if (gap.to - gap.from >= LOGGED_SILENCE_MS)
+    log(`a fonte ficou ${seconds} s sem publicar nada novo`);
 }
 
 function findGap(updatedAt: number): Gap | null {
@@ -243,7 +249,7 @@ function findGap(updatedAt: number): Gap | null {
 
 /** Follows small drifts only: a longer cycle would look the same as updates we are missing. */
 function learnPeriod(interval: number): void {
-  if (interval < MIN_INTERVAL_MS || interval > 18_000) return;
+  if (interval < MIN_PERIOD_MS || interval > MAX_PERIOD_MS) return;
   periods.push(interval);
   if (periods.length > 21) periods.shift();
   period = [...periods].sort((a, b) => a - b)[periods.length >> 1] ?? SOURCE_PERIOD_MS;
@@ -292,7 +298,7 @@ function status(): void {
   const age = lastUpdate === null ? 0 : Math.round((trueNow() - Date.parse(lastUpdate)) / 1000);
   log(
     `${saved} atualizações salvas, última de ${age} s atrás | ônibus: ${busesNow} agora, ${seen.size} vistos | ` +
-      `lacunas: ${gapCount} (~${missedTotal} perdidas) | ${mb(dayBytes(root, today))} MB hoje` +
+      `lacunas: ${gapCount} (~${missedTotal} perdidas), silêncios da fonte: ${silenceCount} | ${mb(dayBytes(root, today))} MB hoje` +
       (trouble === null ? '' : ` | AGORA SEM GRAVAR: ${trouble}`),
   );
 }
@@ -320,7 +326,7 @@ function nextInterval(
   if (repeats > 0) return repeats > FROZEN_AFTER ? MAX_BACKOFF_MS : period;
   if (lastUpdate === null) return period;
   const target = Date.parse(lastUpdate) + 1.5 * period - clockOffset() - startedAt;
-  return Math.min(Math.max(target, MIN_INTERVAL_MS), 2 * period);
+  return Math.min(Math.max(target, period), 2 * period);
 }
 
 async function run(): Promise<number> {
