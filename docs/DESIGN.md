@@ -195,7 +195,7 @@ Tokens in `tokens.css` → "Panel content grid"; `node scripts/align-check.ts` m
   Its buses are small neutral markers with no label (`inOtherDirection`, engine trajeto); tapping one switches the line view to that direction, and the "Em operação" list shows the selected direction only. A bus whose direction is not confirmed, and every bus of a circular line, is drawn as before.
 - Place names: `name:pt`, else the local name.
 - Home map: buses with a line in ink, buses without one grey; direction hues only on the selected line's buses, the selected bus and the buses serving the selected stop.
-- Bus labels, 12 px: on the home map the line number ("~" prefix when inferred) from zoom 12.5 where it does not collide, "Carro N" for buses with no line from 14. With a line selected every bus on screen is that line, so none is labelled except the selected bus, which always shows its fleet number ("Carro 4091").
+- Bus labels, 12 px: on the home map the line number ("~" prefix when inferred) from zoom 12.5 where it does not collide, "Carro N" for buses with no line from 14. With a line selected every bus on screen is that line, so none is labelled; the selected bus carries its fleet number on its roof.
 - Route stops: white fill, direction-colour ring. Selected stop: `--map-selected` dot with a casing ring and a soft halo.
 - My location: ink dot with casing ring and a soft ink halo (not blue: blue is IDA).
 
@@ -204,12 +204,14 @@ Tokens in `tokens.css` → "Panel content grid"; `node scripts/align-check.ts` m
 `src/map/busIcon.ts` is the source of truth; the map engineer's round-1 report (`docs/design/review/r1-applied-map.md`) has its measured values.
 The rules it follows:
 
-- It reads as a city bus seen from above: a long narrow body, a flat windscreen band at the front, roof hatches; never a car, arrow or pin.
+- It reads as a city bus seen from above (owner, 2026-12-07): a long body lit across the roof, windscreen, side windows, roof boxes, head and brake lamps; never a car, arrow or pin.
+- Ordinary buses are 34 px long from zoom 13 (22 px at zoom 10), the open line's other direction smaller; the small drawing (no windows or roof boxes) below zoom 12.
+- The open bus is 64 px long from zoom 14 with its fleet number on the roof, redrawn on a heading change of 3° or more. Seen moving, it casts a beam ahead; stopped, its brake lamps light.
 - IDA and VOLTA differ by a shape cue that survives greyscale at the smallest drawn size, not by colour alone.
 - Heading unknown or `uncertain`: a non-directional token, the same glass at both ends.
-- `stale`: hollow body with a direction-coloured outline, no opacity fade. `off-route`: drawn at the reported position with a dashed ring, in ink unless the engine inferred its trajeto (the feed's direction label is unchecked there); its vehicle view shows no direction either.
-- Size: `icon-size` 0.44 / 0.68 / 1.05 at zoom 10 / 13 / 16, the selected bus 0.66 / 0.94 / 1.32 with a halo of 18 → 32 px; the small drawing (no roof hatches) below zoom 12.
-- Provável: dashed outline in the direction colour; label keeps the "~" prefix. No line: grey body.
+- `stale` (no signal): flat grey body, no lamps, a thin close-set dashed ring. `off-route`: drawn at the reported position with a thick long-dashed ring, in ink unless the engine inferred its trajeto (the feed's direction label is unchecked there); its vehicle view shows no direction either.
+- Provável: hollow body with a dashed outline in the direction colour; label keeps the "~" prefix. No line: grey body.
+- Choosing a bus opens one ring around it (600 ms) while the camera flies to it (950 ms). A change of direction traces the route (750 ms). The part of the open bus's trajeto behind it is washed toward the casing. Reduced motion cuts all three animations.
 
 ## Motion
 

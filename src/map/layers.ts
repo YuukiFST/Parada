@@ -70,6 +70,8 @@ export interface VehicleProps {
   c: DirKey; // colour key: the direction when focused, 'unico' (ink) otherwise, 'none' grey
   o: number; // 1 = off its trajeto: dashed ring under the bus
   sel: number; // 1 = selected vehicle
+  /** 1 = the selected bus is seen to be moving: a beam ahead of it (set by the controller). */
+  mv?: number;
   /**
    * Label rule: 2 = always drawn (the selected bus); 0 = competes from the label zoom on.
    */
@@ -187,6 +189,20 @@ export function vehiclesFC(
     });
   }
   return { type: 'FeatureCollection', features };
+}
+
+/** The part of a trajeto from its start to `distM`: what the open bus has already travelled. */
+export function travelledFC(net: Network, trajetoId: string, distM: number): FC<LineString> {
+  const t = net.trajetoById.get(trajetoId);
+  if (!t || distM <= 0) return { type: 'FeatureCollection', features: [] };
+  const all = shapeCoords(t);
+  let i = 1;
+  while (i < all.length - 1 && t.cumM[i]! < distM) i++;
+  const [a, b] = [all[i - 1]!, all[i]!];
+  const k = Math.min(1, (distM - t.cumM[i - 1]!) / (t.cumM[i]! - t.cumM[i - 1]! || 1));
+  const end: [number, number] = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+  const geometry: LineString = { type: 'LineString', coordinates: [...all.slice(0, i), end] };
+  return { type: 'FeatureCollection', features: [{ type: 'Feature', geometry, properties: {} }] };
 }
 
 /** Trajetos of a line; the active one is flagged so it draws on top in full colour. */
