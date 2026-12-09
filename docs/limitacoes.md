@@ -19,7 +19,10 @@
   Enquanto está fora do trajeto, o ônibus aparece assim e sem previsão; os horários estimados continuam, marcados como estimativa.
   Os dados de 2026-12-06 não mudaram esses trajetos, e a MTU publica um só desenho de cada um: a correção precisa vir dela.
 - **Trajetos renumerados.** A MTU troca os números dos trajetos a cada carga de dados.
-  O app acha o trajeto pela linha, pelo sentido e pelo destino (`src/engine/feedTrajeto.ts`), mas só mostra um desvio ou uma tabela nova depois de `pnpm network` e de uma nova publicação; nada avisa sozinho que a MTU carregou dados novos.
+  O app acha o trajeto pela linha, pelo sentido e pelo letreiro (`src/engine/feedTrajeto.ts`), mas só mostra um desvio ou uma tabela nova depois de `pnpm network` e de uma nova publicação; nada avisa sozinho que a MTU carregou dados novos.
+- **Letreiro que diz a origem.** Em parte das linhas o letreiro da MTU diz de onde o ônibus sai ("Saída Jd. Gramado" na 604 que vai ao Liceu, "Term Cpa 3" em quem sai do CPA 3).
+  O app mostra como destino o lugar onde cada sentido termina, achado pelos pontos e pelos letreiros das outras linhas (`letreiroDestinations`, `scripts/network.ts`): em 2026-12-09, 61 linhas trocam o texto.
+  Uma linha sem essa prova guarda o letreiro como destino; a 023 (letreiro "Santo Antonio" na ida que sai de Santo Antônio) é uma delas.
 - **Nenhum ônibus localizado.** Um ônibus pode circular sem informar a linha, então o app diz "nenhum localizado", nunca que não há ônibus.
 - **Horário só no primeiro ponto.** A tabela traz só a saída do ponto inicial e a duração da viagem.
   O horário "programado" nos outros pontos é uma estimativa pela distância, não um horário oficial.

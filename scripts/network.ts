@@ -11,6 +11,11 @@
  *     l: [routeId, short, long]
  *     t: [trajetoId (kept across builds, see idKeeper), lineIndex, sentido (0 ida, 1 volta, 2 unico), headsign, trips,
  *         stopIndexDeltas[], shapeCoords[]]
+ *        headsign is the letreiro the bus shows (the feed's key for the trajeto, see patternKey).
+ *     d: optional, parallel to t: where the letreiro names the origin instead ("Saída Jd. Gramado"
+ *        on the 604 ida, which goes to the Liceu), the destination shown to riders: an offset n to
+ *        the row whose letreiro, without "Saída", names it (the opposite trajeto), or the text
+ *        itself; 0 = the letreiro is the destination.
  *     m: optional, parallel to t: [utilMin, sabadoMin, domingoMin] median planned trip minutes
  *        (upper median of the day's positive durations, 0 = no departure that day). Feeds the
  *        engine's cold-start pace prior without loading schedules.json.
@@ -20,10 +25,16 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { haversineM } from '../src/core/geo.ts';
 import { titleCase } from '../src/core/text.ts';
-import type { EncodedNetwork, EncodedSchedules } from '../src/data/codec.ts';
+import {
+  SAIDA_RE,
+  destinationFromLetreiro,
+  type EncodedNetwork,
+  type EncodedSchedules,
+} from '../src/data/codec.ts';
 import { MAX_DEP_S, MAX_TRIP_KMH, MAX_TRIP_MIN, staticDataProblems } from './guard.ts';
 
 export { titleCase };
@@ -163,6 +174,164 @@ export function destinationOf(r: ApiRoute, p: ApiPattern, dir: number, lastName:
     if (saysTerminal(derived) || !saysTerminal(back)) return lastName;
   }
   return derived;
+}
+
+// --- letreiro that names the origin -------------------------------------------------------------
+
+/** What `letreiroDestinations` needs of one trajeto. */
+export interface LetreiroTrajeto {
+  lineId: string;
+  sentido: 'ida' | 'volta' | 'unico';
+  /** The text the bus shows (upstream headsign, title-cased), or the derived one when generic. */
+  letreiro: string;
+  /** Upstream left the headsign as Ida/Volta: `letreiro` was derived, already a destination. */
+  generic: boolean;
+  /** First and last stop, with their full names ("MT-400 · Posto de Saúde - Sucuri"). */
+  first: Point & { name: string };
+  last: Point & { name: string };
+  /** Destination when the letreiro names the origin and no opposite trajeto names the end. */
+  fallback: string;
+}
+
+export interface LetreiroReport {
+  /** Lines whose letreiro names where the bus starts ("Saída Jd. Gramado"). */
+  origin: string[];
+  /** Lines whose letreiro names where the bus ends. */
+  end: string[];
+  /** Lines with evidence both ways: their letreiro is kept as the destination. */
+  mixed: string[];
+  /** Lines with no evidence either way: their letreiro is kept as the destination. */
+  unknown: string[];
+}
+
+/** Two points this close (metres) are the same place: a terminal's bays, a station's stops. */
+const SAME_PLACE_M = 300;
+/** The other ends of a shared letreiro this far apart show that it names the common end. */
+const SPREAD_M = 2000;
+
+const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/** Grouping key of a letreiro: "Estação Bispo" and "Est Bispo", "Terminal CPA1" and "CPA 1" meet. */
+function letreiroKey(h: string): string {
+  return fold(h)
+    .replace(SAIDA_RE, '')
+    .replace(/^term(?:inal)?\b\.?\s*(?:d[aeo]\s+)?/, '')
+    .replace(/\bestacao\b/g, 'est')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+/** Words that say what kind of place it is, not which: "Pf. São Francisco", "Ponto Inicial …". */
+const PLACE_KIND = new Set(
+  'saida pf ponto final inicial p term terminal est estacao de da do das dos'.split(' '),
+);
+const words = (s: string) =>
+  fold(s)
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+
+/** Does the stop's name hold every word of the letreiro's place ("Sucuri" in "Posto … - Sucuri")? */
+function namesStop(letreiro: string, stopName: string): boolean {
+  const want = words(letreiro).filter((w) => !PLACE_KIND.has(w));
+  const have = new Set(words(stopName));
+  return want.some((w) => w.length >= 4) && want.every((w) => have.has(w));
+}
+
+type Point = { lat: number; lon: number };
+const distM = (a: Point, b: Point) => haversineM(a.lat, a.lon, b.lat, b.lon);
+
+/** Largest distance from the medoid of the points to any of them. */
+function spreadM(pts: Point[]): number {
+  let best = Infinity;
+  for (const p of pts) best = Math.min(best, Math.max(0, ...pts.map((x) => distM(p, x))));
+  return pts.length ? best : 0;
+}
+
+/**
+ * Rider-facing destination of each trajeto, parallel to `rows`.
+ *
+ * The MTU letreiro names the end on some lines ("Terminal André Maggi", "Bispo") and the origin
+ * on others: the 604 ida shows "Saída Jd. Gramado" and runs from Jd. Gramado to the Liceu, and
+ * every "Term Cpa 3" leaves the CPA 3 terminal for a different place. No line mixes the two.
+ *
+ * Evidence, per trajeto: a letreiro starting with "Saída" names the origin; a letreiro whose place
+ * is in the name of the first stop and not the last ("Sucuri", "MT-400 · Posto de Saúde - Sucuri")
+ * names the origin, and the reverse the end; and a letreiro that several trajetos share names the
+ * place most of them touch, when their other ends are spread out: their start or their end.
+ * A line with origin evidence and none against it shows, on each trajeto, the letreiro of the
+ * opposite trajeto that starts where this one ends (`from`), without "Saída". Every other line
+ * keeps its letreiro, which then names the end.
+ */
+export function letreiroDestinations(rows: LetreiroTrajeto[]): {
+  destinations: string[];
+  /** The row whose letreiro gave the destination, else null. */
+  from: (number | null)[];
+  report: LetreiroReport;
+} {
+  const vote: ('origin' | 'end' | null)[] = rows.map((r) => {
+    if (r.generic) return null;
+    if (SAIDA_RE.test(r.letreiro)) return 'origin';
+    const atFirst = namesStop(r.letreiro, r.first.name);
+    const atLast = namesStop(r.letreiro, r.last.name);
+    return atFirst === atLast ? null : atFirst ? 'origin' : 'end';
+  });
+  const groups = new Map<string, number[]>();
+  rows.forEach((r, i) => {
+    if (r.generic || r.sentido === 'unico') return;
+    const k = letreiroKey(r.letreiro);
+    groups.set(k, [...(groups.get(k) ?? []), i]);
+  });
+  for (const members of groups.values()) {
+    if (members.length < 2) continue;
+    const near = (p: Point, q: Point) => distM(p, q) <= SAME_PLACE_M;
+    // The named place: the start or end point that most members touch.
+    let place = rows[members[0]!]!.first;
+    let support = 0;
+    for (const p of members.flatMap((i) => [rows[i]!.first, rows[i]!.last])) {
+      const n = members.filter((i) => near(p, rows[i]!.first) || near(p, rows[i]!.last)).length;
+      if (n > support) [place, support] = [p, n];
+    }
+    const starting = members.filter(
+      (i) => near(place, rows[i]!.first) && !near(place, rows[i]!.last),
+    );
+    const ending = members.filter(
+      (i) => near(place, rows[i]!.last) && !near(place, rows[i]!.first),
+    );
+    if (starting.length >= 2 && spreadM(starting.map((i) => rows[i]!.last)) >= SPREAD_M)
+      for (const i of starting) vote[i] ??= 'origin';
+    if (ending.length >= 2 && spreadM(ending.map((i) => rows[i]!.first)) >= SPREAD_M)
+      for (const i of ending) vote[i] ??= 'end';
+  }
+
+  const byLine = new Map<string, number[]>();
+  rows.forEach((r, i) => byLine.set(r.lineId, [...(byLine.get(r.lineId) ?? []), i]));
+  const report: LetreiroReport = { origin: [], end: [], mixed: [], unknown: [] };
+  const destinations = rows.map((r) => r.letreiro);
+  const from: (number | null)[] = rows.map(() => null);
+  for (const [lineId, idx] of byLine) {
+    const votes = new Set(idx.map((i) => vote[i]).filter((v) => v !== null));
+    if (votes.size === 2) report.mixed.push(lineId);
+    else if (votes.has('end')) report.end.push(lineId);
+    else if (!votes.has('origin')) report.unknown.push(lineId);
+    else {
+      report.origin.push(lineId);
+      for (const i of idx) {
+        const t = rows[i]!;
+        if (t.generic || t.sentido === 'unico') continue;
+        const back = t.sentido === 'ida' ? 'volta' : 'ida';
+        let best: number | null = null;
+        for (const j of idx) {
+          const o = rows[j]!;
+          if (o.sentido !== back || o.generic || distM(o.first, t.last) > 3 * SAME_PLACE_M)
+            continue;
+          if (best === null || distM(o.first, t.last) < distM(rows[best]!.first, t.last)) best = j;
+        }
+        from[i] = best;
+        destinations[i] =
+          best === null ? t.fallback : destinationFromLetreiro(rows[best]!.letreiro);
+      }
+    }
+  }
+  return { destinations, from, report };
 }
 
 // --- stop names ---------------------------------------------------------------------------------
@@ -624,6 +793,8 @@ export interface BuildReport {
   singleDirectionRoutes: number;
   genericHeadsignsReplaced: number;
   headsignFromLastStop: number;
+  /** Which lines' letreiro names the origin, and so get another destination. */
+  letreiro: LetreiroReport;
   stopNames: StopNameReport;
   stopsWithConflictingData: string[];
   maxStopOffsetM: { patternId: number; stopId: string; offsetM: number }[];
@@ -801,6 +972,7 @@ export function buildNetwork(
     singleDirectionRoutes: 0,
     genericHeadsignsReplaced: 0,
     headsignFromLastStop: 0,
+    letreiro: { origin: [], end: [], mixed: [], unknown: [] },
     stopNames,
     skippedPatterns: degenerate,
     stopsWithConflictingData: [...new Set(conflicts)],
@@ -821,6 +993,7 @@ export function buildNetwork(
   const seenPatterns = new Set<number>();
   const patterns = new Map<number, PatternInfo>();
   const keepId = idKeeper(previous);
+  const letreiros: LetreiroTrajeto[] = [];
   for (const r of sortedRoutes) {
     const li = lines.length;
     lines.push([r.id, r.short.trim(), r.long.trim()]);
@@ -837,6 +1010,15 @@ export function buildNetwork(
         const lastStop = p.stops[p.stops.length - 1]!;
         const lastName = names.get(lastStop.id)!.split(' · ')[0]!;
         const headsign = destinationOf(r, p, dir, lastName);
+        letreiros.push({
+          lineId: r.id,
+          sentido,
+          letreiro: headsign,
+          generic: isGenericHeadsign(p.headsign),
+          first: { ...p.stops[0]!, name: names.get(p.stops[0]!.id)! },
+          last: { ...lastStop, name: names.get(lastStop.id)! },
+          fallback: destinationOf(r, { ...p, headsign: '' }, dir, lastName),
+        });
         if (isGenericHeadsign(p.headsign)) {
           report.genericHeadsignsReplaced++;
           if (headsign === lastName) report.headsignFromLastStop++;
@@ -884,6 +1066,12 @@ export function buildNetwork(
     throw new BuildError('a route has no usable pattern');
   offsets.sort((a, b) => b.offsetM - a.offsetM);
   report.maxStopOffsetM = offsets.slice(0, 10);
+  const { destinations, from, report: letreiro } = letreiroDestinations(letreiros);
+  report.letreiro = letreiro;
+  const d = destinations.map((x, i) => {
+    const j = from[i];
+    return j != null ? j - i : x === letreiros[i]!.letreiro ? 0 : x;
+  });
 
   const json = {
     v: FORMAT_VERSION,
@@ -903,6 +1091,7 @@ export function buildNetwork(
     },
     l: lines,
     t: trajetos,
+    ...(d.some((x) => x !== 0) && { d }),
   };
   return { json, report, patterns };
 }
@@ -1010,10 +1199,8 @@ export function nextWeekday(fromYmd: string, weekday: number): string {
 // ---------------------------------------------------------------------------------------------
 
 const API = 'https://mapamtu.hopto.org/api';
-const ROOT = resolve(
-  dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')),
-  '..',
-);
+// fileURLToPath, not URL.pathname: a checkout under a folder with a space gets "%20" otherwise.
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CACHE_DIR = join(ROOT, '.cache', 'network');
 const OUT_DIR = join(ROOT, 'public', 'data');
 const MIN_INTERVAL_MS = 500; // ≤ 2 requests per second
@@ -1231,6 +1418,18 @@ async function main(): Promise<void> {
   );
   console.log(`  duplicate route numbers: ${JSON.stringify(report.duplicateNumbers)}`);
   console.log(`  single-direction routes: ${report.singleDirectionRoutes}`);
+  const short = (ids: string[]) =>
+    ids.map((id) => routes.find((r) => r.id === id)?.short).join(' ');
+  const lr = report.letreiro;
+  console.log(
+    `  letreiro names the origin, destination from the other direction: ${lr.origin.length} lines`,
+  );
+  console.log(`    ${short(lr.origin)}`);
+  console.log(
+    `  letreiro names the end: ${lr.end.length}; no evidence, kept: ${lr.unknown.length}`,
+  );
+  console.log(`    ${short(lr.unknown)}`);
+  console.log(`  evidence both ways, kept: ${lr.mixed.length} ${short(lr.mixed)}`);
   console.log(
     `  generic headsigns replaced: ${report.genericHeadsignsReplaced} (from last stop: ${report.headsignFromLastStop})`,
   );
