@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-09T12:29:24.234Z",
+  "date": "2026-12-09T12:45:15.618Z",
   "env": {
     "platform": "win32",
     "arch": "x64",
@@ -28,46 +28,46 @@
     "build.entry_js_gzip_bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 37349,
-      "min": 37349,
-      "max": 37349,
+      "median": 37351,
+      "min": 37351,
+      "max": 37351,
       "tolerance": 0,
       "samples": [
-        37349,
-        37349,
-        37349,
-        37349,
-        37349
+        37351,
+        37351,
+        37351,
+        37351,
+        37351
       ]
     },
     "build.app_js_gzip_bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 127869,
-      "min": 127869,
-      "max": 127869,
+      "median": 127857,
+      "min": 127857,
+      "max": 127857,
       "tolerance": 0,
       "samples": [
-        127869,
-        127869,
-        127869,
-        127869,
-        127869
+        127857,
+        127857,
+        127857,
+        127857,
+        127857
       ]
     },
     "build.map_js_gzip_bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 456106,
-      "min": 456106,
-      "max": 456106,
+      "median": 458204,
+      "min": 458204,
+      "max": 458204,
       "tolerance": 0,
       "samples": [
-        456106,
-        456106,
-        456106,
-        456106,
-        456106
+        458204,
+        458204,
+        458204,
+        458204,
+        458204
       ]
     },
     "build.css_gzip_bytes": {
@@ -103,16 +103,16 @@
     "build.precache_bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 1995352,
-      "min": 1995352,
-      "max": 1995352,
+      "median": 2000798,
+      "min": 2000798,
+      "max": 2000798,
       "tolerance": 0,
       "samples": [
-        1995352,
-        1995352,
-        1995352,
-        1995352,
-        1995352
+        2000798,
+        2000798,
+        2000798,
+        2000798,
+        2000798
       ]
     },
     "build.precache_entries": {
@@ -955,31 +955,31 @@
     "build.plan_js_gzip_bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 27425,
-      "min": 27425,
-      "max": 27425,
+      "median": 27426,
+      "min": 27426,
+      "max": 27426,
       "tolerance": 0,
       "samples": [
-        27425,
-        27425,
-        27425,
-        27425,
-        27425
+        27426,
+        27426,
+        27426,
+        27426,
+        27426
       ]
     },
     "build.places_js_gzip_bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 4182,
-      "min": 4182,
-      "max": 4182,
+      "median": 4181,
+      "min": 4181,
+      "max": 4181,
       "tolerance": 0,
       "samples": [
-        4182,
-        4182,
-        4182,
-        4182,
-        4182
+        4181,
+        4181,
+        4181,
+        4181,
+        4181
       ]
     },
     "build.places_json_gzip_bytes": {
