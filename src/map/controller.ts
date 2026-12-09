@@ -71,6 +71,7 @@ const SRC = {
   stops: 'parada-stops',
   route: 'parada-route',
   done: 'parada-route-done',
+  open: 'parada-open',
   routeStops: 'parada-route-stops',
   trip: 'parada-trip',
   tripPts: 'parada-trip-pts',
@@ -344,14 +345,6 @@ export function mountMap(container: HTMLElement): () => void {
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: { 'line-color': byDir(p, 'dir'), 'line-width': routeWidth },
     });
-    // The part of the open bus's trajeto already behind it, washed toward the casing.
-    add({
-      id: L.routeDone,
-      type: 'line',
-      source: SRC.done,
-      layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': p.casing, 'line-opacity': 0.6, 'line-width': routeWidth },
-    });
     // Travel direction along the selected line: the second cue beside colour.
     add({
       id: L.routeArrows,
@@ -623,15 +616,6 @@ export function mountMap(container: HTMLElement): () => void {
       16,
       sized(1.9, 1.15, 0.8),
     ];
-    const openSize: ml.ExpressionSpecification = [
-      'interpolate',
-      ['linear'],
-      ['zoom'],
-      11,
-      0.6,
-      14,
-      1,
-    ];
     // Off its trajeto: a dashed ring under the bus, sized with it (no fade, no colour of its own).
     add({
       id: L.vehOff,
@@ -641,32 +625,6 @@ export function mountMap(container: HTMLElement): () => void {
       layout: {
         'icon-image': RING,
         'icon-size': busSize,
-        'icon-allow-overlap': true,
-        'icon-ignore-placement': true,
-      },
-    });
-    // One ring that opens around a bus as it is chosen (`ping`); invisible the rest of the time.
-    add({
-      id: L.vehPing,
-      type: 'circle',
-      source: SRC.veh,
-      filter: ['==', ['get', 'sel'], 1],
-      paint: {
-        'circle-color': 'rgba(0,0,0,0)',
-        'circle-stroke-color': byDir(p, 'c'),
-        'circle-stroke-opacity': 0,
-      },
-    });
-    add({
-      id: L.vehBeam,
-      type: 'symbol',
-      source: SRC.veh,
-      filter: ['==', ['get', 'mv'], 1],
-      layout: {
-        'icon-image': BEAM,
-        'icon-size': openSize,
-        'icon-rotate': ['get', 'b'],
-        'icon-rotation-alignment': 'map',
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
       },
@@ -694,18 +652,6 @@ export function mountMap(container: HTMLElement): () => void {
         'icon-size': busSize,
         'icon-rotate': ['case', ['>=', ['get', 'b'], 0], ['get', 'b'], 0],
         'icon-rotation-alignment': 'map',
-        'icon-allow-overlap': true,
-        'icon-ignore-placement': true,
-      },
-    });
-    add({
-      id: L.vehOpen,
-      type: 'symbol',
-      source: SRC.veh,
-      filter: ['==', ['get', 'sel'], 1],
-      layout: {
-        'icon-image': SELECTED,
-        'icon-size': openSize,
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
       },
@@ -759,6 +705,90 @@ export function mountMap(container: HTMLElement): () => void {
   // ------------------------------------------------------------ the open bus and its motion
 
   let palette: MapPalette | null = null;
+
+  /**
+   * The open bus's layers (its ring, beam and drawing, over a source of one feature) and the
+   * travelled part of its route. Added when a bus is first opened, so a map that never opens one
+   * (and the home map's 450-bus pan) pays for none of them.
+   */
+  let openLayers = false;
+  function ensureOpenLayers(): void {
+    if (openLayers || !palette) return;
+    openLayers = true;
+    const p = palette;
+    const openSize: ml.ExpressionSpecification = [
+      'interpolate',
+      ['linear'],
+      ['zoom'],
+      11,
+      0.6,
+      14,
+      1,
+    ];
+    const add = (layer: ml.LayerSpecification, before: string) => {
+      if (!map.getLayer(layer.id)) map.addLayer(layer, before);
+    };
+    // The part of the open bus's trajeto already behind it, washed toward the casing.
+    add(
+      {
+        id: L.routeDone,
+        type: 'line',
+        source: SRC.done,
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': p.casing,
+          'line-opacity': 0.6,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3.5, 16, 7],
+        },
+      },
+      L.routeArrows,
+    );
+    // One ring that opens around a bus as it is chosen (`ping`); invisible the rest of the time.
+    add(
+      {
+        id: L.vehPing,
+        type: 'circle',
+        source: SRC.open,
+        paint: {
+          'circle-color': 'rgba(0,0,0,0)',
+          'circle-stroke-color': byDir(p, 'c'),
+          'circle-stroke-opacity': 0,
+        },
+      },
+      L.veh,
+    );
+    add(
+      {
+        id: L.vehBeam,
+        type: 'symbol',
+        source: SRC.open,
+        filter: ['==', ['get', 'mv'], 1],
+        layout: {
+          'icon-image': BEAM,
+          'icon-size': openSize,
+          'icon-rotate': ['get', 'b'],
+          'icon-rotation-alignment': 'map',
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+        },
+      },
+      L.veh,
+    );
+    add(
+      {
+        id: L.vehOpen,
+        type: 'symbol',
+        source: SRC.open,
+        layout: {
+          'icon-image': SELECTED,
+          'icon-size': openSize,
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+        },
+      },
+      L.vehLabel,
+    );
+  }
   /** What the open bus's image shows now: redrawn only when this or its heading changes. */
   let openKey = '';
   let openBus: SelectedBus = {
@@ -835,6 +865,7 @@ export function mountMap(container: HTMLElement): () => void {
     const key = m ? `${m.trajetoId}|${Math.round(m.distM / 10)}` : '';
     if (key === doneKey) return;
     doneKey = key;
+    if (m) ensureOpenLayers();
     put(SRC.done, m ? travelledFC(net, m.trajetoId, m.distM) : emptyFC());
   }
 
@@ -891,6 +922,7 @@ export function mountMap(container: HTMLElement): () => void {
   map.on('style.load', () => {
     stopsFor = null; // a new style has empty sources
     doneKey = '';
+    openLayers = false;
     addLayers();
     styleReady = true;
     syncStatic();
@@ -909,6 +941,7 @@ export function mountMap(container: HTMLElement): () => void {
   /** The bus brought into view once with follow off; reset when no bus is open. */
   let shownOnceId = '';
   let pingedId = '';
+  let openShown = false;
 
   // The first non-empty fleet: once the worker has it, the first frame rendered with the vehicle
   // source loaded sets the "vehicles drawn" mark (src/state/marks.ts). Later frames use put().
@@ -989,7 +1022,8 @@ export function mountMap(container: HTMLElement): () => void {
       noteShown(net, shown, now);
       const fc = vehiclesFC(net, shown, selectedLineId.peek(), selId, stopId, emphasisFor(net, r));
       const open = selId ? shown.find((v) => v.fix.id === selId) : undefined;
-      const props = open && fc.features.find((f) => f.properties.id === selId)?.properties;
+      const openFeature = open && fc.features.find((f) => f.properties.id === selId);
+      const props = openFeature?.properties;
       if (open && props) {
         const { speedKmh, id } = open.fix;
         const moved = motion.moved(id);
@@ -999,6 +1033,14 @@ export function mountMap(container: HTMLElement): () => void {
         const going = !stopped && (speedKmh !== null || moved === true);
         props.mv = going && !silent && props.b >= 0 ? 1 : 0;
         paintOpen(props, open.fix.prefixo, stopped && !silent);
+      }
+      if (openFeature) {
+        ensureOpenLayers();
+        put(SRC.open, { type: 'FeatureCollection', features: [openFeature] });
+        openShown = true;
+      } else if (openShown) {
+        put(SRC.open, emptyFC());
+        openShown = false;
       }
       putTravelled(net, open);
       // "Mostrar o outro sentido" off: the other direction's buses go with its line.
@@ -1348,7 +1390,7 @@ export function mountMap(container: HTMLElement): () => void {
         [x - 16, y - 16],
         [x + 16, y + 16],
       ],
-      { layers: tappable },
+      { layers: tappable.filter((id) => map.getLayer(id)) },
     );
     // The bus under the finger, not the first one in the box: a dim bus of the other direction a
     // few pixels away used to win, so tapping the open line's own bus switched direction instead.
