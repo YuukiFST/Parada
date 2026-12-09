@@ -7,6 +7,7 @@ import { startSheetBehavior } from './ui/Panel';
 import { startShortcuts } from './ui/shortcuts';
 import './ui/styles/tokens.css';
 import './ui/styles/app.css';
+import './ui/styles/glass.css';
 
 startSwUpdate();
 startApp();

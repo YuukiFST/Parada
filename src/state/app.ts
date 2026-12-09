@@ -15,6 +15,7 @@ import {
 import { interestOf, subsetOf, type Interest } from './interest';
 import { locStatus, nearestStops, userPos } from './location';
 import { saverOn, startSaver } from './saver';
+import { startGlass } from './glass';
 import { persistModel } from './modelStore';
 import { localTime } from './time';
 import { dayTypeSwitch, pacePriorFor } from './pace';
@@ -367,6 +368,7 @@ function startRealtime(n: AppNetwork, { createEngine, createFeed }: RealtimeDeps
 
 export function startApp(): void {
   startSaver();
+  startGlass();
   startTheme();
   startPrefs();
   startLayout();

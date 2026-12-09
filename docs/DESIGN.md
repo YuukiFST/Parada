@@ -119,6 +119,15 @@ Roles, in `rem` so the rider's browser text size applies; weights 400, 500 and 6
 - Icons keep their stroke width in rendered pixels at every size (`vector-effect: non-scaling-stroke`): 1.5 px next to regular text, 2 px next to 500 and 600.
   Tabs use the outline glyph at rest and the filled glyph when active.
 
+## Glass
+
+Since 2026-12-09 the floating chrome (top card, map buttons, tab bar) is glass; the sheet and the side panel are opaque.
+The material is solid-glass's (MIT, `public/THIRD-PARTY-NOTICES.txt`) as tokens in `src/ui/styles/glass.css`: `--glass-alpha` 0.72, `--glass-blur` 26px, `--glass-rim`, `--glass-hairline`, `--glass-shadow`, with a light and a dark tint.
+Blur is on those three pieces only, never the sheet, so a pan repaints no large blur.
+Opaque mode (`html[data-opaque]`, `src/state/glass.ts`) gives the same pieces their plain surfaces when `deviceMemory` or cores are 4 or fewer, "Economia de dados" is on, the system asks for reduced transparency (or more contrast), or the median of 24 frames measured on the phone is over 34 ms.
+Contrast: ink on the glass over the worst route colour stays at or above 4.5:1 in both themes (alpha 0.72 keeps 72 % of the tint under the text).
+On the dark map the roads are lifted 28 % toward white (`ROAD_LIFT`, `src/map/basemap.ts`) so streets read through the glass.
+
 ## Alignment
 
 One content grid for the panel (owner, 2026-12-05: "EVERYTHING must be completely, perfectly aligned, both horizontally and vertically").

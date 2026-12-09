@@ -55,12 +55,29 @@ export function muteColor(s: string): string | null {
     : `rgba(${mix(r)},${mix(g)},${mix(b)},${alpha})`;
 }
 
-function muteValue(v: unknown): unknown {
-  if (typeof v === 'string') return muteColor(v) ?? v;
-  if (Array.isArray(v)) return v.map(muteValue);
+/** Share of white mixed into the roads of the dark map, so streets read under the glass chrome. */
+export const ROAD_LIFT = 0.28;
+
+/** The colour moved `amount` of the way to white; null if not a colour. */
+export function liftColor(s: string, amount: number): string | null {
+  const c = parseColor(s);
+  if (!c) return null;
+  const up = (x: number) => Math.round(x + (255 - x) * amount);
+  const alpha = Math.round(c[3] * 1000) / 1000;
+  return alpha >= 1
+    ? `rgb(${up(c[0])},${up(c[1])},${up(c[2])})`
+    : `rgba(${up(c[0])},${up(c[1])},${up(c[2])},${alpha})`;
+}
+
+function muteValue(v: unknown, lift = 0): unknown {
+  if (typeof v === 'string') {
+    const m = muteColor(v);
+    return (m && lift ? liftColor(m, lift) : m) ?? v;
+  }
+  if (Array.isArray(v)) return v.map((x) => muteValue(x, lift));
   if (v && typeof v === 'object') {
     const out: Record<string, unknown> = {};
-    for (const [k, x] of Object.entries(v)) out[k] = muteValue(x);
+    for (const [k, x] of Object.entries(v)) out[k] = muteValue(x, lift);
     return out;
   }
   return v;
@@ -97,6 +114,8 @@ const showsName = (field: unknown): boolean => /\bname/.test(JSON.stringify(fiel
 export function muteStyle<S extends StyleLike>(style: S): S {
   const casing = casingColor(style);
   const casingLuma = casing ? luma(casing)! : null;
+  const bg = style.layers?.find((l) => l.id === 'background')?.paint?.['background-color'];
+  const darkMap = typeof bg === 'string' && (luma(bg) ?? 255) < 60;
   return {
     ...style,
     layers: style.layers?.map((layer) => {
@@ -107,6 +126,7 @@ export function muteStyle<S extends StyleLike>(style: S): S {
       if (named) out.layout = { ...layer.layout, 'text-field': PT_NAME, 'text-transform': 'none' };
       // An airport never draws darker than a road casing: the dark style paints runways as black
       // bars, the darkest thing on a map that should recede (r2 audit, F8).
+      const roadFill = darkMap && /^(highway|road|bridge|tunnel)(?!.*casing)/.test(layer.id ?? '');
       const aeroway = /^aeroway-(?!.*casing)/.test(layer.id ?? '');
       if (layer.paint) {
         const paint: Record<string, unknown> = {};
@@ -116,7 +136,9 @@ export function muteStyle<S extends StyleLike>(style: S): S {
             casingLuma !== null &&
             typeof v === 'string' &&
             (luma(v) ?? 255) < casingLuma;
-          paint[k] = !k.endsWith('-color') ? v : muteValue(dark ? casing : v);
+          paint[k] = !k.endsWith('-color')
+            ? v
+            : muteValue(dark ? casing : v, roadFill && k === 'line-color' ? ROAD_LIFT : 0);
         }
         out.paint = paint;
       }
