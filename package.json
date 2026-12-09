@@ -21,6 +21,7 @@
     "perf": "node .perf/perf.mjs",
     "eval:previsoes": "node scripts/eval/previsoes.ts",
     "eval:faixas": "node scripts/eval/faixas.ts",
+    "eval:cerca": "node scripts/eval/cerca.ts",
     "aprendizado:observar": "node scripts/eval/aprendizado/observar.mjs",
     "aprendizado:resumo": "node scripts/eval/aprendizado/resumo.mjs",
     "aprendizado:conferir": "node scripts/eval/aprendizado/conferir.mjs",

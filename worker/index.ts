@@ -12,6 +12,9 @@
 interface Env {
   ASSETS: { fetch(req: Request): Promise<Response> };
 }
+
+// The Durable Object of "Me avise" with the app closed; wrangler.jsonc binds it as AVISOS.
+export { Avisos } from './avisos.ts';
 interface ExecutionContext {
   waitUntil(p: Promise<unknown>): void;
   passThroughOnException(): void;
@@ -38,6 +41,8 @@ const ROUTES: Record<string, string> = {
   '/api/vehicles': 'vehicles',
   '/api/memoria': 'memoria',
   '/api/ritmo': 'ritmo',
+  '/api/aviso': 'aviso',
+  '/api/aviso/teste': 'aviso',
 };
 
 const modules = new Map<string, Promise<PagesModule | null>>();
