@@ -343,8 +343,12 @@ function Arrivals({
   first: boolean;
 }) {
   const [allLive, setAllLive] = useState(false);
+  const favLines = favorites.value.lines;
+  // "Suas linhas aqui": groups of favourite lines lead, apart from the rest of the live rows.
+  const favGroups = groups.filter((g) => favLines.includes(g.lineId));
+  const restGroups = groups.filter((g) => !favLines.includes(g.lineId));
   const [allPlanned, setAllPlanned] = useState(false);
-  const list = allLive ? groups : groups.slice(0, LIVE_CAP);
+  const list = allLive ? restGroups : restGroups.slice(0, LIVE_CAP);
   const offline = offlineNow();
   // The live endpoint answers 429 or 5xx: the connection is fine, the positions are not coming.
   const unavailable = online.value && liveUnavailable.value;
@@ -410,9 +414,21 @@ function Arrivals({
 
   return (
     <>
-      <section aria-labelledby="h-arr">
+      {favGroups.length > 0 && (
+        <section aria-labelledby="h-fav">
+          <h3 id="h-fav" class="section-title">
+            Suas linhas aqui {liveTag}
+          </h3>
+          <ul class="list">
+            {favGroups.map((g, i) => (
+              <GroupRow key={g.key} g={g} halfEnd={first && i === 0} />
+            ))}
+          </ul>
+        </section>
+      )}
+      <section aria-labelledby="h-arr" hidden={favGroups.length > 0 && restGroups.length === 0}>
         <h3 id="h-arr" class="section-title">
-          Próximos ônibus {liveTag}
+          {favGroups.length > 0 ? 'Outras linhas' : 'Próximos ônibus'} {liveTag}
         </h3>
         {!fleetLoaded.value || (offline && groups.length === 0) ? (
           <p class="hint">
@@ -433,13 +449,13 @@ function Arrivals({
           <>
             <ul class="list">
               {list.map((g, i) => (
-                <GroupRow key={g.key} g={g} halfEnd={first && i === 0} />
+                <GroupRow key={g.key} g={g} halfEnd={first && favGroups.length === 0 && i === 0} />
               ))}
             </ul>
-            {groups.length > list.length && (
+            {restGroups.length > list.length && (
               <MoreButton
-                hidden={groups.length - list.length}
-                noun={groups.length - list.length === 1 ? 'linha' : 'linhas'}
+                hidden={restGroups.length - list.length}
+                noun={restGroups.length - list.length === 1 ? 'linha' : 'linhas'}
                 onShow={() => setAllLive(true)}
               />
             )}
@@ -451,7 +467,7 @@ function Arrivals({
           <h3 id="h-plan" class="section-title">
             {aPartir || allLiveAbove
               ? 'Mais tarde'
-              : groups.length
+              : groups.length && favGroups.length === 0
                 ? 'Outras linhas'
                 : 'Próximas passagens'}{' '}
             <span class="tag-planned">programadas</span>
