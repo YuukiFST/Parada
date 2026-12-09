@@ -199,32 +199,74 @@
   margin: 0;
 }
 
-/* ---------------------------------------------------------------- vehicle at rest */
+/* ---------------------------------------------------------------- the bus */
 
-/* The block the sheet shows at peek: the next stop, then (where the map keeps 70 %) the rest. */
-.veh-rest {
-  padding-bottom: var(--space-3);
+/* The peek: header, next stop, rail, stop passed and three figures. At 360 x 721 it leaves the map
+   340 px under the line card. */
+.veh {
+  padding-bottom: var(--space-2);
+  animation: view-in var(--dur-enter) var(--ease-out);
 }
-/* 56 px, two lines of stop name at most: all a 568 px tall screen can show under 70 % of map.
-   The whole name is in the link's accessible name and in "Próximos pontos". */
+.veh-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  min-height: var(--hit);
+  padding-inline-start: var(--pad-x);
+  background: var(--color-bg-surface);
+}
+.veh-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: var(--size-label-16);
+  line-height: var(--lh-label-14);
+  font-weight: var(--weight-strong);
+}
+.veh-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
+  font-size: var(--size-label-13);
+  line-height: var(--lh-label-13);
+  font-weight: var(--weight-medium);
+}
+.veh-follow[aria-pressed='true'] {
+  color: var(--dir-c-text);
+}
+.veh-follow[aria-pressed='true']::before {
+  background: var(--dir-c-subtle);
+}
 .veh-next {
   padding-block: var(--space-1);
 }
 .veh-next .row-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.veh-stop {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
   overflow: hidden;
-  font-size: var(--size-label-14);
-  line-height: var(--lh-label-14);
+  overflow-wrap: anywhere;
+  font-weight: var(--weight-strong);
+}
+.veh-next .eta-value:not(.eta-range) {
+  font-size: 1.75rem;
 }
 .veh-eta {
   flex: none;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: var(--space-1);
 }
 .veh-note {
   margin: 0;
@@ -234,17 +276,146 @@
   line-height: var(--lh-copy-14);
   text-wrap: pretty;
 }
-/* "Passou por … · posição há 12 s · 32 km/h": prose with a dot between facts. */
-.veh-facts {
-  margin: var(--space-1) 0 0;
+.veh-rail {
+  position: relative;
+  height: var(--space-4);
+  margin: var(--space-1) var(--pad-x) 0;
+}
+.veh-rail::before,
+.veh-rail b {
+  content: '';
+  position: absolute;
+  inset: 6px 6px auto;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-bg-selected);
+}
+.veh-rail b {
+  background: var(--dir-c);
+  transform-origin: 0 50%;
+  transform: scaleX(var(--along));
+  transition: transform 1s linear;
+}
+.veh-rail i {
+  position: absolute;
+  top: 3px;
+  left: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--dir-c);
+}
+.veh-rail i + i {
+  left: auto;
+  right: 0;
+  background: var(--color-bg-surface);
+  box-shadow: 0 0 0 2px var(--dir-c) inset;
+}
+/* The bus on the rail. */
+.veh-rail s {
+  position: absolute;
+  top: 1px;
+  left: calc(14px + (100% - 28px) * var(--along));
+  width: 24px;
+  height: 14px;
+  margin-left: -12px;
+  border-radius: 4px 6px 6px 4px;
+  background: var(--dir-c);
+  box-shadow:
+    0 0 0 2px var(--color-bg-surface),
+    var(--shadow-menu);
+  transition: left 1s linear;
+}
+.veh-passed {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0;
   padding: 0 var(--pad-x);
 }
-/* The dot trails a fact, so a wrapped line never starts with one. */
-.veh-facts > :not(:last-child)::after {
-  content: '·';
-  padding-inline: var(--space-1);
-  color: var(--color-text-secondary);
+.veh-behind {
+  display: flex;
+  gap: var(--space-1);
+  min-width: 0;
 }
-.veh-more {
-  margin: var(--space-3) 0 var(--space-2);
+.veh-behind-stop {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.veh-behind-at {
+  flex: none;
+}
+.veh-age {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+/* Either dot sits on the cap centre of the age beside it. */
+.veh-age > [aria-hidden] {
+  position: relative;
+  top: -1px;
+  margin-inline-end: 0;
+}
+.veh-dot {
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: 50%;
+  background: var(--color-warn-solid);
+}
+.veh-stats {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr 0.9fr;
+  margin: var(--space-2) var(--pad-x) 0;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border-subtle);
+}
+.veh-stats > div {
+  min-width: 0;
+}
+.veh-stats > div + div {
+  padding-inline-start: var(--space-3);
+  border-inline-start: 1px solid var(--color-border-subtle);
+}
+.veh-stats dt,
+.veh-info dt {
+  color: var(--color-text-secondary);
+  font-size: var(--size-label-13);
+  line-height: var(--lh-label-13);
+}
+.veh-stats dd {
+  margin: 0;
+  font-weight: var(--weight-strong);
+  line-height: var(--lh-label-16);
+  font-variant-numeric: tabular-nums;
+}
+.veh-unknown {
+  font-size: var(--size-label-13);
+  font-weight: var(--weight-medium);
+}
+/* Below the peek: shown by the full sheet, arriving as it rises. */
+.veh-extra {
+  padding-top: var(--space-4);
+}
+.veh-extra.is-up {
+  animation: view-in var(--dur-enter) var(--ease-out);
+}
+.veh-info {
+  margin: 0 var(--pad-x) var(--space-3);
+  border-top: 1px solid var(--color-border-subtle);
+}
+.veh-info > div {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--space-7);
+}
+.veh-info dd {
+  margin: 0;
+  font-size: var(--size-label-14);
+  line-height: var(--lh-label-14);
+  font-weight: var(--weight-medium);
 }

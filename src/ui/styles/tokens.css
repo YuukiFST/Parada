@@ -140,13 +140,15 @@
 
   /* ---------------------------------------------------------------- motion */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-drawer: cubic-bezier(0.22, 1.12, 0.36, 1); /* settles with a slight overshoot */
   --dur-press: 120ms;
   --dur-press-in: var(--dur-press);
   --dur-press-out: var(--dur-press);
   --press-scale: 0.97;
   --dur-fast: 160ms;
-  --dur-sheet: 320ms;
+  --dur-sheet: 420ms;
+  --dur-enter: 320ms; /* a view or a selection arriving */
+  --dur-swap: 260ms; /* a figure replaced by its new value */
 
   /* ---------------------------------------------------------------- layout */
   --nav-h: 60px;

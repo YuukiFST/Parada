@@ -121,7 +121,11 @@ test('at the resting height no text line or control is cut by the navigation bar
           .first()
           .waitFor();
         await page.evaluate(() => document.fonts.ready);
-        for (const snap of ['recolhido', 'pela metade'] as const) {
+        // A bus has two heights: its upper one is the full sheet, whose content scrolls.
+        const snaps = s.query?.startsWith('veiculo')
+          ? (['recolhido'] as const)
+          : (['recolhido', 'pela metade'] as const);
+        for (const snap of snaps) {
           await toSnap(page, snap);
           await settled(page);
           for (const m of await page.evaluate(cutByFold))

@@ -78,15 +78,15 @@ test('Favoritos and the line view count the same buses in the same words', async
   expect(running! + unconfirmed!).toBeGreaterThan(0);
   await expect(fav.first()).not.toContainText('ao vivo');
   await page.goto('/?linha=40721');
-  // The card settles after the first positions and after each tap.
-  const card = page.locator('.map-card');
+  // The facts settle after the first positions and after each tap.
+  const facts = page.locator('.line-facts');
   const directions = panel(page).getByRole('group', { name: 'Sentido' }).getByRole('button');
   await expect(async () => {
     const perDirection: number[][] = [];
     for (const i of [0, 1]) {
       await directions.nth(i).click();
       await expect(directions.nth(i)).toHaveAttribute('aria-pressed', 'true');
-      perDirection.push(counts(await card.innerText()));
+      perDirection.push(counts(await facts.innerText()));
     }
     expect(perDirection[0]![0]! + perDirection[1]![0]!).toBe(running);
     expect(perDirection.map((c) => c[1])).toEqual([unconfirmed, unconfirmed]);

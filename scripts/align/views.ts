@@ -189,7 +189,7 @@ export const VIEWS: AlignView[] = [
     name: 'veiculo-posicao-antiga',
     query: 'veiculo=v1013',
     ready: async (p) => {
-      await panel(p).locator('.veh-rest').waitFor();
+      await panel(p).locator('.veh').waitFor();
       await p.locator('.map-card').first().waitFor();
     },
   },
@@ -197,7 +197,7 @@ export const VIEWS: AlignView[] = [
     name: 'veiculo-linha-provavel',
     query: 'veiculo=v1015',
     ready: async (p) => {
-      await panel(p).locator('.veh-rest').waitFor();
+      await panel(p).locator('.veh').waitFor();
       await p.locator('.map-card').first().waitFor();
     },
   },
@@ -212,7 +212,7 @@ export const VIEWS: AlignView[] = [
     name: 'veiculo',
     query: 'veiculo=v1000',
     ready: async (p) => {
-      await panel(p).locator('.veh-rest').waitFor();
+      await panel(p).locator('.veh').waitFor();
       await p.locator('.map-card').first().waitFor();
     },
   },

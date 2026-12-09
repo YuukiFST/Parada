@@ -73,10 +73,10 @@ test('"Economia de dados" says what it changes, here and on a live line', async 
   await expect(panel(page).getByText(/As posições ao vivo chegam a cada 1\smin/)).toBeVisible();
   await expect(panel(page).getByText(/fontes de letra do aparelho/)).toBeVisible();
 
-  // On a line with live buses, the line's card says the slower updates are on (scenario 8).
+  // On a line with live buses, the line's facts say the slower updates are on (scenario 8).
   await page.goto('/?fake=1&linha=9101');
   await networkReady(page);
-  await expect(page.locator('.map-card .map-card-facts')).toContainText('atualiza a cada 1 min');
+  await expect(page.locator('.line-facts')).toContainText('atualiza a cada 1 min');
   expect(await page.evaluate(() => localStorage.getItem('parada:economia'))).toBe('1');
 });
 

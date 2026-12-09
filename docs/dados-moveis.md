@@ -43,6 +43,7 @@ A Function do Cloudflare e o proxy de desenvolvimento usam o mesmo handler (`src
 A resposta a um subconjunto vem em linhas de array (`f: 2`): id, linha, latitude e longitude em inteiros de 1e-6 grau, rumo, velocidade, idade relativa ao `updatedAt` e os campos de texto.
 Sem os nomes de campo repetidos por ônibus, o corpo fica abaixo de 0,8 vez o formato antigo (teste em `src/realtime/subset.test.ts`).
 O cliente expande de volta para o mesmo tipo (`expandCompact`), então o motor não muda.
+O último campo é a empresa em uma letra (`COMPANIES` em `src/realtime/wire.ts`), cerca de 4 bytes por ônibus antes da compressão.
 
 ### ETag e 304
 

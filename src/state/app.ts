@@ -1,4 +1,5 @@
 import { computed, effect, signal } from '@preact/signals';
+import { PassTracker } from './passes';
 import type { FeedStatus, VehicleFix } from '../core/types';
 import type { FeedInfo, Schedules } from '../data';
 import { subsetQuery } from '../realtime/subset';
@@ -125,6 +126,12 @@ export const getEngine = (): AppEngine | null => engine;
 
 /** Last-two-fixes memory of every bus (tells "stopped" from "unknown" when speed is null). */
 export const motion = new MotionTracker();
+/** Recent matched positions of every bus (when it passed a stop). */
+export const passes = new PassTracker();
+function notePasses(eng: AppEngine, fixes: VehicleFix[]): void {
+  for (const f of fixes)
+    passes.note(f.id, eng.fixMatch ? eng.fixMatch(f.id) : null, f.transmittedAt);
+}
 /** Vehicles the engine tracks right now (the feed's subset), refreshed every second. */
 export const trackedCount = computed(() => {
   const now = clock.value;
@@ -310,6 +317,7 @@ function startRealtime(n: AppNetwork, { createEngine, createFeed }: RealtimeDeps
       onSnapshot(fixes) {
         eng.ingestSnapshot(fixes);
         motion.replace(fixes);
+        notePasses(eng, fixes);
         // Another screen's buses say nothing about how current this one is.
         lastFixAt.value = fixes.reduce((m, f) => Math.max(m, f.transmittedAt), 0);
         noteOffset();
@@ -318,12 +326,14 @@ function startRealtime(n: AppNetwork, { createEngine, createFeed }: RealtimeDeps
       onUpsert(fixes) {
         eng.ingest(fixes);
         motion.note(fixes);
+        notePasses(eng, fixes);
         noteFixes(fixes);
         noteOffset();
       },
       onRemove(ids) {
         eng.remove(ids);
         motion.remove(ids);
+        passes.remove(ids);
       },
       onStatus(s) {
         feedStatus.value = s;

@@ -1,7 +1,7 @@
 /**
  * The line view as a rider uses it (track 1B, docs/design/r4/LACUNAS-PONTOOS.md 3.a): the map keeps
- * the screen, the line's card sits over it, the sheet at rest holds only the Ida/Volta selector, and
- * the timetable is one tap away. Runs on `?fake=1` (src/dev/fakes.ts): line 306's Volta carries the
+ * the screen, the line's one-row card sits over it, the sheet at rest holds the live facts and the
+ * Ida/Volta selector, and the timetable is one tap away. Runs on `?fake=1` (src/dev/fakes.ts): line 306's Volta carries the
  * buses whose line the engine infers, line 620 has no bus, only a timetable with no Sunday trips.
  */
 import { readFileSync } from 'node:fs';
@@ -16,6 +16,7 @@ import {
   networkReady,
   openApp,
   panel,
+  PROD_URL,
   search,
   sheetHandle,
   test,
@@ -26,6 +27,8 @@ import { vehiclesBody } from '../support/network.ts';
 const NB = String.fromCharCode(160);
 /** The line's card: over the map on phones, at the top of the side panel on desktop. */
 const card = (page: Page): Locator => page.locator('.map-card');
+/** Live count, trip time and length of the selected direction, at the top of the sheet. */
+const facts = (page: Page): Locator => page.locator('.line-facts');
 const directions = (page: Page): Locator =>
   panel(page).getByRole('group', { name: 'Sentido' }).getByRole('button');
 
@@ -80,7 +83,8 @@ function visibleSheet(): { top: number; outside: string[] } {
   while (walker.nextNode()) {
     const n = walker.currentNode as Text;
     const el = n.parentElement;
-    if (!n.textContent?.trim() || !el || hidden(el) || el.closest('.line-dirs')) continue;
+    if (!n.textContent?.trim() || !el || hidden(el) || el.closest('.line-dirs, .line-facts'))
+      continue;
     const range = document.createRange();
     range.selectNodeContents(n);
     if ([...range.getClientRects()].some(seen)) outside.push(n.textContent.trim().slice(0, 40));
@@ -106,10 +110,10 @@ test('open a line, switch direction and open a stop from its timeline', async ({
   await expect(dirs.nth(0)).toHaveAttribute('aria-pressed', 'true');
   await expect(dirs.nth(0)).toHaveAccessibleName(/^Ida, \d+\s+ônibus em operação.*para CPA III$/);
   await expect(dirs.nth(1)).toHaveAccessibleName(/^Volta, .*para Centro$/);
-  // The card shows the selected direction's destination.
-  await expect(card(page).locator('.map-card-dest')).toHaveText('para CPA III');
+  // Each option also shows its destination.
+  await expect(dirs.nth(0).locator('.line-dir-dest')).toHaveText('CPA III');
+  await expect(dirs.nth(1).locator('.line-dir-dest')).toHaveText('Centro');
   await dirs.nth(1).click();
-  await expect(card(page).locator('.map-card-dest')).toHaveText('para Centro');
   await expect(dirs.nth(1)).toHaveAttribute('aria-pressed', 'true');
   await expect(dirs.nth(0)).toHaveAttribute('aria-pressed', 'false');
   await expect(page).toHaveURL(/[?&]sentido=9100-V(?:&|$)/);
@@ -154,7 +158,7 @@ test('picking a bus from the list shows only that bus, and Back returns to the l
   await expect(panel(page).getByRole('region', { name: /^Em operação/ })).toBeAttached();
 });
 
-test('the bus list and the card follow the selected direction', async ({ page }) => {
+test('the bus list and the facts follow the selected direction', async ({ page }) => {
   await openApp(page, 'linha=9101');
   await expect(card(page)).toBeVisible();
   await expandSheet(page);
@@ -164,14 +168,14 @@ test('the bus list and the card follow the selected direction', async ({ page })
   await expect(list.getByRole('link', { name: / Ida / }).first()).toBeVisible();
   await expect(list.getByRole('link', { name: / Volta / })).toHaveCount(0);
   const idaCount = /Ida, (\d+)\s+ônibus/.exec((await dirs.nth(0).getAttribute('aria-label'))!)![1];
-  await expect(card(page)).toContainText(`${idaCount}${NB}ônibus em operação`);
+  await expect(facts(page)).toContainText(`${idaCount}${NB}ônibus em operação`);
   await dirs.nth(1).click();
   // This fleet's Volta buses lost their signal: listed apart, and not "em operação".
   const silent = panel(page).getByRole('region', { name: 'Sem sinal' });
   await expect(silent.getByRole('link', { name: / Volta / }).first()).toBeVisible();
   await expect(panel(page).getByRole('link', { name: /^Carro.* Ida / })).toHaveCount(0);
-  await expect(card(page)).toContainText(`${await silent.getByRole('link').count()} sem sinal`);
-  await expect(card(page)).not.toContainText('em operação');
+  await expect(facts(page)).toContainText(`${await silent.getByRole('link').count()} sem sinal`);
+  await expect(facts(page)).not.toContainText('em operação');
 });
 
 test('a bus whose line the engine inferred is counted as provável, never as in operation', async ({
@@ -187,7 +191,7 @@ test('a bus whose line the engine inferred is counted as provável, never as in 
   const read = async () =>
     page.evaluate(() => {
       const rows = [...document.querySelectorAll('#h-veh ~ .list > li')];
-      const facts = document.querySelector('.map-card-facts')!.textContent!;
+      const facts = document.querySelector('.line-facts')!.textContent!;
       const seg = document
         .querySelector('.line-dirs button[aria-pressed="true"]')!
         .getAttribute('aria-label')!;
@@ -214,8 +218,8 @@ test('a bus whose line the engine inferred is counted as provável, never as in 
 
 test('a line with no bus says so and shows the next planned departures', async ({ page }) => {
   await openApp(page, 'linha=9105');
-  await expect(card(page)).toContainText('nenhum ônibus localizado');
-  await expect(card(page).locator('.live-dot')).toHaveCount(0);
+  await expect(facts(page)).toContainText('nenhum ônibus localizado');
+  await expect(facts(page).locator('.live-dot')).toHaveCount(0);
   await expandSheet(page);
   await expect(panel(page).getByRole('heading', { name: /Próximas partidas/ })).toBeVisible();
 });
@@ -277,7 +281,7 @@ test('at full the sheet stays under the card, and Back from the timetable restor
   await card(page).getByRole('link', { name: 'Quadro de horários da linha 101' }).click();
   await expect(sheetHandle(page)).toHaveAttribute('aria-label', /expandido/);
   await settled(page);
-  // The full sheet never covers the card, folded to one row (owner, 2026-12-06).
+  // The full sheet never covers the one-row card (owner, 2026-12-06).
   const box = (await card(page).boundingBox())!;
   const sheet = (await page.locator('.panel.sheet').boundingBox())!;
   expect(sheet.y).toBeGreaterThanOrEqual(box.y + box.height);
@@ -302,7 +306,7 @@ const PHONES = [
   [390, 844],
 ] as const;
 
-test('with a line open at rest, the sheet shows only the direction selector and the map keeps at least 70 % of the screen height', async ({
+test('with a line open at rest, the sheet shows only the facts and the direction selector and the map keeps at least 70 % of the screen height', async ({
   page,
 }) => {
   test.skip(!isPhone(page), 'the sheet exists on phones only');
@@ -318,7 +322,7 @@ test('with a line open at rest, the sheet shows only the direction selector and 
     await expect(card(page).getByRole('button', { name: 'Voltar' })).toHaveCount(0);
     await expect(panel(page).locator('.view-head')).toHaveCount(0);
     const s = await page.evaluate(visibleSheet);
-    expect(s.outside, `${width}×${height}: only the selector shows`).toEqual([]);
+    expect(s.outside, `${width}×${height}: only the facts and the selector show`).toEqual([]);
     expect(s.top / height, `${width}×${height}: sheet top ${s.top}px`).toBeGreaterThanOrEqual(0.7);
     await expect(directions(page).first()).toBeInViewport();
   }
@@ -338,14 +342,14 @@ function longestNames() {
   };
 }
 
-test('regression: the longest line name and destination are readable in the card, and the map keeps at least 70 % of the screen height', async ({
+test('regression: the longest line name and destination are readable, in the card and on the selector', async ({
   page,
 }) => {
   test.skip(!isPhone(page), 'the card floats over the map on phones only');
   test.slow(); // two screens, three lines each, every one a fresh load
   const longest = longestNames();
   const title = card(page).getByRole('heading', { level: 2 });
-  const dest = card(page).locator('.map-card-dest');
+  const dest = panel(page).locator('.line-dir[aria-pressed="true"] .line-dir-dest');
   const uncut = (l: Locator) =>
     l.evaluate((e) => e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight);
   for (const [width, height] of [
@@ -372,7 +376,9 @@ test('regression: the longest line name and destination are readable in the card
         expect(word!.x + word!.width, `${size}: word before count`).toBeLessThanOrEqual(count!.x);
       }
       const top = (await page.locator('.panel.sheet').boundingBox())!.y;
-      expect(top / height, `${size}: sheet top ${top}px`).toBeGreaterThanOrEqual(0.7);
+      // The card and the sheet never meet: map stays between them.
+      const foot = (await card(page).boundingBox())!;
+      expect(top - (foot.y + foot.height), `${size}: map left`).toBeGreaterThanOrEqual(height / 4);
       // The shorter handle keeps a 44 px target, at most 8 px of it over the map.
       const target = await page.evaluate((y) => {
         const on = (dy: number) =>
@@ -389,25 +395,22 @@ test('regression: the longest line name and destination are readable in the card
 
     await page.goto(`/?linha=${longest.line.id}`);
     await expect(title).toHaveText(longest.line.name);
-    await expect(card(page)).not.toContainText('buscando');
+    await expect(facts(page)).not.toContainText('buscando');
     await atRest('longest name');
 
     await page.goto(`/?linha=${longest.dest.lineId}`);
     const full = `para ${longest.dest.headsign}`;
     const all = directions(page);
     await expect(all).toHaveCount(2);
-    await expect(card(page)).not.toContainText('buscando');
+    await expect(facts(page)).not.toContainText('buscando');
     await panel(page).locator(`.line-dir[aria-label$="${full}"]`).click();
-    await expect(dest).toHaveText(full);
-    // A clamped destination is still whole for assistive technology.
+    await expect(dest).toHaveText(longest.dest.headsign);
+    // Whole on screen and for assistive technology.
+    expect(await uncut(dest), `${width}px: destination`).toBe(true);
     await expect(panel(page).locator('.line-dir[aria-pressed="true"]')).toHaveAccessibleName(
       new RegExp(`${full.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`),
     );
     await atRest('longest destination');
-    const lines = await dest.evaluate(
-      (e) => e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight),
-    );
-    expect(lines, `${width}px: destination lines`).toBeLessThanOrEqual(2);
 
     // The widest selector: two-digit counts of live and probable buses.
     await page.goto('/?fake=1&frota=450&linha=9102&sentido=9102-V');
@@ -416,7 +419,7 @@ test('regression: the longest line name and destination are readable in the card
   }
 });
 
-test('regression: with the sheet at full the line card is one row, the timetable takes the height, and the map never moves', async ({
+test('regression: with the sheet at full the line card keeps its size, the timetable takes the height, and the map never moves', async ({
   page,
 }) => {
   test.skip(!isPhone(page), 'the card floats over the map on phones only');
@@ -428,7 +431,6 @@ test('regression: with the sheet at full the line card is one row, the timetable
   await page.evaluate(() => document.fonts.ready);
   await settled(page);
   const open = (await card(page).boundingBox())!;
-  expect(open.height).toBeGreaterThan(150);
   /** Where a fixed place sits on screen. */
   const anchor = () =>
     page.evaluate(() => {
@@ -457,19 +459,10 @@ test('regression: with the sheet at full the line card is one row, the timetable
     .getByText(today ? 'Sábado' : 'Dias úteis', { exact: true })
     .click();
   await settled(page);
-  const folded = (await card(page).boundingBox())!;
-  expect(folded.height).toBeLessThanOrEqual(56);
+  const full = (await card(page).boundingBox())!;
+  expect(full.height).toBe(open.height);
   const sheet = (await page.locator('.panel.sheet').boundingBox())!;
-  expect(sheet.y - (folded.y + folded.height), 'gap under the card').toBeGreaterThanOrEqual(0);
-  // The sheet rises past the unfolded card's foot, as far as the folded card or its own content.
-  expect(sheet.y).toBeLessThan(open.y + open.height - 50);
-  const scrolls = await panel(page).evaluate((e) => e.scrollHeight > e.clientHeight + 1);
-  if (scrolls) expect(sheet.y - (folded.y + folded.height)).toBeLessThanOrEqual(16);
-  // Plate, destination on one line and both actions; name and destination whole when read aloud.
-  const dest = card(page).locator('.map-card-dest');
-  expect((await dest.boundingBox())!.height).toBeLessThanOrEqual(20);
-  const said = await panel(page).locator('.line-dir').first().getAttribute('aria-label');
-  expect(said).toContain((await dest.textContent())!);
+  expect(sheet.y - (full.y + full.height), 'gap under the card').toBeGreaterThanOrEqual(0);
   await expect(title).toHaveText(line.name);
   await expect(card(page).locator('.badge')).toBeInViewport({ ratio: 1 });
   await expect(card(page).getByRole('button', { name: /favorit/i })).toBeInViewport({ ratio: 1 });
@@ -495,7 +488,7 @@ test('regression: with the sheet at full the line card is one row, the timetable
   expect(await anchor(), 'the map after the sheet leaves full').toBe(before);
 });
 
-test('regression: the bus card shows the longest line name whole, and the map keeps at least 70 % of the screen height', async ({
+test('regression: the bus card shows the longest line name and destination whole, and leaves map on screen', async ({
   page,
 }) => {
   test.skip(!isPhone(page), 'the card floats over the map on phones only');
@@ -516,9 +509,10 @@ test('regression: the bus card shows the longest line name whole, and the map ke
     const size = `${width}×${height}`;
     await page.setViewportSize({ width, height });
     await page.goto('/?veiculo=144509');
-    const title = card(page).getByRole('heading', { level: 2 });
+    const title = card(page).locator('.map-card-title');
     await expect(title).toHaveText(line.name);
-    await expect(card(page).locator('.map-card-dest')).toHaveText(`para ${dest.headsign}`);
+    const bus = panel(page).getByRole('region', { name: 'Este ônibus' });
+    await expect(bus.getByRole('heading', { level: 2 })).toContainText(`para ${dest.headsign}`);
     await page.evaluate(() => document.fonts.ready);
     await settled(page);
     await expect(sheetHandle(page)).toHaveAttribute('aria-label', /recolhido/);
@@ -533,22 +527,17 @@ test('regression: the bus card shows the longest line name whole, and the map ke
     });
     expect(cut, `${size}: name cut`).toBe(false);
     await expect(title).toBeInViewport({ ratio: 1 });
-    const lines = await card(page)
-      .locator('.map-card-dest')
-      .evaluate(
-        (e) => e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight),
-      );
-    expect(lines, `${size}: destination lines`).toBeLessThanOrEqual(2);
+    const foot = (await card(page).boundingBox())!;
     const top = (await page.locator('.panel.sheet').boundingBox())!.y;
-    expect(top / height, `${size}: sheet top ${top}px`).toBeGreaterThanOrEqual(0.7);
-    await expect(panel(page).locator('.veh-rest > [data-peek-end]')).toBeInViewport({ ratio: 1 });
+    expect(top, `${size}: sheet under the card`).toBeGreaterThanOrEqual(foot.y + foot.height);
+    await expect(bus.getByRole('heading', { level: 2 })).toBeInViewport({ ratio: 1 });
   }
 });
 
-test('regression: a folded card never hides that the positions are late or old', async ({
+test('regression: a scrolled sheet never hides that the positions are late or old', async ({
   page,
 }) => {
-  test.skip(!isPhone(page), 'the card folds on phones only');
+  test.skip(!isPhone(page), 'the sheet exists on phones only');
   test.slow(); // three fresh loads
   await page.setViewportSize({ width: 320, height: 568 });
   /** Recorded bus 1116 of line 205 (40721); `late`: the whole feed, `old`: only each bus's fix. */
@@ -570,45 +559,30 @@ test('regression: a folded card never hides that the positions are late or old',
       probe.remove();
       return c;
     });
-  /** At full: the card is folded, `words` are whole on it in the warning colour, clear of the sheet. */
-  const foldedSays = async (words: string | RegExp) => {
+  /** At full and scrolled to the end, `words` stay whole on screen in the warning colour. */
+  const scrolledSays = async (words: string) => {
     await page.evaluate(() => document.fonts.ready);
     await expandSheet(page);
     await settled(page);
-    await expect(card(page)).toHaveClass(/is-folded/);
-    const warn = card(page).locator('.warn-text:not(.sr-only *)').first();
-    await expect(warn).toHaveText(words);
+    await panel(page).evaluate((e) => e.scrollTo(0, e.scrollHeight));
+    const warn = panel(page).locator('.warn-text').filter({ hasText: words }).first();
+    await expect(warn).toBeInViewport({ ratio: 1 });
     await expect(warn).toHaveCSS('color', await warnColour());
-    const [box, text, sheet] = await Promise.all([
-      card(page).boundingBox(),
-      warn.boundingBox(),
-      page.locator('.panel.sheet').boundingBox(),
-    ]);
-    expect(text!.width).toBeGreaterThan(40);
-    expect(text!.y).toBeGreaterThanOrEqual(box!.y);
-    expect(text!.y + text!.height).toBeLessThanOrEqual(box!.y + box!.height);
-    expect(text!.x + text!.width).toBeLessThanOrEqual(box!.x + box!.width);
-    expect(box!.y + box!.height).toBeLessThanOrEqual(sheet!.y);
   };
 
   await page.goto('/?linha=40721');
-  await expect(card(page)).toContainText('posições atrasadas');
-  await foldedSays('posições atrasadas');
-  // The destination leaves the screen, not the accessibility tree.
-  await expect(card(page).getByText(/^para /)).toHaveClass(/sr-only/);
+  await expect(facts(page)).toContainText('posições atrasadas');
+  await scrolledSays('posições atrasadas');
 
   feed = 'old';
   await page.goto('/?veiculo=144509');
-  await expect(card(page)).toContainText('posição antiga');
-  await foldedSays('posição antiga');
-  await expect(card(page).getByRole('button', { name: 'Voltar' })).toBeInViewport({ ratio: 1 });
-  await expect(card(page).getByText('Carro 1116').first()).toBeInViewport({ ratio: 1 });
-  await expect(card(page).locator('.dir-tag')).toBeInViewport({ ratio: 1 });
+  await expect(panel(page).locator('.veh-title')).toContainText('posição antiga');
+  await scrolledSays('posição antiga');
 
   feed = 'down';
   await page.goto('/?linha=40721');
-  await expect(card(page)).toContainText('posições indisponíveis');
-  await foldedSays('posições indisponíveis');
+  await expect(facts(page)).toContainText('posições indisponíveis');
+  await scrolledSays('posições indisponíveis');
 });
 
 test('a line opens with the sheet at rest', async ({ page }) => {
@@ -648,4 +622,68 @@ test('screenshots for review', async ({ page }) => {
     await shot('linha-320', 'linha=9100', 'recolhido');
     await page.setViewportSize({ width: 360, height: 800 });
   }
+});
+
+test('line 604: its card is one 56 px row, and a tapped bus tells where it is and what comes next', async ({
+  page,
+}) => {
+  test.skip(!isPhone(page), 'measured on the phone the plan names');
+  await page.setViewportSize({ width: 360, height: 721 });
+  // A Wednesday morning, so the timetable has departures; the recorded frame is the feed.
+  const start = new Date('2026-12-09T10:00:00-04:00');
+  await page.clock.install({ time: start });
+  const t0 = Date.now();
+  await page.context().route(/\/api\/vehicles(?:\?|$)/, (route) =>
+    route.fulfill({
+      body: vehiclesBody(
+        start.getTime() + Date.now() - t0,
+        new URL(route.request().url()).search.slice(1),
+      ),
+      contentType: 'application/json',
+    }),
+  );
+  await page.goto(`${PROD_URL}/?linha=40760`);
+  const title = card(page).locator('.map-card-title');
+  await expect(title).toHaveText(/Gramado/i);
+  await page.evaluate(() => document.fonts.ready);
+  await settled(page);
+  expect((await card(page).boundingBox())!.height).toBeLessThanOrEqual(56);
+  expect(
+    await title.evaluate((e) => e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight),
+    'name whole',
+  ).toBe(true);
+
+  await expandSheet(page);
+  await panel(page).getByRole('link', { name: /4128/ }).click();
+  const bus = panel(page).getByRole('region', { name: 'Este ônibus' });
+  await expect(bus.getByRole('heading', { level: 2 })).toHaveText(/^Carro\s4128 /);
+  await settled(page);
+  expect((await card(page).boundingBox())!.height, 'the card does not change').toBeLessThanOrEqual(
+    56,
+  );
+  const foot = (await card(page).boundingBox())!;
+  const sheet = (await page.locator('.panel.sheet').boundingBox())!;
+  expect(sheet.y - (foot.y + foot.height), 'map left free').toBeGreaterThanOrEqual(340);
+
+  for (const text of [
+    /Próximo ponto/,
+    /Passou por /,
+    /Velocidade/,
+    /Percurso\s*\d+\s%/,
+    /Intervalo/,
+  ])
+    await expect(bus).toContainText(text);
+  await expect(bus.getByRole('link', { name: /^Próximo ponto: .*previsão/ })).toBeInViewport();
+  await expect(bus.locator('.veh-age')).toContainText('há');
+  await expect(bus.locator('[data-peek-end]')).toBeInViewport({ ratio: 1 });
+
+  await expandSheet(page);
+  for (const text of [
+    /Perto de/,
+    /Próxima (volta|ida)\D*\d\d:\d\d.*programado/,
+    /Empresa\s*\S/,
+    /Última posição\s*\d\d:\d\d/,
+    /Próximos pontos/,
+  ])
+    await expect(bus).toContainText(text);
 });
