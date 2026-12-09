@@ -39,6 +39,12 @@ export interface EncodedNetwork {
   t: [number, number, number, string, number, number[], number[]][];
   /** Optional, parallel to `t`: median planned trip minutes [util, sabado, domingo], 0 = none. */
   m?: number[][];
+  /**
+   * Optional, parallel to `t`: where the letreiro (`t[k][3]`) names the origin, the destination:
+   * an offset n to row k + n, whose letreiro names it (`destinationFromLetreiro`), or the text.
+   * 0 = the letreiro is the destination.
+   */
+  d?: (number | string)[];
 }
 
 /** Network plus build metadata that the contract does not carry. */
@@ -51,6 +57,12 @@ export interface DecodedNetwork extends Network {
    * the file predates the table. Source of the engine's cold-start pace prior.
    */
   tripMinByTrajeto: Map<string, Partial<Record<DayType, number>>>;
+  /**
+   * The letreiro a bus shows, per trajeto whose `headsign` (its destination) differs from it: the
+   * MTU names the origin on some lines ("Saída Jd. Gramado" on a 604 going to the Liceu). The feed
+   * names a trajeto by its letreiro (`patternKey`, src/realtime/wire.ts).
+   */
+  letreiroByTrajeto: Map<string, string>;
 }
 
 function feedOf(f: EncodedFeed): FeedInfo {
@@ -227,6 +239,12 @@ export function cumulativeM(shape: number[]): number[] {
   return cum;
 }
 
+/** "Saída " opening a letreiro that names where the bus starts ("Saída Jd. Gramado"). */
+export const SAIDA_RE = /^sa[ií]da\s+(?:d[aeo]s?\s+)?/i;
+
+/** The place a letreiro names, as a destination: "Saída Jd. Gramado" is "Jd. Gramado". */
+export const destinationFromLetreiro = (letreiro: string): string => letreiro.replace(SAIDA_RE, '');
+
 export function decodeNetwork(enc: EncodedNetwork): DecodedNetwork {
   if (enc.v !== FORMAT_VERSION)
     throw new Error(`network.json format ${enc.v}, expected ${FORMAT_VERSION}`);
@@ -241,6 +259,7 @@ export function decodeNetwork(enc: EncodedNetwork): DecodedNetwork {
   const lines: Line[] = enc.l.map(([id, numero, nome]) => ({ id, numero, nome, trajetoIds: [] }));
   const trajetos: Trajeto[] = [];
   const tripsByTrajeto = new Map<string, number>();
+  const letreiroByTrajeto = new Map<string, string>();
   const tripMinByTrajeto = new Map<string, Partial<Record<DayType, number>>>();
   for (const [k, row] of (enc.m ?? []).entries()) {
     const pid = enc.t[k]?.[0];
@@ -252,9 +271,14 @@ export function decodeNetwork(enc: EncodedNetwork): DecodedNetwork {
     });
     tripMinByTrajeto.set(String(pid), rec);
   }
-  for (const [pid, li, sc, headsign, trips, stopDeltas, shapeEnc] of enc.t) {
+  for (const [k, [pid, li, sc, letreiro, trips, stopDeltas, shapeEnc]] of enc.t.entries()) {
     const line = lines[li]!;
     const id = String(pid);
+    const d = enc.d?.[k];
+    const named = typeof d === 'number' && d !== 0 ? enc.t[k + d]?.[3] : undefined;
+    const destination = typeof d === 'string' ? d : named && destinationFromLetreiro(named);
+    if (destination) letreiroByTrajeto.set(id, letreiro);
+    const headsign = destination || letreiro;
     const shape = decodeCoords(shapeEnc);
     const cumM = cumulativeM(shape);
     const lengthM = cumM[cumM.length - 1]!;
@@ -300,6 +324,7 @@ export function decodeNetwork(enc: EncodedNetwork): DecodedNetwork {
     trajetoById: new Map(trajetos.map((t) => [t.id, t])),
     tripsByTrajeto,
     tripMinByTrajeto,
+    letreiroByTrajeto,
   };
 }
 

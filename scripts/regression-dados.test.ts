@@ -4,7 +4,7 @@
  */
 import { expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import type { EncodedNetwork, EncodedSchedules } from '../src/data/codec';
+import { decodeNetwork, type EncodedNetwork, type EncodedSchedules } from '../src/data/codec';
 import { staticDataProblems } from './guard';
 import { cleanTrips, destinationOf, type ApiPattern, type ApiRoute } from './network';
 
@@ -48,4 +48,23 @@ it('the destination is where the line ends, not a place it passes', () => {
   expect(to('PEDRA 90 - ALENCASTRO ( BISPO - M. LUZ )')).toBe('Alencastro');
   expect(to('OSMAR CABRAL - BISPO (RES.ATHENAS/MILENIO)')).toBe('Bispo');
   expect(to('15 DE MAIO / JD.PRIMAVERA)', '204396357')).toBe('Terminal André Maggi');
+});
+
+// Regression (2026-12-09): "para <destino>" named where the bus starts on 61 of 137 lines, as the
+// MTU letreiro does ("Saída Jd. Gramado" on a 604 bound for the Liceu Cuiabano).
+it('a line whose letreiro names the origin shows where each direction ends', () => {
+  const n = decodeNetwork(net);
+  const toward = (numero: string, sentido: string) => {
+    const line = n.lines.find((l) => l.numero === numero)!;
+    const t = line.trajetoIds
+      .map((id) => n.trajetoById.get(id)!)
+      .find((x) => x.sentido === sentido)!;
+    return { to: t.headsign, letreiro: n.letreiroByTrajeto.get(t.id) ?? t.headsign };
+  };
+  expect(toward('604', 'ida')).toEqual({ to: 'Liceu Cuiabano', letreiro: 'Saída Jd. Gramado' });
+  expect(toward('604', 'volta')).toEqual({ to: 'Jd. Gramado', letreiro: 'Liceu Cuiabano' });
+  expect(toward('311', 'volta')).toEqual({ to: 'Term Cpa 3', letreiro: 'Est Ipiranga' });
+  // Lines whose letreiro already names the end keep it.
+  expect(toward('851', 'ida')).toEqual({ to: 'Terminal', letreiro: 'Terminal' });
+  expect(toward('501.', 'ida')).toEqual({ to: 'Bispo', letreiro: 'Bispo' });
 });

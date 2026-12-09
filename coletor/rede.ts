@@ -21,6 +21,7 @@ export interface PackedRoads {
     id: string;
     line: number;
     sentido: Sentido;
+    /** The letreiro the bus shows, the feed's key (`feedTrajetoResolver`), not the destination. */
     headsign: string;
     /** lng, lat deltas in 1e-5 degree. */
     shape: number[];
@@ -41,7 +42,11 @@ export interface Roads {
   stretchNumber: Map<Stretch, number>;
 }
 
-export function packRoads(network: Network, index: SegmentIndex, version: string): PackedRoads {
+export function packRoads(
+  network: Network & { letreiroByTrajeto?: ReadonlyMap<string, string> },
+  index: SegmentIndex,
+  version: string,
+): PackedRoads {
   const lineNumber = new Map(network.lines.map((l, k) => [l.id, k]));
   const stretches = [...index.stretches.keys()];
   const stretchNumber = new Map(stretches.map((id, k) => [id, k]));
@@ -53,7 +58,7 @@ export function packRoads(network: Network, index: SegmentIndex, version: string
       id: t.id,
       line: lineNumber.get(t.lineId)!,
       sentido: t.sentido,
-      headsign: t.headsign,
+      headsign: network.letreiroByTrajeto?.get(t.id) ?? t.headsign,
       shape: t.shape.map(
         (x, k) => Math.round(x * QUANT) - Math.round((t.shape[k - 2] ?? 0) * QUANT),
       ),
