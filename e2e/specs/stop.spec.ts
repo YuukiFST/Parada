@@ -79,11 +79,12 @@ test('an alert set at 5 min shows its row and cancels', async ({ page }) => {
   await denyNotifications(page);
   await openApp(page, 'ponto=5026&frota=120');
   await panel(page).getByRole('button', { name: 'Me avise' }).click();
-  await expect(panel(page).getByRole('radio', { name: '5 min' })).toBeChecked();
+  // The default is "Por ponto", with the stop about 8 min before this one suggested.
+  await expect(panel(page).getByRole('radio', { name: 'Por ponto' })).toBeChecked();
+  await expect(panel(page).getByRole('combobox')).toContainText('(sugerido)');
+  await panel(page).getByRole('radio', { name: '5 min' }).check();
   await expect(
-    panel(page).getByText(
-      /^O aviso funciona com o Parada aberto e visível, em qualquer tela do app\./,
-    ),
+    panel(page).getByText(/^As notificações do Parada estão bloqueadas neste aparelho\./),
   ).toBeVisible();
   const line = panel(page).getByRole('radio', { name: /^205 para Várzea Grande/ });
   await line.check();
@@ -124,14 +125,15 @@ test('an alert set at a stop fires while the rider is on another tab', async ({ 
   // app (and the session's alert survived the reload).
   await page.evaluate(
     ([stop, trajeto]) =>
-      sessionStorage.setItem(
+      localStorage.setItem(
         'parada:avisos',
         JSON.stringify([
           {
-            id: `${stop}:${trajeto}:1`,
+            id: `fake${stop}${trajeto}`.replace(/\W/g, ''),
             stopId: stop,
             lineId: trajeto.replace(/-[IV]$/, ''), // fake trajeto ids are <line>-I, <line>-V
             trajetoId: trajeto,
+            trigger: 'minutos',
             leadMin: 10,
             createdAt: Date.now(),
           },
@@ -148,7 +150,7 @@ test('an alert set at a stop fires while the rider is on another tab', async ({ 
   await expect(page.locator('.maplibregl-map')).toHaveAttribute('data-onibus', '0');
 });
 
-test('an inferred line is counted apart and never fires an alert', async ({ page }) => {
+test('regression: an alert on an inferred line fires worded "linha provável"', async ({ page }) => {
   await denyNotifications(page);
   // With 16 buses, the only bus with a line on 306's Volta is v1015, whose line the engine infers.
   await stopAheadOf(page, 'v1015', 16);
@@ -162,11 +164,10 @@ test('an inferred line is counted apart and never fires an alert', async ({ page
   await panel(page).getByRole('radio', { name: '10 min' }).check();
   await panel(page).getByRole('button', { name: 'Ativar aviso' }).click();
   const alerts = panel(page).getByRole('list', { name: 'Avisos neste ponto' });
-  await expect(alerts).toContainText('Só há ônibus com linha provável');
-  // The inferred bus is minutes away and the clock ticks every second: nothing fires.
-  await page.waitForTimeout(4000);
-  await expect(notice(page)).toHaveCount(0);
-  await expect(alerts).not.toContainText('Avisado');
+  // The only bus coming has an inferred line, within 10 min: the alert fires, and says so.
+  await expect(notice(page)).toContainText(/^Linha provável: previsão aproximada/);
+  await expect(notice(page)).toContainText('A linha deste ônibus não foi informada');
+  await expect(alerts).toContainText(/Avisado às \d\d:\d\d/);
 });
 
 test('offline, the stop and the bus never say "ao vivo"', async ({ page, context }) => {

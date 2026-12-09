@@ -44,7 +44,7 @@ Nada aqui foi executado na conta Cloudflare; os comandos locais foram testados c
    O p99 das execuções do cron deve ficar abaixo de 8 ms; o limite é 10 ms ([limites](https://developers.cloudflare.com/workers/platform/limits/)).
    Se passar, as posições continuam gravadas, porque vão para o banco antes do cálculo do ritmo, mas é preciso avisar quem cuida do código.
 
-6. Ligar o `/api/ritmo`: em `wrangler.jsonc` (o da raiz), antes de `"observability"`, com o mesmo id:
+6. Ligar o `/api/ritmo`. **Já está feito** no `wrangler.jsonc` da raiz (junto do Durable Object dos avisos, `docs/avisos.md`), com o id de `coletor/wrangler.jsonc`; o passo 5 continua sendo seu, no painel. O bloco é:
 
    ```jsonc
    "d1_databases": [{ "binding": "BANCO", "database_name": "parada", "database_id": "<id>" }],

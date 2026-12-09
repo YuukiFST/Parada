@@ -419,3 +419,34 @@
   line-height: var(--lh-label-14);
   font-weight: var(--weight-medium);
 }
+
+/* "Por ponto": the stop where the bus is passed, a native select on the content grid. */
+.stop-alert-point {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-2) var(--pad-x) 0;
+}
+.stop-alert-point select {
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  font: inherit;
+  color: var(--color-text-primary);
+  background: var(--color-bg-sunken);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+}
+.stop-alert-point select:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+/* "Testar aviso" under the form's hint. */
+.stop-alert-test {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin: 0 var(--pad-x);
+}
+.stop-alert-test .hint {
+  margin-inline: 0;
+}

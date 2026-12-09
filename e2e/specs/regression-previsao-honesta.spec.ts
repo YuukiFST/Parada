@@ -90,7 +90,8 @@ test('"Me avise" at 5 min fires when the range starts at 5 min, not when its mid
     .getByRole('radio', { name: /^205 para / })
     .first()
     .check();
-  await expect(panel(page).getByRole('radio', { name: '5 min' })).toBeChecked();
+  // "Por ponto" is the default now; this regression is about the 5 min lead.
+  await panel(page).getByRole('radio', { name: '5 min' }).check();
   await panel(page).getByRole('button', { name: 'Ativar aviso' }).click();
   await expect(page.locator('.notice-told')).toContainText(
     /O 205 deve chegar em [45]\sa\s\d+\smin\./,

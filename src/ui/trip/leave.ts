@@ -10,7 +10,7 @@
  *   alert vibrates and shows on screen; it works only while Parada is open.
  */
 import type { Itinerary, LiveDeparture, LiveItinerary } from '../../plan';
-import { ALERT_TTL_MS } from '../../state/notify';
+import { LEAVE_TTL_MS } from '../../state/notify';
 import { ridesOf } from '../../state/plan';
 import { firstCatchable } from './shared';
 
@@ -69,4 +69,4 @@ export const alertable = (
   l: Leave | null,
   now: number,
 ): l is Exclude<Leave, { kind: 'provavel' }> =>
-  !!l && l.kind !== 'provavel' && !leaveNow(l, now) && l.atMs - now <= ALERT_TTL_MS;
+  !!l && l.kind !== 'provavel' && !leaveNow(l, now) && l.atMs - now <= LEAVE_TTL_MS;
