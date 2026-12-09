@@ -166,7 +166,7 @@ const STOPS_ZOOM = 14;
 const TERMINALS_ZOOM = 11;
 
 /**
- * Which stops the stops layer and its labels draw. Tab views: terminals early, every stop from
+ * Which stops the stops layer and its labels draw. Terminals no longer come early (owner, 2026-12): every stop from
  * `fromZoom` ("Pontos no mapa" on) or terminals only (off). A view about one line, bus or trip
  * keeps other lines' terminals out until `fromZoom` too: 125 of the network's 3 022 stops have
  * 8+ lines, and at city zoom they crowded the open line.
@@ -177,9 +177,6 @@ function stopsFilter(all: boolean, fromZoom: number, early: boolean): ml.FilterS
   if (early) return all ? ['any', t, z] : t;
   return all ? z : ['all', t, z];
 }
-/** Views about one subject, where other lines' terminals wait for STOPS_ZOOM. */
-const isFocused = (r: Route): boolean =>
-  r.view === 'line' || r.view === 'vehicle' || r.view === 'trip' || r.view === 'place';
 /** The destination's ink flag on a casing outline. */
 function drawFlag(ink: string, casing: string, ratio: number): ImageData {
   const size = Math.round(24 * ratio);
@@ -376,8 +373,8 @@ export function mountMap(container: HTMLElement): () => void {
       source: SRC.stops,
       // In a focused view the layer starts at STOPS_ZOOM, so its source is not tiled below it
       // (measured: from zoom 11 there, panning a line doubled the long tasks).
-      minzoom: isFocused(route.peek()) ? STOPS_ZOOM : TERMINALS_ZOOM,
-      filter: stopsFilter(stopsOnMap.peek(), STOPS_ZOOM, !isFocused(route.peek())),
+      minzoom: STOPS_ZOOM,
+      filter: stopsFilter(stopsOnMap.peek(), STOPS_ZOOM, false),
       paint: {
         'circle-radius': [
           'interpolate',
@@ -1175,15 +1172,14 @@ export function mountMap(container: HTMLElement): () => void {
   );
 
   // Ajustes map switches (src/state/prefs.ts). The layers also read them when a style loads.
-  const focusedView = computed(() => isFocused(route.value));
   disposers.push(
     effect(() => {
       const all = stopsOnMap.value;
-      const early = !focusedView.value;
+      const early = false;
       if (!styleReady) return;
       map.setFilter(L.stops, stopsFilter(all, STOPS_ZOOM, early));
-      map.setLayerZoomRange(L.stops, early ? TERMINALS_ZOOM : STOPS_ZOOM, 24);
-      map.setFilter(L.stopLabels, stopsFilter(all, 16, true));
+      map.setLayerZoomRange(L.stops, STOPS_ZOOM, 24);
+      map.setFilter(L.stopLabels, stopsFilter(all, 16, false));
     }),
     effect(() => {
       const on = otherDirection.value;

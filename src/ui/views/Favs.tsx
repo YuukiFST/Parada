@@ -23,7 +23,10 @@ import {
 import { duplicatedNumbers, lineDirections, lineName } from '../../state/lines';
 import { clearRecents, recentViews } from '../../state/recents';
 import { countLine, countTexts } from '../../state/vehicles';
-import { FavButton, LineBadge, Loading, RouteLink, ViewHeader } from '../common';
+import { groupArrivals } from '../../state/stopArrivals';
+import { nearestStops, userPos } from '../../state/location';
+import type { Network, Stop, Trajeto } from '../../core/types';
+import { Eta, FavButton, LineBadge, Loading, RouteLink, ViewHeader } from '../common';
 import { StopRow } from '../StopRow';
 
 /** The line view's count and words for the whole line; never a green dot offline or with a late feed. */
@@ -90,6 +93,75 @@ function FavLineRow({
         }}
       />
     </li>
+  );
+}
+
+/** Stops from the bus to this stop along the trajeto, this one included: "a 3 pontos". */
+function stopsAway(t: Trajeto | undefined, stopId: string, distM: number): number | null {
+  const at = t?.stops.find((x) => x.stopId === stopId);
+  if (!t || !at) return null;
+  const n = t.stops.filter((x) => x.distM > at.distM - distM && x.distM <= at.distM).length;
+  return n > 0 ? n : null;
+}
+
+/** The favourite stop nearest to the rider (the first one without a position). */
+function yourStop(net: Network, ids: string[]): Stop | undefined {
+  const stops = ids.map((id) => net.stopById.get(id)).filter((s) => !!s);
+  const pos = userPos.value;
+  if (!pos || stops.length < 2) return stops[0];
+  return nearestStops(stops, pos.lat, pos.lng, 1, Infinity)[0]?.stop ?? stops[0];
+}
+
+/**
+ * "Seu ponto": the nearest favourite stop with the favourite lines coming to it, the soonest on
+ * top. Live buses keep `Eta`; an inferred line says "linha provável" (stopArrivals groups).
+ */
+function SeuPonto({ net, stop, favLines }: { net: Network; stop: Stop; favLines: string[] }) {
+  void trackedCount.value;
+  const groups = groupArrivals(net, stop, clock.value).filter((g) => favLines.includes(g.lineId));
+  return (
+    <section aria-labelledby="favs-seu-ponto">
+      <h3 class="section-title" id="favs-seu-ponto">
+        Seu ponto
+      </h3>
+      <ul class="list" aria-label="Seu ponto">
+        <li>
+          <RouteLink class="row" to={{ view: 'stop', stopId: stop.id }}>
+            <span class="row-main">
+              <span translate={false}>{stop.nome}</span>
+              <span class="meta muted small">
+                {groups.length ? 'suas linhas a caminho' : 'nenhuma linha favorita a caminho'}
+              </span>
+            </span>
+          </RouteLink>
+        </li>
+        {groups.map((g) => {
+          const b = g.buses[0]!;
+          const away = stopsAway(net.trajetoById.get(g.trajetoId), stop.id, b.a.distM);
+          return (
+            <li key={g.key}>
+              <RouteLink class="row arrival" to={{ view: 'vehicle', vehicleId: b.a.vehicleId }}>
+                <LineBadge numero={g.numero} probable={g.probable} sentido={g.sentido} />
+                <span class="row-main">
+                  <span>
+                    para <span translate={false}>{g.headsign}</span>
+                  </span>
+                  <span class="muted small meta">
+                    {g.probable && <span class="tag-probable">linha provável</span>}
+                    {away !== null && (
+                      <span>
+                        a {away} {away === 1 ? 'ponto' : 'pontos'}
+                      </span>
+                    )}
+                  </span>
+                </span>
+                <Eta sec={b.a.etaSec} trust={b.trust} />
+              </RouteLink>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
@@ -183,6 +255,9 @@ export function FavsView() {
         )}
       </div>
       {none && <EmptyFavs />}
+      {stops.length > 0 && (
+        <SeuPonto net={net} stop={yourStop(net, fav.stops)!} favLines={fav.lines} />
+      )}
       {lines.length > 0 && (
         <section aria-labelledby="favs-linhas">
           <h3 class="section-title" id="favs-linhas">
