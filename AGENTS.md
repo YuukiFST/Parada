@@ -94,7 +94,7 @@ One visual style, in light and dark, aligned with Vercel's design system (`docs/
 
 - Every value comes from `docs/DESIGN.md` and `src/ui/styles/tokens.css`; every panel element sits on the content grid in `docs/DESIGN.md` → "Alignment", and `e2e/specs/alignment.spec.ts` fails on a misalignment.
 - `.agents/skills/no-ai-design-slop/` while building, `.agents/skills/audit-ai-design-slop/` while reviewing.
-- The second style ("Vidro", glass) was retired on 2026-12-05 at the owner's request (`docs/design/glass-t3code.md`, `docs/design/arquivo/DESIGN-TEMA-2.md`); the MengTo glass skills stay on disk, not in use (`.agents/skills/VENDORED.md`). No glass unless the owner asks.
+- The glass material came back on 2026-12-09 at the owner's request, as the only style: solid-glass's rim, hairline and shadow as Parada tokens (`src/ui/styles/glass.css`, MIT notice in `public/THIRD-PARTY-NOTICES.txt`), blur only on the top card, map buttons and tab bar; the sheet and side panel stay opaque. `html[data-opaque]` (`src/state/glass.ts`) turns it off on weak phones, with "Economia de dados" or reduced transparency. No other glass, no second style in Ajustes, unless the owner asks.
 - Precedence: engine truth, then the owner's requests, then Vercel, then other references.
 
 Sources the owner sent, where they live: Vercel `docs/vercel/FONTES.md`; MengTo (not in use) `.agents/skills/VENDORED.md`; sb360-toolkit (measurement, ratchet, Flashwright) `docs/EVIDENCIAS.md` and `.perf/README.md`; agent-dotfiles (optional review procedure) `product-design/SKILL.md` → "Review procedure".

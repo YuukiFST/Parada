@@ -1,0 +1,46 @@
+/*
+ * Glass material for the floating chrome: the top card, the map buttons and the tab bar. The
+ * sheet and the side panel stay opaque. Rim, hairline and shadow follow the "solid-glass" material
+ * (https://github.com/deeplethe/solid-glass, MIT, Copyright (c) deeplethe; see
+ * public/THIRD-PARTY-NOTICES.txt), rewritten here as Parada tokens: no dependency, no React or
+ * Tailwind. Blur is 26 px and only on these pieces. `html[data-opaque]` (src/state/glass.ts) turns
+ * every piece back to its plain surface.
+ */
+:root {
+  --glass-alpha: 0.72; /* chosen in the preview: 72 % */
+  --glass-blur: 26px;
+  --glass-tint: 255 255 255;
+  --glass-rim: rgb(255 255 255 / 0.7);
+  --glass-hairline: rgb(16 18 22 / 0.08);
+  --glass-shadow: 0 1px 2px rgb(16 18 22 / 0.08), 0 8px 24px rgb(16 18 22 / 0.14);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --glass-tint: 28 30 33;
+    --glass-rim: rgb(255 255 255 / 0.14);
+    --glass-hairline: rgb(255 255 255 / 0.08);
+    --glass-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.5);
+  }
+}
+:root[data-theme='dark'] {
+  --glass-tint: 28 30 33;
+  --glass-rim: rgb(255 255 255 / 0.14);
+  --glass-hairline: rgb(255 255 255 / 0.08);
+  --glass-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.5);
+}
+
+:root:not([data-opaque])
+  :is(.chip-status, .map-card:not(.is-inline), .ctrl-group, body > #app > .nav) {
+  background: rgb(var(--glass-tint) / var(--glass-alpha));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.4);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.4);
+  border-color: var(--glass-hairline);
+  box-shadow:
+    inset 0 1px 0 var(--glass-rim),
+    var(--glass-shadow);
+}
+@media (prefers-contrast: more) {
+  :root:not([data-opaque]) :is(.chip-status, .map-card, .ctrl-group, body > #app > .nav) {
+    --glass-alpha: 1;
+  }
+}

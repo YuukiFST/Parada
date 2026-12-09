@@ -1,6 +1,6 @@
 /*
- * App shell. Floating opaque surfaces over a greyscale map: no backdrop blur, so panning 450 buses
- * never pays for a blur pass over the map canvas. Every value is a token from tokens.css; the
+ * App shell. The sheet is opaque; blur lives only in glass.css, on the top card, map buttons and tab bar,
+ * small pieces, never a blur pass over the sheet. Every value is a token from tokens.css; the
  * direction and its rules are in docs/DESIGN.md.
  */
 
