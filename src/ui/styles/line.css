@@ -214,10 +214,14 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0 var(--space-2);
+  gap: 0 var(--space-3);
   margin: 0;
   padding: 0 var(--pad-x);
   animation: view-in var(--dur-enter) var(--ease-out);
+}
+/* The facts are told apart by their gap, so a wrapped line never starts with a separator. */
+.line-facts .fact-sep {
+  display: none;
 }
 /* The dot sits on the words' cap centre, as close to them as in the other fact rows. */
 .line-facts .live-dot {
