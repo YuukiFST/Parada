@@ -873,6 +873,8 @@ export function mountMap(container: HTMLElement): () => void {
   let stopsFor: unknown = null;
   /** The line view's drawn line and trajeto, to tell a change of direction. */
   let shownRoute = ['', ''];
+  /** The last line or bus opened, still drawn on Ajustes and Linhas. */
+  let kept: { lineId: string; tId: string | null } | null = null;
   // Fire-and-forget: the next sync overwrites the source, and MapLibre reports failures on 'error'.
   const put = (id: string, data: unknown): void => {
     void geo(id)?.setData(data as never);
@@ -888,17 +890,27 @@ export function mountMap(container: HTMLElement): () => void {
     // Line view draws its line; vehicle view draws the followed vehicle's line.
     const lineId =
       r.view === 'line' ? r.lineId : r.view === 'vehicle' ? selectedLineId.peek() : null;
-    if (net && lineId) {
+    // Ajustes (where the theme lives) and Linhas keep the last line or bus drawn until another
+    // line is chosen; any other view lets it go.
+    if (lineId) kept = { lineId, tId: null };
+    else if (r.view !== 'settings' && r.view !== 'lines') kept = null;
+    if (net && (lineId || kept)) {
       // The followed bus's own trajeto: the engine's, which corrects a mislabelled direction.
       const fv = r.view === 'vehicle' ? getEngine()?.view(r.vehicleId, Date.now()) : null;
-      const tId =
-        r.view === 'line' ? activeTrajetoId(net, lineId, r.trajetoId) : fv ? trajetoOf(fv) : null;
-      if (r.view === 'line' && tId) {
+      const tId = !lineId
+        ? kept!.tId
+        : r.view === 'line'
+          ? activeTrajetoId(net, lineId, r.trajetoId)
+          : fv
+            ? trajetoOf(fv)
+            : null;
+      if (kept && lineId) kept.tId = tId;
+      if (r.view === 'line' && lineId && tId) {
         if (palette && shownRoute[0] === lineId && shownRoute[1] !== tId)
           trace(palette.dir[dirKey(net.trajetoById.get(tId)?.sentido)], palette.casing);
         shownRoute = [lineId, tId];
       }
-      put(SRC.route, routeFC(net, lineId, tId));
+      put(SRC.route, routeFC(net, lineId ?? kept!.lineId, tId));
       put(SRC.routeStops, routeStopsFC(net, tId));
       map.setLayerZoomRange(L.routeStops, routeStopsMinZoom(net, tId), 24);
     } else {
