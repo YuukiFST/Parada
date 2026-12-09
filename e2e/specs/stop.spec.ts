@@ -261,3 +261,47 @@ test('regression: the arrivals come before "Como chegar aqui" and "Me avise", an
     }
   }
 });
+
+test('with permission and a Notification constructor that throws (phones), the alert is shown by the service worker and opens the stop', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { shown: { title: string; data: { url: string } }[] };
+    w.shown = [];
+    Object.defineProperty(Notification, 'permission', { get: () => 'granted' });
+    window.Notification = Object.assign(
+      function () {
+        throw new TypeError("Failed to construct 'Notification': Illegal constructor");
+      } as unknown as typeof Notification,
+      { permission: 'granted', requestPermission: () => Promise.resolve('granted') },
+    );
+    const fake = {
+      showNotification: (title: string, o: { data: { url: string } }) => {
+        w.shown.push({ title, data: o.data });
+        return Promise.resolve();
+      },
+    };
+    // Only `ready` is faked; the real container stays for the app's own update watch.
+    Object.defineProperty(ServiceWorkerContainer.prototype, 'ready', {
+      get: () => Promise.resolve(fake),
+      configurable: true,
+    });
+  });
+  await stopAheadOf(page, 'v1000', 40);
+  const stopId = new URL(page.url()).searchParams.get('ponto')!;
+  await panel(page).getByRole('button', { name: 'Me avise' }).click();
+  await panel(page)
+    .getByRole('radio', { name: /^101 para .* Ida$/ })
+    .check();
+  await panel(page).getByRole('radio', { name: '10 min' }).check();
+  await panel(page).getByRole('button', { name: 'Ativar aviso' }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { shown: unknown[] }).shown.length))
+    .toBe(1);
+  const shown = await page.evaluate(
+    () => (window as unknown as { shown: { title: string; data: { url: string } }[] }).shown[0]!,
+  );
+  expect(shown.title).toMatch(/^O 101 (chega em|está chegando)|^Previsão aproximada/);
+  expect(shown.data.url).toContain(`ponto=${stopId}`);
+  await expect(notice(page)).toHaveCount(0);
+});

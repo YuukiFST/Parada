@@ -144,17 +144,52 @@ export function expireAlerts(now = Date.now()): void {
   if (keep.length !== alerts.peek().length) save(keep);
 }
 
+/** How long `notify` waits for the service worker before it falls back. */
+const SW_READY_MS = 1000;
+
+async function showFromServiceWorker(
+  title: string,
+  body: string,
+  opts: { tag?: string; url?: string },
+): Promise<boolean> {
+  try {
+    const sw = typeof navigator === 'undefined' ? undefined : navigator.serviceWorker;
+    if (!sw) return false;
+    const reg = await Promise.race([
+      sw.ready,
+      new Promise<null>((r) => setTimeout(() => r(null), SW_READY_MS)),
+    ]);
+    if (!reg) return false;
+    await reg.showNotification(title, {
+      body,
+      icon: 'icons/icon-192-1d342980.png',
+      ...(opts.tag ? { tag: opts.tag } : {}),
+      data: { url: opts.url ?? './' },
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Tells the rider now: a system notification when allowed, else vibration plus the on-screen
  * notice (the notice is shown in every fallback case, since vibration alone may go unnoticed).
+ * Phones refuse `new Notification()`, so the service worker's `showNotification` comes first; its
+ * tap opens `opts.url` (public/sw-notify.js).
  */
-export function notify(title: string, body: string, opts: { tag?: string } = {}): NotifyChannel {
+export async function notify(
+  title: string,
+  body: string,
+  opts: { tag?: string; url?: string } = {},
+): Promise<NotifyChannel> {
   if (supported() && Notification.permission === 'granted') {
+    if (await showFromServiceWorker(title, body, opts)) return 'notification';
     try {
       new Notification(title, { body, ...(opts.tag ? { tag: opts.tag } : {}) });
       return 'notification';
     } catch {
-      /* Android Chrome needs the service worker's showNotification: fall back */
+      /* neither route worked: fall back */
     }
   }
   screenNotice.value = { title, body, at: Date.now() };
