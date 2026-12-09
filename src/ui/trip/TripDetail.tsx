@@ -840,8 +840,9 @@ function useFollow(it: Itinerary, dest: Point, destName: string): Follow {
           tripAnnounce.value = `Desça no próximo ponto: ${stopRest(net.stopById.get(leg.alightStopId)?.nome ?? '')}`;
           navigator.vibrate?.(200);
           if (notifyPermission.peek() === 'granted')
-            notify('Desça no próximo ponto', net.stopById.get(leg.alightStopId)?.nome ?? '', {
+            void notify('Desça no próximo ponto', net.stopById.get(leg.alightStopId)?.nome ?? '', {
               tag: 'parada-desca',
+              url: location.pathname + location.search,
             });
         }
         if (next.kind === 'arrived' && !cued.current.has('arrived')) {

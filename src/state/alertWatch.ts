@@ -15,6 +15,7 @@ import { effect, untracked } from '@preact/signals';
 import type { Network } from '../core/types';
 import { clock, network, watchLines } from './app';
 import { earliestSec, etaRange } from './etaRange';
+import { hrefFor } from './router';
 import { NBSP, formatEtaRange } from './format';
 import {
   ALERT_TTL_MS,
@@ -50,21 +51,22 @@ function checkStopAlerts(net: Network, now: number): void {
     // An old position may be wrong: it neither fires nor holds back the bus behind it.
     const bus = g?.buses.find((b) => b.trust.level !== 'baixa');
     if (!g || !bus || earliestSec(bus.a.etaSec, bus.trust) > a.leadMin * 60) continue;
+    const url = hrefFor({ view: 'stop', stopId: a.stopId });
     const where = `Ponto ${stop.nome}, linha ${g.numero} para ${g.headsign}.`;
     if (bus.trust.level === 'alta') {
-      notify(
+      void notify(
         bus.a.etaSec < 60
           ? `O ${g.numero} está chegando`
           : `O ${g.numero} chega em ${minutes(bus)}`,
         where,
-        { tag: a.id },
+        { tag: a.id, url },
       );
       markFired(a.id, now);
     } else {
-      notify(
+      void notify(
         'Previsão aproximada',
         `O ${g.numero} deve chegar em ${etaRange(bus.a.etaSec, bus.trust) ? '' : 'cerca de '}${minutes(bus)}. ${where}`,
-        { tag: a.id },
+        { tag: a.id, url },
       );
       markFired(a.id, now);
     }
@@ -80,7 +82,7 @@ function checkLeave(now: number): void {
   if (l.firedAt || now - l.atMs > ALERT_TTL_MS) return;
   if (l.atMs - now >= LEAVE_NOW_MS) return;
   const vary = l.vary ? ' A previsão pode variar.' : '';
-  notify('Hora de sair', `Saia agora para pegar o ${l.lineNumber}.${vary}`, {
+  void notify('Hora de sair', `Saia agora para pegar o ${l.lineNumber}.${vary}`, {
     tag: 'parada-saida',
   });
   leaveAlert.value = { ...l, firedAt: now };
