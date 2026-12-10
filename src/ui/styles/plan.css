@@ -411,7 +411,7 @@
 .trip-start-tag {
   white-space: nowrap;
 }
-/* "Me avise" and "Acompanhar viagem" in one row; they wrap only on the narrowest phones. */
+/* "Acompanhar viagem", when the trip can be followed. */
 .leave-actions {
   display: flex;
   flex-wrap: wrap;
@@ -425,13 +425,4 @@
   flex: 1 1 auto;
   min-height: 48px;
   margin: 0;
-}
-/* Off: outlined, as "Acompanhar viagem"; on: the filled button. */
-.leave-alert[aria-pressed='false'] {
-  background: transparent;
-  border-color: var(--color-border);
-  color: var(--color-text-primary);
-}
-.leave .hint {
-  margin: var(--space-2) 0 0;
 }

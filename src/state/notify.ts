@@ -1,6 +1,6 @@
 /**
- * Notifications for "Me avise" at a stop (track 1C) and the trip leave-time (track 1H)
- * (docs/design/r4/LACUNAS-PONTOOS.md, 3.a and 3.e). Owner decisions, 2026-12-05:
+ * Notifications for "Me avise" at a stop (track 1C)
+ * (docs/design/r4/LACUNAS-PONTOOS.md, 3.a). Owner decisions, 2026-12-05:
  *
  * - The permission is asked only when the rider turns an alert on (`requestNotify`), never before.
  * - With Parada open and visible, the app-wide watch fires the alert (src/state/alertWatch.ts). With
@@ -21,8 +21,6 @@ export { screenNotice, type ScreenNotice } from './notice';
 export const ALERTS_KEY = 'parada:avisos';
 /** An alert nobody cancelled ends after 2 h, as the server's does (src/aviso/protocolo.ts). */
 export const ALERT_TTL_MS = 2 * 60 * 60_000;
-/** The trip's leave-time alert (session only, Parada open) is offered up to an hour ahead. */
-export const LEAVE_TTL_MS = 60 * 60_000;
 /** "Avisar quando faltar" choices, in minutes; 5 is preselected. */
 export const ALERT_LEADS = [3, 5, 10] as const;
 export type AlertLead = (typeof ALERT_LEADS)[number];
@@ -54,21 +52,6 @@ export interface StopAlert {
   /** Set once it fired, so it fires once. */
   firedAt?: number;
 }
-
-/**
- * The trip's leave-time alert ("Me avise" in the trip detail): one at a time, for the session's
- * memory only. The trip detail keeps `atMs` current while it is open; the app-wide watch fires it.
- */
-export interface LeaveAlert {
-  /** The trip it belongs to (its URL), so another trip does not show it as set. */
-  key: string;
-  atMs: number;
-  lineNumber: string;
-  /** The prediction is not "confiável": the notice says it may vary. */
-  vary: boolean;
-  firedAt?: number;
-}
-export const leaveAlert = signal<LeaveAlert | null>(null);
 
 /** What `notify` did. */
 export type NotifyChannel = 'notification' | 'vibrate' | 'screen';

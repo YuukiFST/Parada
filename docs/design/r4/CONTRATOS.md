@@ -127,7 +127,6 @@ Trip destinations are a different list: `recents` in `src/state/trip.ts`.
 
 ```ts
 export const ALERT_TTL_MS = 2 * 60 * 60_000;           // a "Me avise" alert at a stop
-export const LEAVE_TTL_MS = 60 * 60_000;               // the trip's leave-time alert
 export const ALERT_LEADS = [3, 5, 10] as const;  export type AlertLead = 3 | 5 | 10;
 export type NotifyPermission = 'default' | 'granted' | 'denied' | 'unsupported';
 export type AlertTrigger = 'ponto' | 'minutos';
@@ -245,11 +244,12 @@ Draws terminals (stops with 8 or more lines) larger and from zoom 11, from `netw
 Has no CSS file and no e2e spec of its own; its gate adds `pnpm perf --check`.
 Must not touch `src/state`, `src/ui` or `common.tsx`.
 
-## Track 1H: trip leave-time and notification
+## Track 1H: trip leave-time
 
 Owns `src/ui/trip/TripDetail.tsx` and new `src/ui/trip/leave.ts`.
-Consumes `notify`, `requestNotify`, `notifyPermission` and `screenNotice` from `src/state/notify.ts`.
-Says "Saia em N min" only from a live bus whose line was reported, else "Saia às HH:MM" with the `Planned` face; asks the permission only from the rider's own action.
+Consumes `notify` and `notifyPermission` from `src/state/notify.ts`, for "Desça no próximo ponto".
+The leave-time alert was removed on 2026-12-10: see "Hora de sair" in `docs/avaliacao-previsoes.md`.
+Says "Saia em N min" only from a live bus whose line was reported, else "Saia às HH:MM" with the `Planned` face.
 Writes CSS only to `src/ui/styles/plan.css`, under a `.leave-` prefix.
 Owns no e2e spec yet; it adds `e2e/specs/leave.spec.ts`.
 Must not touch `src/ui/trip/Choose.tsx` (1A changed it for the per-field query), `src/plan` or the shell files.

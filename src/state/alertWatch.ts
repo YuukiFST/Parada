@@ -1,7 +1,6 @@
 /**
- * The app-wide check behind "Me avise" (stop alerts and the trip's leave-time alert): it runs on the
- * 1 Hz clock whatever screen is open, so an alert set at a stop fires while the rider looks at
- * another tab. The clock and the feed pause in a hidden tab, so alerts need Parada open and visible.
+ * The app-wide check behind "Me avise" at a stop: it runs on the 1 Hz clock whatever screen is
+ * open, so an alert set at a stop fires while the rider looks at another tab. The clock and the feed pause in a hidden tab, so alerts need Parada open and visible.
  *
  * The lines of stops with an unfired alert travel in the feed request (`watchLines`, never drawn on
  * the map), so their buses keep arriving on any screen. Loaded only once an alert exists.
@@ -19,15 +18,7 @@ import { clock, network, watchLines } from './app';
 import { earliestSec, etaRange } from './etaRange';
 import { hrefFor } from './router';
 import { NBSP, formatEtaRange } from './format';
-import {
-  LEAVE_TTL_MS,
-  alerts,
-  cancelAlert,
-  expireAlerts,
-  leaveAlert,
-  markFired,
-  notify,
-} from './notify';
+import { alerts, cancelAlert, expireAlerts, markFired, notify } from './notify';
 import { groupArrivals, type Bus } from './stopArrivals';
 
 /** "5 a 9 min", or "2 min" where the screen shows one number. */
@@ -95,21 +86,6 @@ function checkStopAlerts(net: Network, now: number): void {
   }
 }
 
-/** Under a minute left: "Saia agora" (the trip detail's `leaveNow`). */
-const LEAVE_NOW_MS = 60_000;
-
-function checkLeave(now: number): void {
-  const l = leaveAlert.peek();
-  if (!l) return;
-  if (l.firedAt || now - l.atMs > LEAVE_TTL_MS) return;
-  if (l.atMs - now >= LEAVE_NOW_MS) return;
-  const vary = l.vary ? ' A previsão pode variar.' : '';
-  void notify('Hora de sair', `Saia agora para pegar o ${l.lineNumber}.${vary}`, {
-    tag: 'parada-saida',
-  });
-  leaveAlert.value = { ...l, firedAt: now };
-}
-
 let started = false;
 
 /** Starts the watch once; called on boot when the session holds alerts, and when one is set. */
@@ -126,10 +102,8 @@ export function startAlertWatch(): void {
     const now = clock.value;
     const net = network.value;
     void alerts.value;
-    void leaveAlert.value;
     untracked(() => {
       if (net) checkStopAlerts(net, now);
-      checkLeave(now);
     });
   });
 }

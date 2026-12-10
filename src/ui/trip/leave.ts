@@ -1,16 +1,14 @@
 /**
- * When to leave for a trip's first bus (docs/design/r4/LACUNAS-PONTOOS.md, 3.e item 2), and the
- * leave-time alert. Owner rules (2026-12-05):
+ * When to leave for a trip's first bus (docs/design/r4/LACUNAS-PONTOOS.md, 3.e item 2).
+ * Owner rules (2026-12-05):
  *
  * - "Saia em N min" only from a live bus whose line was reported (`ao-vivo` departures, which
  *   never hold an inferred-line bus); otherwise the planned time, "Saia às 23:15", as `Planned`.
- * - A bus on an inferred line gives at most "Saia por volta de 23:31" with "linha provável", and
- *   never an alert.
- * - The notification permission is asked only when the rider turns the alert on; without it the
- *   alert vibrates and shows on screen; it works only while Parada is open.
+ * - A bus on an inferred line gives at most "Saia por volta de 23:31" with "linha provável".
+ * - No alert for it: recordings do not show it telling the rider at the right moment
+ *   (docs/avaliacao-previsoes.md, "Hora de sair").
  */
 import type { Itinerary, LiveDeparture, LiveItinerary } from '../../plan';
-import { LEAVE_TTL_MS } from '../../state/notify';
 import { ridesOf } from '../../state/plan';
 import { firstCatchable } from './shared';
 
@@ -19,7 +17,7 @@ export type Leave =
   | { kind: 'live'; inS: number; atMs: number; lineNumber: string; d: LiveDeparture }
   /** On the timetable (tonight or a later service): leave at `atMs`, a planned time. */
   | { kind: 'planned'; atMs: number; tomorrow: boolean; lineNumber: string }
-  /** A bus on an inferred line: about `atMs`, "linha provável", no alert. */
+  /** A bus on an inferred line: about `atMs`, "linha provável". */
   | { kind: 'provavel'; atMs: number; lineNumber: string };
 
 /** Under this, "Saia agora" (a minute is the smallest unit the line says). */
@@ -60,13 +58,3 @@ export const leaveMin = (inS: number): number => Math.floor(inS / 60);
 
 export const leaveNow = (l: Leave, now: number): boolean =>
   l.kind === 'live' ? l.inS < NOW_S : l.atMs - now < NOW_S * 1000;
-
-/**
- * The alert can be set: a reported or planned line, at least a minute and at most an alert's
- * lifetime ahead (a 05:02 departure seen at 23:20 gets no alert: it would expire first).
- */
-export const alertable = (
-  l: Leave | null,
-  now: number,
-): l is Exclude<Leave, { kind: 'provavel' }> =>
-  !!l && l.kind !== 'provavel' && !leaveNow(l, now) && l.atMs - now <= LEAVE_TTL_MS;
