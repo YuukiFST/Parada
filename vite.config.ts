@@ -113,7 +113,14 @@ export default defineConfig({
         // Fonts are fetched when first used and kept by the runtime route below: a rider in
         // "Economia de dados" (system fonts) never downloads them.
         globPatterns: ['**/*.{js,mjs,css,html,svg,png}'],
-        globIgnores: ['data/**', ...TRIP_CHUNKS, ...LOCATION_CHUNKS, ...INSTALL_ICONS],
+        globIgnores: [
+          'data/**',
+          ...TRIP_CHUNKS,
+          ...LOCATION_CHUNKS,
+          ...INSTALL_ICONS,
+          // importScripts below already stores it with the worker; precaching it downloaded it twice.
+          'sw-notify.js',
+        ],
         navigateFallback: 'index.html',
         // The live feed is a same-origin GET too: never answer it with the app shell.
         navigateFallbackDenylist: [/\/api\//],
