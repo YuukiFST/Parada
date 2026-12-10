@@ -92,12 +92,16 @@ test('a push shows the saved text of the alert the server says fired, and only t
   await expect
     .poll(() => shown(worker))
     .toEqual([{ title: B.title, body: B.body, tag: 'alertaB', url: './?ponto=1' }]);
-  // The shown alert is forgotten, the other still waits for its bus.
-  const left = await page.evaluate(async () => {
-    const hit = await (await caches.open('parada-avisos')).match('/__avisos');
-    return hit ? ((await hit.json()) as { id: string }[]).map((a) => a.id) : [];
-  });
-  expect(left).toEqual(['alertaA']);
+  // The shown alert is forgotten, the other still waits for its bus. The worker writes the list after
+  // the notification is up, so the list is waited for and not read once.
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const hit = await (await caches.open('parada-avisos')).match('/__avisos');
+        return hit ? ((await hit.json()) as { id: string }[]).map((a) => a.id) : [];
+      }),
+    )
+    .toEqual(['alertaA']);
 });
 
 test('a push for a bus whose line was only inferred shows "Linha provável" and "Previsão aproximada"', async ({
