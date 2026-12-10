@@ -1,0 +1,39 @@
+{
+ "fetchedAt": 1796901205824,
+ "payload": {
+  "updatedAt": "2026-12-10T11:13:12.642Z",
+  "vehicles": [
+   {
+    "id": "144844",
+    "label": "4101",
+    "lat": -15.603599548339844,
+    "lon": -56.074459075927734,
+    "bearing": 118.59100341796875,
+    "speed": null,
+    "tripId": "1671998_U_2_1",
+    "routeId": "40745",
+    "dir": 1,
+    "ts": 1796901150,
+    "headsign": "CENTRO SAÚDE JD LEBLON",
+    "patternId": 73,
+    "nextStop": "Av. Couto Magalhães 388 - Jardim Leblon Cuiabá - MT 78060-033",
+    "delay": 59,
+    "empresa": {
+     "id": "integracao",
+     "nome": "Integração Transportes",
+     "cor": "#2B3A8C",
+     "logo": "img/empresas/integracao.png"
+    },
+    "age": 57,
+    "route": {
+     "id": "40745",
+     "short": "404",
+     "long": "JD LEBLON / CENTRO",
+     "color": null,
+     "textColor": null,
+     "type": 3
+    }
+   }
+  ]
+ }
+}
