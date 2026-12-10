@@ -70,8 +70,9 @@ Para conferir antes de publicar, `node scripts/aviso/local.ts` roda o Worker e o
 
 ## O coletor (segundo Worker, opcional)
 
-`coletor/` é um Worker separado, publicado à mão, que grava a frota a cada minuto e alimenta `/api/ritmo`.
+`coletor/` é um Worker separado, publicado à mão, que grava a frota a cada minuto e alimenta `/api/ritmo` e, com a última linha de cada ônibus, `/api/memoria`.
 O app funciona sem ele.
+O `wrangler.jsonc` da raiz já liga o banco D1 desta conta: para publicar em outra, troque o `database_id` nele e em `coletor/wrangler.jsonc`.
 O passo a passo completo, com as fontes, a conferência e como voltar atrás, está em `coletor/README.md`; em resumo, na raiz do repositório:
 
 ```
@@ -81,7 +82,7 @@ npx wrangler d1 migrations apply parada --remote -c coletor/wrangler.jsonc
 npx wrangler deploy -c coletor/wrangler.jsonc
 ```
 
-Depois, confira o estado e a CPU do coletor e só então ligue o banco no `wrangler.jsonc` da raiz.
+Depois, confira o estado e a CPU do coletor.
 Para parar a coleta, use `"crons": []` em `coletor/wrangler.jsonc` e publique o coletor de novo.
 **Ao atualizar `public/data/`, publique também o coletor**: um ritmo calculado com outra versão dos dados não vale (hoje nenhuma tela lê o ritmo).
 

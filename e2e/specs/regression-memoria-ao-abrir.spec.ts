@@ -1,7 +1,8 @@
 /**
- * Intent (approved plan, piece 1 of the line memory): the collector learns lines all day, so the app
- * asks `/api/memoria` again when the rider opens a line, stop or bus, not only once an hour: at most
- * once every 5 minutes, and never with "Economia de dados" (src/realtime/feed.ts).
+ * Regression (owner's report, 2026-12-10: a tapped bus's line showed no bus while PontoOS showed
+ * it): the collector learns lines all day, so the app asks `/api/memoria` again when the rider opens
+ * a line, stop or bus, not only once an hour: at most once every 5 minutes, and never with
+ * "Economia de dados" (src/realtime/feed.ts).
  *
  * Real data on the production build and a fake clock; the live endpoints are stand-ins.
  */

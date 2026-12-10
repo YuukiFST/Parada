@@ -107,7 +107,9 @@ export function remember(
       continue;
     }
     const metres = followedM.get(id);
-    memory.m[id] = metres ? [line, pattern, seen, metres] : [line, pattern, seen];
+    // Not a truth test: a line with no trajeto would give Math.max() of nothing, -Infinity.
+    memory.m[id] =
+      metres !== undefined && metres > 0 ? [line, pattern, seen, metres] : [line, pattern, seen];
   }
   memory.at = at;
   return kept;

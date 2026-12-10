@@ -364,7 +364,6 @@ function startRealtime(n: AppNetwork, { createEngine, createFeed }: RealtimeDeps
   });
   effect(() => f.setSaver?.(saverOn.value));
   if (pageHidden.peek()) f.pause();
-  // After the saver and the pause, which both forbid the request.
   effect(() => {
     const { view } = route.value;
     if (view === 'line' || view === 'stop' || view === 'vehicle') f.refreshLineMemory?.();

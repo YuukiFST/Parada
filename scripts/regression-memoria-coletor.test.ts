@@ -1,9 +1,9 @@
 /**
- * Intent (approved plan, piece 1 of the line memory): the app's own memory learned only while
- * someone used it, so a bus the MTU later sent without a line was unknown in the morning. The
- * collector learns every minute, /api/memoria serves what it learned, and says how far an
- * unlabelled bus has gone along its remembered line, only for a line of the same service day
- * (the captain's choice).
+ * Regression (owner's report, 2026-12-10: a tapped bus's line showed no bus while PontoOS showed
+ * it): the app's own memory learned only while someone used it, so a bus the MTU later sent without
+ * a line was unknown in the morning. The collector learns every minute, /api/memoria serves what it
+ * learned, and says how far an unlabelled bus has gone along its remembered line, only for a line
+ * of the same service day (owner's choice).
  *
  * A real recording through the real collector (over SQLite with its migration) and the real
  * endpoint; only the line is removed from the feed, as the MTU does.

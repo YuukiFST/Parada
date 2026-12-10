@@ -103,35 +103,35 @@ As posições deles são gravadas, então o aprendizado em lote pode usá-las.
 
 ## Medidas
 
-Números desta máquina (Ryzen 5 5500, com outros processos rodando), da gravação **a** de sábado, com 310 ônibus.
+Da gravação **a** de sábado, com 310 ônibus, com outros processos rodando.
+A CPU no Node e o início foram medidos num i7-9700F, com e sem a memória de linhas; o resto num Ryzen 5 5500, antes dela.
 Nenhum foi medido no Cloudflare.
 
-| Medida                                                   | Valor                                                             |
-| -------------------------------------------------------- | ----------------------------------------------------------------- |
-| CPU por execução no workerd, código aquecido             | 4,1 a 5,2 ms (média de 460 execuções, com D1 simulado em memória) |
-| Só o nosso código, processo novo, sem aquecimento        | 26 ms (mediana de 15)                                             |
-| Só o nosso código, processo novo, com aquecimento        | 5,2 ms (mediana de 15)                                            |
-| Execução inteira no Node, processo novo, com aquecimento | p50 8 a 9 ms, p99 15 a 32 ms                                      |
-| Execução inteira no Node, processo aquecido              | p50 4 a 7 ms, p99 18 a 25 ms                                      |
-| Início (escopo global)                                   | 140 a 195 ms                                                      |
-| Linha por minuto                                         | 3,5 kB; 5,0 MB por dia; 176 MB em 35 dias                         |
-| `/api/ritmo`, gzip                                       | 435 B para uma linha (maior 959 B); 3,0 kB para dez               |
+| Medida                                                            | Valor                                                             |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------- |
+| CPU por execução no workerd, aquecido, antes da memória de linhas | 4,1 a 5,2 ms (média de 460 execuções, com D1 simulado em memória) |
+| Execução inteira no Node, processo novo, sem aquecimento          | p50 14 ms, p99 22 ms                                              |
+| Execução inteira no Node, processo novo, com aquecimento          | p50 7,5 ms, p99 19 ms (sem a memória de linhas: 8,5 e 17)         |
+| Execução inteira no Node, processo aquecido                       | p50 4,2 ms, p99 14 ms (sem a memória de linhas: 4,5 e 52)         |
+| Início (escopo global)                                            | 180 ms (sem a memória de linhas: 150 ms)                          |
+| Linha por minuto                                                  | 3,5 kB; 5,0 MB por dia; 176 MB em 35 dias                         |
+| `/api/ritmo`, gzip                                                | 435 B para uma linha (maior 959 B); 3,0 kB para dez               |
 
 Os p99 do Node trazem o ruído da máquina e o custo dos streams do Node, e **não provam o limite de 8 ms**.
 Só o passo 5 responde isso.
 
-Com a frota crescendo, **a CPU quebra primeiro**: no Node, processo aquecido, o p50 vai a cerca de 8 a 10 ms com 620 ônibus e 10 a 12 ms com 930.
+Com a frota crescendo, **a CPU quebra primeiro**: no Node, processo aquecido, o p50 vai a cerca de 7 a 8 ms com 620 ônibus e 8 a 10 ms com 930.
 O banco aguentaria 930 ônibus com 243 MB; essa simulação repete as mesmas posições, que comprimem melhor, então uma frota real três vezes maior ficaria perto de 530 MB e pediria menos dias.
 
-| Limite grátis                     | Uso                                                         | Folga                      |
-| --------------------------------- | ----------------------------------------------------------- | -------------------------- |
-| 10 ms de CPU por cron             | cerca de 5 ms aqui                                          | não provada                |
-| 1 s de início                     | até 0,2 s aqui                                              | 5 vezes                    |
-| 100.000 linhas escritas por dia   | 11.520 (8 por minuto)                                       | 8 vezes                    |
-| 5 milhões de linhas lidas por dia | menos de 20.000 do coletor; até 2 por pedido a `/api/ritmo` | 20 vezes                   |
-| 500 MB por banco                  | 176 MB                                                      | 2,8 vezes                  |
-| 5 crons por conta                 | 1                                                           | 4                          |
-| 100.000 pedidos por dia           | 1.440 execuções, se contarem (a documentação não diz)       | ver `docs/dados-moveis.md` |
+| Limite grátis                     | Uso                                                                                                     | Folga                      |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------- | -------------------------- |
+| 10 ms de CPU por cron             | cerca de 4 ms aquecido aqui                                                                             | não provada                |
+| 1 s de início                     | até 0,2 s aqui                                                                                          | 5 vezes                    |
+| 100.000 linhas escritas por dia   | 11.520 (8 por minuto)                                                                                   | 8 vezes                    |
+| 5 milhões de linhas lidas por dia | menos de 20.000 do coletor; até 2 por pedido a `/api/ritmo`; 1 por isolate por minuto em `/api/memoria` | 20 vezes                   |
+| 500 MB por banco                  | 176 MB                                                                                                  | 2,8 vezes                  |
+| 5 crons por conta                 | 1                                                                                                       | 4                          |
+| 100.000 pedidos por dia           | 1.440 execuções, se contarem (a documentação não diz)                                                   | ver `docs/dados-moveis.md` |
 
 ## Conferir
 
