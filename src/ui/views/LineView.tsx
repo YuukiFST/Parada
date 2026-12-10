@@ -66,9 +66,10 @@ const countOf = (vs: VehicleView[], t: Trajeto | undefined, only: boolean): BusC
 /**
  * Row 2 of the card: "2 ônibus em operação", "1 com linha provável", "1 sem sinal". Offline or with
  * a stale feed it says how old the count is. Every kind of bus is counted apart (`BusCount`), and none
- * found is "nenhum localizado": buses also run without reporting their line.
+ * found is "nenhum localizado": buses also run without reporting their line. `elsewhere` is what
+ * the other direction has, passed only when the selected one has no bus with signal.
  */
-function countFacts(c: BusCount): string[] {
+function countFacts(c: BusCount, elsewhere: string[]): string[] {
   const unavailable = online.value && liveUnavailable.value;
   if (!fleetLoaded.value)
     return [
@@ -90,6 +91,8 @@ function countFacts(c: BusCount): string[] {
       ...probable,
     ];
   const facts = countTexts(c);
+  if (elsewhere.length)
+    return [...(facts.length ? facts : ['nenhum localizado neste sentido']), ...elsewhere];
   return facts.length ? facts : ['nenhum ônibus localizado'];
 }
 
@@ -139,6 +142,18 @@ export function LineView({ lineId, trajetoId }: { lineId: string; trajetoId: str
       return on === null || on === x?.id;
     });
   const shown = inDir(t);
+  // The selected direction has no bus with signal: where the line's buses are ("1 na Volta").
+  const elsewhere = shown.some((v) => signalAge(v) !== 'silent')
+    ? []
+    : trajetos.flatMap((x) => {
+        if (x === t) return [];
+        const c = countOf(inDir(x), x, false);
+        const word = DIR_WORD[x.sentido];
+        return [
+          ...(c.running > 0 ? [`${c.running} na ${word}`] : []),
+          ...(c.probable > 0 ? [`${c.probable} com linha provável na ${word}`] : []),
+        ];
+      });
   const tripMin = t
     ? net.tripMinByTrajeto?.get(t.id)?.[dayTypeOfYmd(localNow.value.date)]
     : undefined;
@@ -155,7 +170,12 @@ export function LineView({ lineId, trajetoId }: { lineId: string; trajetoId: str
       )}
       {/* The timetable takes the height; a warning about the positions still shows over it. */}
       {(!horarios || liveWarning()) && (
-        <LineFacts tripMin={tripMin} t={t} count={countOf(shown, t, trajetos.length === 1)} />
+        <LineFacts
+          tripMin={tripMin}
+          t={t}
+          count={countOf(shown, t, trajetos.length === 1)}
+          elsewhere={elsewhere}
+        />
       )}
       {horarios && t ? (
         <>
@@ -178,7 +198,7 @@ export function LineView({ lineId, trajetoId }: { lineId: string; trajetoId: str
       ) : (
         <>
           <Directions lineId={lineId} trajetos={trajetos} tId={tId} inDir={inDir} />
-          <LineVehicles net={net} views={shown} />
+          <LineVehicles net={net} views={shown} elsewhere={elsewhere} />
           {t ? (
             <StopList net={net} t={t} views={views} now={now} />
           ) : (
@@ -195,13 +215,15 @@ function LineFacts({
   tripMin,
   t,
   count,
+  elsewhere,
 }: {
   tripMin: number | undefined;
   t: Trajeto | undefined;
   count: BusCount;
+  elsewhere: string[];
 }) {
   const facts = [
-    ...countFacts(count),
+    ...countFacts(count, elsewhere),
     tripMin ? formatTripMin(tripMin) : null,
     t && t.lengthM > 0 ? formatDistance(t.lengthM) : null,
     saverOn.value && fleetLoaded.value && !offlineNow() ? 'atualiza a cada 1 min' : null,
@@ -323,7 +345,15 @@ function Directions({
   );
 }
 
-function LineVehicles({ net, views }: { net: Network; views: VehicleView[] }) {
+function LineVehicles({
+  net,
+  views,
+  elsewhere,
+}: {
+  net: Network;
+  views: VehicleView[];
+  elsewhere: string[];
+}) {
   const sorted = [...views].sort((a, b) => a.fix.prefixo.localeCompare(b.fix.prefixo));
   const list = sorted.filter((v) => signalAge(v) !== 'silent');
   const silent = sorted.filter((v) => signalAge(v) === 'silent');
@@ -342,7 +372,11 @@ function LineVehicles({ net, views }: { net: Network; views: VehicleView[] }) {
                 : 'Buscando ônibus…'}
           </p>
         ) : list.length === 0 ? (
-          <p class="hint">Nenhum ônibus desta linha localizado agora</p>
+          <p class="hint">
+            {elsewhere.length
+              ? `Nenhum localizado neste sentido agora · ${elsewhere.join(' · ')}`
+              : 'Nenhum ônibus desta linha localizado agora'}
+          </p>
         ) : (
           <VehicleRows net={net} list={list} />
         )}
