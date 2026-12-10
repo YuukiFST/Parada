@@ -56,7 +56,7 @@ Há um teste a cada 20 s por assinatura.
   As gravações são curtas e quase não têm troca de linha no terminal, então esse zero não vale para o dia inteiro.
 
 `node scripts/aviso/cpu.ts` mede o alarme no Node com 150 avisos e até 40 pushes por ciclo, em 1.600 ciclos por rodada.
-Em cinco rodadas nesta máquina, o p99 de todos os ciclos ficou entre 7,1 e 7,6 ms (mediana de 2,5 ms) e o dos ciclos com 40 pushes, entre 3,2 e 5,2 ms.
+Em seis rodadas nesta máquina, o p99 de todos os ciclos ficou entre 7,0 e 7,6 ms (mediana de 2,5 ms ou menos) e o dos ciclos com 40 pushes, entre 3,2 e 10,7 ms.
 A folga para os 8 ms é pequena: algumas posições da leitura passam de 10 ms no p99, e sem prioridade alta, com a máquina ocupada, o p99 geral chegou a 15 ms.
 
 Não medido: a CPU real por ciclo na Cloudflare e a entrega em aparelhos reais.
