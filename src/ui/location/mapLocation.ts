@@ -8,10 +8,11 @@ import '../styles/location.css';
 import { effect } from '@preact/signals';
 import {
   adjusting,
-  bestFix,
+  fixesHeard,
   inArea,
   locateRequest,
   locPhase,
+  locRefining,
   setManualLocation,
   userHeading,
   userPos,
@@ -82,8 +83,8 @@ export function attachLocation(map: ml.Map, dur: (ms: number) => number): () => 
     sizeCircle();
   }
 
-  // Camera: the rider asked to see where they are, so the next fixes are framed until they move
-  // the map themselves or the refining ends.
+  // Camera: the rider asked to see where they are, so the device's answers from then on are framed,
+  // never the position held at the tap, until they move the map themselves or the refining ends.
   // The map chunk can mount after the rider asked (a slow phone): a request in the last 30 s counts.
   let follow = Date.now() - locateRequest.peek() < 30_000;
   function frame(): void {
@@ -133,6 +134,9 @@ export function attachLocation(map: ml.Map, dur: (ms: number) => number): () => 
   });
 
   let lastRequest = locateRequest.peek();
+  let refiningNow = locRefining.peek();
+  // The position last framed for this request: hearing it again moves nothing.
+  let framed: typeof userPos.value = null;
   const disposers = [
     effect(render),
     effect(() => {
@@ -140,15 +144,21 @@ export function attachLocation(map: ml.Map, dur: (ms: number) => number): () => 
       if (at !== lastRequest) {
         lastRequest = at;
         follow = true;
+        framed = null;
       }
     }),
     effect(() => {
-      const u = userPos.value;
-      const ph = locPhase.value;
-      void bestFix.value;
-      if (!follow || !u || u.source !== 'device') return;
-      frame();
-      if (ph !== 'refining' && ph !== 'asking') follow = false;
+      const heard = fixesHeard.value;
+      const u = userPos.peek();
+      if (!follow || !heard || !u || u.source !== 'device') return;
+      if (u !== framed) frame();
+      framed = u;
+      if (!locRefining.peek()) follow = false;
+    }),
+    effect(() => {
+      const still = locRefining.value;
+      if (refiningNow && !still) follow = false;
+      refiningNow = still;
     }),
     effect(() => {
       if (!adjusting.value) return;

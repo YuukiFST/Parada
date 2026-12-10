@@ -60,6 +60,12 @@ export const manualPos = signal<{ lat: number; lng: number } | null>(null);
 export const adjusting = signal(false);
 /** When the rider last asked to see their location (ms since epoch): the map frames the next fixes. */
 export const locateRequest = signal(0);
+/**
+ * Device answers about where the rider is now, since that request: a fix taken as the new best, or a
+ * looser one that agrees with it. Counted after `userPos` is published, so the map frames that and
+ * never what it held before.
+ */
+export const fixesHeard = signal(0);
 
 export const locPhase = computed<LocPhase>(() => {
   const s = session.value;
@@ -114,6 +120,7 @@ export function loadLocationWatch(): Promise<Watch> {
 export function requestLocation(): void {
   manualPos.value = null;
   adjusting.value = false;
+  fixesHeard.value = 0;
   locateRequest.value = Date.now();
   // Said at once, before the watch chunk arrives: the control shows it is working.
   if (!userPos.peek()) locStatus.value = 'pending';
