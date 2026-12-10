@@ -1,7 +1,8 @@
 /**
  * The collector's minute: one request to the source, one compressed row, the stretches buses just
- * drove and the published pace.
+ * drove, the published pace and the line memory.
  */
+import type { CollectedMemory } from '../src/realtime/memoria';
 import { slimUpstream, type SlimBody } from '../src/realtime/wire';
 import {
   TEXT,
@@ -13,6 +14,7 @@ import {
   type D1Statement,
   type LastLines,
 } from './banco';
+import { remember, type Follow } from './memoria';
 import { encodeMinute, toPosition, type Position } from './minuto';
 import { stretchNames, type Roads } from './rede';
 import { inWindow, paceText } from './ritmo';
@@ -84,6 +86,8 @@ interface Trails {
   seen: Record<string, number>;
   buses: BusTrail[];
   recent: Traversal[];
+  /** Unlabelled buses being followed (coletor/memoria.ts). */
+  follows?: Follow[];
 }
 /** The stored trails, or null when there are none or they were made for another network or format. */
 function parseTrails(roads: Roads, text: string | null): Trails | null {
@@ -134,13 +138,14 @@ export async function collect(deps: CollectorDeps, scheduledMs: number): Promise
   const { db, roads } = deps;
   const minuto = Math.floor(scheduledMs / 60_000);
   // Claimed in one transaction before asking: a cron delivered twice still asks once.
-  const [before, claim, trailsText, linesText] = await db.batch([
+  const [before, claim, trailsText, linesText, memoryText] = await db.batch([
     db.prepare('SELECT * FROM estado WHERE id = 1'),
     db
       .prepare('UPDATE estado SET pedido = ?1 WHERE id = 1 AND pedido < ?1 AND espera_ate <= ?1')
       .bind(minuto),
     readText(db, TEXT.trails),
     readText(db, TEXT.lines),
+    readText(db, TEXT.memory),
   ]);
   // SAFETY: the columns of `estado` (migrations/0001_inicio.sql), whose only row the migration inserts.
   const control = before!.results[0] as unknown as Control;
@@ -235,10 +240,15 @@ export async function collect(deps: CollectorDeps, scheduledMs: number): Promise
 
   const { trails: buses, traversals } = advanceTrails(roads, trails?.buses ?? [], positions, at);
   const recent = inWindow([...(trails?.recent ?? []), ...traversals], at);
-  const state: Trails = { v: stateVersion(roads), seen: nowSeen, buses, recent };
+  const memoryRow = textOf(memoryText);
+  // SAFETY: only this function writes the row.
+  const memory = memoryRow ? (JSON.parse(memoryRow) as CollectedMemory) : { at: 0, m: {} };
+  const follows = remember(roads, memory, trails?.follows ?? [], positions, at);
+  const state: Trails = { v: stateVersion(roads), seen: nowSeen, buses, recent, follows };
   const pace = [
     writeText(db, TEXT.trails, JSON.stringify(state)),
     writeText(db, TEXT.pace, paceText(roads, at, recent)),
+    writeText(db, TEXT.memory, JSON.stringify(memory)),
   ];
   // First run with this network or format.
   if (!trails) pace.push(writeText(db, TEXT.names, stretchNames(roads)));

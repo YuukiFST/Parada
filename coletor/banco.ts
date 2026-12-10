@@ -14,10 +14,10 @@ export interface D1 {
 }
 
 /**
- * Keys of the table `textos`. The app's Worker reads 1 and 2 (functions/api/ritmo.ts) and 4
- * (worker/avisos.ts).
+ * Keys of the table `textos`. The app's Worker reads 1 and 2 (functions/api/ritmo.ts), 4
+ * (worker/avisos.ts) and 5 (functions/api/memoria.ts).
  */
-export const TEXT = { pace: 1, names: 2, trails: 3, lines: 4 } as const;
+export const TEXT = { pace: 1, names: 2, trails: 3, lines: 4, memory: 5 } as const;
 
 /** Service day of a UTC minute: it turns at 03:00 in Cuiabá (UTC−4, no daylight saving), 07:00 UTC. */
 export const serviceDay = (minute: number): string =>

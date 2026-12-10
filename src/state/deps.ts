@@ -60,8 +60,10 @@ export type AppEngine = Engine & {
 export type AppFeed = Feed & {
   setSubset?(subset: Subset | null): void;
   setSaver?(on: boolean): void;
-  /** Listener for the line memory body (at most once per session and hour, never with the saver). */
+  /** Listener for the line memory body (hourly and on opening a view, never with the saver). */
   onLineMemory?(fn: ((json: string) => void) | null): void;
+  /** A line, stop or bus was opened: the memory is fetched again if it is 5 min old. */
+  refreshLineMemory?(): void;
 };
 
 export interface FeedOptions {

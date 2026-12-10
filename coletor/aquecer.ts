@@ -5,6 +5,7 @@
  */
 import { getGeom, pointAt } from '../src/engine/geometry';
 import { slimUpstream } from '../src/realtime/wire';
+import { remember, type Follow } from './memoria';
 import { minuteJson, toPosition } from './minuto';
 import type { Roads } from './rede';
 import { inWindow, paceText } from './ritmo';
@@ -16,6 +17,8 @@ const METRES_PER_MINUTE = 350;
 export function warmUp(roads: Roads): void {
   let buses: BusTrail[] = [];
   let recent: Traversal[] = [];
+  const memory = { at: 0, m: {} };
+  let follows: Follow[] = [];
   const point = { distM: 0, lat: 0, lng: 0, bearingDeg: 0 };
   for (let minute = 1; minute <= MINUTES; minute++) {
     const at = minute * 60;
@@ -38,6 +41,9 @@ export function warmUp(roads: Roads): void {
     buses = step.trails;
     recent = inWindow([...recent, ...step.traversals], at);
     paceText(roads, at, recent);
+    // Labelled in the first minute, followed without a line from then on.
+    const known = minute === 1 ? positions : positions.map((v) => ({ ...v, line: null }));
+    follows = remember(roads, memory, follows, known, at);
     minuteJson({ at, positions });
   }
 }
