@@ -23,11 +23,15 @@ const FIXES = [
 const MEMORY_AT_S = 1796900428;
 
 /** The line number on the bus's inferred trajeto after each fix. */
-function linesShown(minutesAgo: number, metresSeenByCollector?: number): (string | null)[] {
+function linesShown(
+  minutesAgo: number,
+  metresSeenByCollector?: number,
+  [routeId, patternKey]: [string, string | null] = ['40738', 'pzb'],
+): (string | null)[] {
   const engine = createEngine(net, {});
   const row = [
-    '40738',
-    'pzb',
+    routeId,
+    patternKey,
     minutesAgo,
     ...(metresSeenByCollector ? [metresSeenByCollector] : []),
   ];
@@ -69,5 +73,10 @@ describe('line remembered for a bus the feed sends without one', () => {
   it('appears at its first fix when the collector already saw it follow the line', () => {
     expect(linesShown(0, 260)[0]).toBe('319');
     expect(linesShown(600, 260)[0]).toBeNull();
+  });
+
+  it('does not jump onto a collector-followed line it is already off when it crosses it', () => {
+    // Line 721 is nowhere near the first two fixes and crosses the third.
+    expect(linesShown(0, 260, ['40774', null])).toEqual([null, null, null, null]);
   });
 });

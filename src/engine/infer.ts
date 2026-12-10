@@ -393,6 +393,8 @@ function step(c: Cand, f: Obs, noneCost: number): boolean {
       s -= 0.5 * Math.min(INFER_TERM_CAP, zr * zr);
     }
     c.travelM = m.restart ? Math.max(0, delta) : c.travelM + Math.max(0, delta);
+    // `labelledM` is an offset into `travelM`, which just restarted.
+    if (m.restart) c.labelledM = 0;
     // Direction of the displacement versus the shape between the two matched points.
     if (e >= INFER_DIR_MIN_M && !m.restart) {
       const k = Math.cos(f.lat * DEG);
@@ -756,6 +758,7 @@ export class Inferrer {
         if (c.misses === 0 && c.t === obs.t && c.off <= INFER_UNIQ_OFFSET_M)
           c.uniq = Math.min(p.uniqCap, c.uniq + p.uniqBonus);
     }
+    if (!feed && !lineOnly) this.forgetFollowed(st, fix.id, obs.t);
 
     // Rank. Without a feed trajeto, the runner-up is the best candidate that is not a variant of
     // the leader (same public number and direction, as the two "409" lines): variants say the
@@ -831,6 +834,18 @@ export class Inferrer {
     st.leader = best;
     if (!st.accepted && st.streak >= p.acceptStreak) st.accepted = best;
     return this.result(st, feed);
+  }
+
+  /**
+   * The collector counts metres followed without leaving the line, so a fix off all of its shapes
+   * ends that count; kept, it would relabel the bus at its next crossing of the line.
+   */
+  private forgetFollowed(st: InferState, vehicleId: string, nowMs: number): void {
+    const mem = this.memory.get(vehicleId);
+    if (mem?.followedM === undefined) return;
+    for (const c of st.cands.values())
+      if (c.misses === 0 && c.t === nowMs && this.sameLine(mem.lineId, c.traj.lineId)) return;
+    delete mem.followedM;
   }
 
   /**
