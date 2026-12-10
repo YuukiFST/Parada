@@ -7,7 +7,13 @@
  * name, no stop. A fired alert is remembered 10 min so the service worker can ask what fired.
  */
 import { readText, serviceDay, textOf, TEXT, type D1, type LastLines } from '../coletor/banco.ts';
-import { passo, type Memoria, type UltimaLinha } from '../src/aviso/cerca.ts';
+import {
+  maisRecente,
+  passo,
+  type Leitura,
+  type Memoria,
+  type UltimaLinha,
+} from '../src/aviso/cerca.ts';
 import {
   AVISO_VALIDADE_MS,
   AVISOS_MAX,
@@ -285,10 +291,20 @@ export class Avisos {
         else {
           this.ultimaAtualizacao = corpo.updatedAt;
           const linhas = await this.ultimaLinha(agora);
+          // Grouped once per read: with 150 alerts, each scanning the whole fleet was half the cycle.
+          const porLinha = new Map<string, Leitura[]>();
+          for (const v of corpo.v) {
+            const linha = v.r ?? linhas.get(v.i);
+            if (!linha) continue;
+            const daLinha = porLinha.get(linha);
+            if (daLinha) daLinha.push(v);
+            else porLinha.set(linha, [v]);
+          }
+          const recente = maisRecente(corpo.v);
           for (const a of esperando) {
             let m = this.memoria.get(a.id);
             if (!m) this.memoria.set(a.id, (m = new Map()));
-            const d = passo(a.cerca, m, corpo.v, linhas);
+            const d = passo(a.cerca, m, porLinha.get(a.cerca.linha) ?? [], linhas, recente);
             if (d) {
               a.disparo = { provavel: d.provavel, tentativas: 0 };
               mudou = true;

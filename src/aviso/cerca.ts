@@ -150,15 +150,24 @@ const diferencaGraus = (a: number, b: number): number => {
   return d > 180 ? 360 - d : d;
 };
 
+/** The newest fix of a read, which `memoria` ages against. */
+export function maisRecente(leituras: readonly Leitura[]): number {
+  let recente = 0;
+  for (const v of leituras) recente = Math.max(recente, v.t);
+  return recente;
+}
+
 /**
  * One fleet read against one fence. Returns the bus that crossed the target in this read, if any;
- * `memoria` keeps what the next read needs.
+ * `memoria` keeps what the next read needs. A caller that passes only the buses that can count for
+ * the line gives `recente`, the newest fix of the whole read.
  */
 export function passo(
   cerca: Cerca,
   memoria: Memoria,
   leituras: readonly Leitura[],
   ultimaLinha: UltimaLinha = new Map(),
+  recente: number = maisRecente(leituras),
 ): Disparo | null {
   const local = localizar(cerca.trecho);
   let achado: Disparo | null = null;
@@ -191,8 +200,6 @@ export function passo(
     }
   }
   // Against the newest fix, not a clock: a read whose fixes are all old must not wipe the table.
-  let recente = 0;
-  for (const v of leituras) recente = Math.max(recente, v.t);
   for (const [id, m] of memoria) if (recente - m.t > ESQUECER_S) memoria.delete(id);
   return achado;
 }
