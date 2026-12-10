@@ -351,7 +351,7 @@ export function AlertForm({
             >
               {up.stops.map((s) => (
                 <option key={s.stopId} value={s.stopId}>
-                  {`${s.nome} · ~${s.min}${NBSP}min antes`}
+                  {`~${s.min}${NBSP}min antes · ${s.nome}`}
                   {s.stopId === up.suggested ? ' (sugerido)' : ''}
                 </option>
               ))}

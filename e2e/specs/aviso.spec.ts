@@ -177,7 +177,7 @@ test('"Por ponto" is the default; the alert is sent to the server as a fence and
   const picker = panel(page).getByRole('combobox');
   // The suggested stop is the one about 8 min upstream, and each option says its own minutes.
   await expect(picker.locator('option:checked')).toHaveText(
-    / · ~(6|7|8|9|10)\smin antes \(sugerido\)$/,
+    /^~(6|7|8|9|10)\smin antes · .+ \(sugerido\)$/,
   );
   await panel(page).getByRole('button', { name: 'Ativar aviso' }).click();
 

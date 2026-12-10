@@ -427,8 +427,11 @@
   gap: var(--space-1);
   margin: var(--space-2) var(--pad-x) 0;
 }
+/* The closed field is narrower than a long stop name: the time leads the option, the name is what
+   gives way. */
 .stop-alert-point select {
   min-height: 44px;
+  text-overflow: ellipsis;
   padding: 0 var(--space-3);
   font: inherit;
   color: var(--color-text-primary);
@@ -445,8 +448,4 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  margin: 0 var(--pad-x);
-}
-.stop-alert-test .hint {
-  margin-inline: 0;
 }
