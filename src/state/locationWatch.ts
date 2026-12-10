@@ -5,6 +5,7 @@
  */
 import {
   bestFix,
+  fixesHeard,
   locLog,
   locStatus,
   manualPos,
@@ -118,6 +119,8 @@ function onFix(p: GeolocationPosition): void {
   log({ at: now, fix, verdict });
   if (!ACCEPTED.has(verdict)) {
     if (verdict === 'salto impossível') suspects = [...suspects.slice(-4), fix];
+    // The kept position lies inside this looser circle: the rider is still there.
+    if (verdict === 'menos precisa') fixesHeard.value++;
     return;
   }
   suspects = [];
@@ -130,6 +133,7 @@ function onFix(p: GeolocationPosition): void {
     if (fix.acc <= GOOD_M) closeWindowIn(GOOD_EXTRA_MS);
   }
   publish();
+  fixesHeard.value++;
 }
 
 function onError(e: GeolocationPositionError): void {
