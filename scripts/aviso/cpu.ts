@@ -4,14 +4,17 @@
  *
  *   node scripts/aviso/cpu.ts [--saida=ARQUIVO.json]
  *
- * Node, with the fleet and the push service answered from memory, so the elapsed time is this
- * computer's processing time. It is not Cloudflare's CPU time, which only the deployed Worker shows.
+ * Node, with the fleet and the push service answered from memory and the process at high priority, so
+ * the elapsed time is close to processing time even on a busy computer. It is not Cloudflare's CPU
+ * time, which only the deployed Worker shows.
  */
 import { registerHooks } from 'node:module';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { constants, setPriority } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { deserialize, serialize } from 'node:v8';
+import type { D1, D1Statement } from '../../coletor/banco';
 import type { EncodedNetwork } from '../../src/data/codec';
 
 registerHooks({
@@ -44,11 +47,14 @@ const cerca = await load<typeof import('../../src/aviso/cerca')>('src/aviso/cerc
 const vapid = await load<typeof import('../../src/aviso/vapid')>('src/aviso/vapid.ts');
 const { Avisos, PUSHES_POR_CICLO } =
   await load<typeof import('../../worker/avisos')>('worker/avisos.ts');
+const { serviceDay } = await load<typeof import('../../coletor/banco')>('coletor/banco.ts');
 const { AVISOS_MAX } =
   await load<typeof import('../../src/aviso/protocolo')>('src/aviso/protocolo.ts');
 
 const saida = process.argv.find((a) => a.startsWith('--saida='))?.slice(8);
 const ROUNDS = 100;
+// Waiting in line for a processor is not CPU time; Windows' own thread CPU clock ticks in 16 ms.
+setPriority(constants.priority.PRIORITY_HIGH);
 
 const net = decodeNetwork(
   JSON.parse(readFileSync(join(root, 'public/data/network.json'), 'utf8')) as EncodedNetwork,
@@ -97,6 +103,20 @@ const hosts = [
 ];
 let read = 2;
 let pushes = 0;
+// The Durable Object reads every 16 s, so its once-a-minute table read falls on every fourth cycle.
+let clock = Date.now();
+Date.now = () => clock;
+/** The collector's table: every bus in the recording with the last line it reported. */
+const lines: Record<string, string> = {};
+for (const sn of slims) for (const v of sn.v) if (v.r) lines[v.i] = v.r;
+const statement: D1Statement = {
+  bind: () => statement,
+  all: async () => ({ results: [], meta: { changes: 0 } }),
+};
+const database = (texto: string): D1 => ({
+  prepare: () => statement,
+  batch: async () => [{ results: [{ texto }], meta: { changes: 0 } }],
+});
 globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
   if (init?.method === 'POST') {
     pushes++;
@@ -126,6 +146,7 @@ for (let round = 0; round < ROUNDS; round++) {
   const object = new Avisos(state, {
     VAPID_PUBLICA: chaves.publica,
     VAPID_PRIVADA: chaves.privada,
+    BANCO: database(JSON.stringify({ dia: serviceDay(Math.floor(clock / 60_000)), l: lines })),
   });
   await Promise.resolve();
   for (let i = 0; i < AVISOS_MAX; i++) {
@@ -142,6 +163,7 @@ for (let round = 0; round < ROUNDS; round++) {
     if (!r.ok) throw new Error(`alert ${i} refused: ${r.status}`);
   }
   for (read = 2; read <= 2 + SPAN + 3; read++) {
+    clock += 16_000;
     const before = pushes;
     const t0 = performance.now();
     await object.alarm();

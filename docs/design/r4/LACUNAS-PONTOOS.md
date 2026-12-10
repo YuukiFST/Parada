@@ -187,9 +187,9 @@ The answer is a list, so the stop keeps the sheet at half; density changes:
   On activate: the notification permission is asked then, not before; the active alert shows as a row "Aviso: 308 para Terminal Antártica, 5 min antes · Cancelar"; it fires when the group's soonest `Eta` reaches the threshold at "confiável" trust, or says "Previsão aproximada: o 308 deve chegar em cerca de 5 min" when only "aproximada"; a bus whose line was inferred fires it worded "linha provável", only when no bus with a reported line is coming (owner's decision, 2026-12-09).
   The sentence under the form says whether this phone gets the alert with Parada closed; without notification permission, vibration and an on-screen notice.
   Stored on the device (localStorage) for 2 h; with Parada closed a server fence and an empty push deliver it (`docs/avisos.md`).
-- Data: none (the stop's lines are already polled while the view is open; the alert keeps that poll alive only while it is active, at the learned period).
+- Data: the stop's lines are already polled while the view is open, and the alert keeps that poll alive only while it is active, at the learned period. The form and the server alert add the small requests listed in `docs/dados-moveis.md`.
 
-Why ours is better: same grouping plus the next two buses per group as live ETAs with trust; the alert refuses to fire on a guess; "Mais tarde" never projects live buses into the future; 0 extra bytes.
+Why ours is better: same grouping plus the next two buses per group as live ETAs with trust; the alert says when its bus's line was only inferred; "Mais tarde" never projects live buses into the future.
 
 ### 3.b Navigation and Ajustes
 

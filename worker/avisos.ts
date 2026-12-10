@@ -251,17 +251,18 @@ export class Avisos {
 
   async alarm(): Promise<void> {
     const agora = Date.now();
-    this.limpar(agora);
+    // Most cycles change nothing: storage is written only on those that do.
+    let mudou = this.limpar(agora);
     const ativos = Object.values(this.avisos);
     if (ativos.length === 0) {
-      await this.guardar();
+      if (mudou) await this.guardar();
       return;
     }
     const ciclo = Number(this.env.CICLO_MS) || CICLO_MS;
     let proximo = ciclo;
     const assinar = this.assinador();
     if (!assinar) {
-      await this.guardar();
+      if (mudou) await this.guardar();
       return;
     }
 
@@ -288,7 +289,10 @@ export class Avisos {
             let m = this.memoria.get(a.id);
             if (!m) this.memoria.set(a.id, (m = new Map()));
             const d = passo(a.cerca, m, corpo.v, linhas);
-            if (d) a.disparo = { provavel: d.provavel, tentativas: 0 };
+            if (d) {
+              a.disparo = { provavel: d.provavel, tentativas: 0 };
+              mudou = true;
+            }
           }
         }
       }
@@ -302,6 +306,7 @@ export class Avisos {
         break;
       }
       enviados++;
+      mudou = true;
       if (!enderecoPermitido(a.endpoint, this.extras())) {
         delete this.avisos[a.id];
         continue;
@@ -317,7 +322,7 @@ export class Avisos {
       } else proximo = Math.min(proximo, REPETIR_MS, ciclo);
     }
 
-    await this.guardar();
+    if (mudou) await this.guardar();
     if (Object.keys(this.avisos).length > 0)
       await this.state.storage.setAlarm(Date.now() + proximo);
   }

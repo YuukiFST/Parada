@@ -1,8 +1,8 @@
 /**
  * Client of `GET /api/ritmo` (functions/api/ritmo.ts): how long the last buses took on each road
- * stretch in the past half hour. Nothing in the app calls it yet.
+ * stretch in the past half hour. The "Me avise" form reads it for each stop's minutes.
  *
- * Mobile data: no request under "Economia de dados", offline, hidden or with no line on screen.
+ * Mobile data: no request under "Economia de dados", offline, hidden or with no line asked.
  * Otherwise one every 5 min (10 when the server has no pace), sooner for a line not asked yet or
  * after a failed request, and never two within a minute.
  */

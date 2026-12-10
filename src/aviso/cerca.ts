@@ -6,7 +6,7 @@
  * A bus fires the alert when two consecutive reads of it are on the stretch, advancing, and the
  * second is at or past the target while the first was before it. A bus the feed gives the alert's
  * line always counts; a bus with no line counts only when the last line it reported today (the
- * collector's table, coletor/linhas.ts) is the alert's and it keeps to the stretch, heading along it
+ * collector's table, `TEXT.lines` in coletor/banco.ts) is the alert's and it keeps to the stretch, heading along it
  * ("linha provável", worded so by the app): without that table, any line's bus on a shared avenue
  * would use up the alert. Pure module: no DOM, no Worker API; the replay
  * evaluation (scripts/eval/cerca.ts) runs this same code.

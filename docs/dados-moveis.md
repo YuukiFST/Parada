@@ -75,16 +75,29 @@ Os blocos do mapa base são de terceiros e ficam fora das medidas abaixo.
 
 ### Ritmo de agora (`/api/ritmo`)
 
-`src/realtime/ritmo.ts` lê quanto os últimos ônibus levaram em cada trecho das linhas na tela (`coletor/README.md`).
-**Nenhuma tela o usa ainda**; as regras já estão no leitor:
+`src/realtime/ritmo.ts` lê quanto os últimos ônibus levaram em cada trecho de uma linha (`coletor/README.md`).
+Hoje só o formulário "Me avise" o usa, para dizer os minutos de cada ponto; as telas de linha não. As regras estão no leitor:
 
-- com "Economia de dados", aba escondida, sem conexão ou sem linha na tela: nenhum pedido (quem ligar o leitor informa isso em `paused`);
+- com "Economia de dados", aba escondida ou sem conexão: nenhum pedido, e os minutos vêm da tabela horária;
 - um pedido ao abrir e outro a cada 5 min; 10 min quando o servidor não tem ritmo;
 - uma linha nova na tela pede antes, mas nunca dois pedidos no mesmo minuto;
 - cerca de 435 B (gzip, sem cabeçalhos) para uma linha e 3,0 kB para dez, com ETag e 304.
 
-São 1 ou 2 pedidos a mais numa sessão de 5 minutos, que hoje faz de 23 a 25 ao feed, e 12 por hora numa linha aberta, sobre 225.
-O limite de 100.000 pedidos por dia passa de cerca de 440 para 420 horas de uso.
+O formulário pede uma vez quando se escolhe a linha, e no máximo uma vez por minuto: cerca de 435 B por aviso montado.
+
+### Aviso com o Parada fechado (`/api/aviso`)
+
+Sem aviso e com o formulário fechado, nenhum pedido (`docs/avisos.md`).
+Tamanhos de corpo, sem os cabeçalhos:
+
+| quando | pedido | tamanho |
+| --- | --- | --- |
+| abrir "Me avise" (uma vez por sessão) | `GET /api/aviso` (a chave pública) | resposta de cerca de 120 B |
+| escolher a linha | `GET /api/ritmo` | cerca de 435 B |
+| ativar o aviso | `POST /api/aviso` (a cerca) | cerca de 520 B, até 700 B |
+| cancelar, ou o aviso já tocou | `DELETE /api/aviso?id=` | menos de 100 B |
+| abrir ou voltar ao app com aviso no servidor, e ao chegar o push | `GET /api/aviso?ids=` | menos de 200 B |
+| "Testar aviso" | `POST /api/aviso/teste` | cerca de 250 B |
 
 ### Rede estática e horários
 
