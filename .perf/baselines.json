@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-09T14:37:45.367Z",
+  "date": "2026-12-10T14:14:09.857Z",
   "env": {
     "platform": "win32",
     "arch": "x64",
@@ -13,61 +13,61 @@
     "build.entry_js_bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 100660,
-      "min": 100660,
-      "max": 100660,
+      "median": 100727,
+      "min": 100727,
+      "max": 100727,
       "tolerance": 0,
       "samples": [
-        100660,
-        100660,
-        100660,
-        100660,
-        100660
+        100727,
+        100727,
+        100727,
+        100727,
+        100727
       ]
     },
     "build.entry_js_gzip_bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 37571,
-      "min": 37571,
-      "max": 37571,
+      "median": 37588,
+      "min": 37588,
+      "max": 37588,
       "tolerance": 0,
       "samples": [
-        37571,
-        37571,
-        37571,
-        37571,
-        37571
+        37588,
+        37588,
+        37588,
+        37588,
+        37588
       ]
     },
     "build.app_js_gzip_bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 128063,
-      "min": 128063,
-      "max": 128063,
+      "median": 129350,
+      "min": 129350,
+      "max": 129350,
       "tolerance": 0,
       "samples": [
-        128063,
-        128063,
-        128063,
-        128063,
-        128063
+        129350,
+        129350,
+        129350,
+        129350,
+        129350
       ]
     },
     "build.map_js_gzip_bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 458352,
-      "min": 458352,
-      "max": 458352,
+      "median": 458355,
+      "min": 458355,
+      "max": 458355,
       "tolerance": 0,
       "samples": [
-        458352,
-        458352,
-        458352,
-        458352,
-        458352
+        458355,
+        458355,
+        458355,
+        458355,
+        458355
       ]
     },
     "build.css_gzip_bytes": {
@@ -103,181 +103,181 @@
     "build.precache_bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 2002936,
-      "min": 2002936,
-      "max": 2002936,
+      "median": 2006001,
+      "min": 2006001,
+      "max": 2006001,
       "tolerance": 0,
       "samples": [
-        2002936,
-        2002936,
-        2002936,
-        2002936,
-        2002936
+        2006001,
+        2006001,
+        2006001,
+        2006001,
+        2006001
       ]
     },
     "build.precache_entries": {
       "unit": "n",
       "better": "lower",
-      "median": 34,
-      "min": 34,
-      "max": 34,
+      "median": 35,
+      "min": 35,
+      "max": 35,
       "tolerance": 0,
       "samples": [
-        34,
-        34,
-        34,
-        34,
-        34
+        35,
+        35,
+        35,
+        35,
+        35
       ]
     },
     "load.unthrottled.shell_ms": {
       "unit": "ms",
       "better": "lower",
-      "median": 256,
-      "min": 238,
-      "max": 375,
-      "tolerance": 137,
+      "median": 252,
+      "min": 225,
+      "max": 273,
+      "tolerance": 48,
       "samples": [
-        255,
+        268,
+        225,
+        252,
         238,
-        256,
-        319,
-        375
+        273
       ]
     },
     "load.unthrottled.interactive_ms": {
       "unit": "ms",
       "better": "lower",
-      "median": 611,
-      "min": 556,
-      "max": 777,
-      "tolerance": 221,
+      "median": 612,
+      "min": 552,
+      "max": 630,
+      "tolerance": 78,
       "samples": [
-        611,
-        556,
-        605,
-        718,
-        777
+        617,
+        552,
+        612,
+        566,
+        630
       ]
     },
     "load.unthrottled.vehicles_ms": {
       "unit": "ms",
       "better": "lower",
-      "median": 1609,
-      "min": 1499,
-      "max": 2044,
-      "tolerance": 545,
+      "median": 1508,
+      "min": 1428,
+      "max": 1582,
+      "tolerance": 154,
       "samples": [
-        1560,
-        1499,
-        1609,
-        1807,
-        2044
+        1582,
+        1428,
+        1508,
+        1478,
+        1577
       ]
     },
     "load.10mbit.shell_ms": {
       "unit": "ms",
       "better": "lower",
-      "median": 314,
-      "min": 301,
-      "max": 394,
-      "tolerance": 93,
+      "median": 330,
+      "min": 309,
+      "max": 334,
+      "tolerance": 25,
       "samples": [
-        301,
-        314,
-        305,
-        394,
-        364
+        330,
+        331,
+        316,
+        309,
+        334
       ]
     },
     "load.10mbit.interactive_ms": {
       "unit": "ms",
       "better": "lower",
-      "median": 769,
-      "min": 746,
-      "max": 926,
-      "tolerance": 180,
+      "median": 791,
+      "min": 773,
+      "max": 825,
+      "tolerance": 52,
       "samples": [
-        746,
-        765,
-        769,
-        881,
-        926
+        782,
+        802,
+        773,
+        791,
+        825
       ]
     },
     "load.10mbit.vehicles_ms": {
       "unit": "ms",
       "better": "lower",
-      "median": 1733,
-      "min": 1677,
-      "max": 2214,
-      "tolerance": 537,
+      "median": 1730,
+      "min": 1708,
+      "max": 1826,
+      "tolerance": 118,
       "samples": [
-        1733,
-        1677,
-        1712,
-        2055,
-        2214
+        1826,
+        1738,
+        1730,
+        1708,
+        1719
       ]
     },
     "load.1_6mbit.shell_ms": {
       "unit": "ms",
       "better": "lower",
       "median": 751,
-      "min": 723,
-      "max": 819,
-      "tolerance": 96,
+      "min": 732,
+      "max": 789,
+      "tolerance": 57,
       "samples": [
-        751,
-        723,
-        726,
-        801,
-        819
+        736,
+        732,
+        789,
+        755,
+        751
       ]
     },
     "load.1_6mbit.interactive_ms": {
       "unit": "ms",
       "better": "lower",
-      "median": 2730,
-      "min": 2678,
-      "max": 2848,
-      "tolerance": 170,
+      "median": 2705,
+      "min": 2634,
+      "max": 2753,
+      "tolerance": 119,
       "samples": [
-        2730,
-        2678,
-        2716,
-        2806,
-        2848
+        2662,
+        2634,
+        2713,
+        2753,
+        2705
       ]
     },
     "load.1_6mbit.vehicles_ms": {
       "unit": "ms",
       "better": "lower",
-      "median": 4903,
-      "min": 4771,
-      "max": 5159,
-      "tolerance": 388,
+      "median": 4877,
+      "min": 4712,
+      "max": 4915,
+      "tolerance": 203,
       "samples": [
-        4903,
-        4771,
+        4792,
+        4712,
+        4915,
         4877,
-        5159,
-        4984
+        4880
       ]
     },
     "load.requests_to_shell": {
       "unit": "n",
       "better": "lower",
-      "median": 14,
-      "min": 14,
-      "max": 14,
+      "median": 15,
+      "min": 15,
+      "max": 15,
       "tolerance": 0,
       "samples": [
-        14,
-        14,
-        14,
-        14,
-        14
+        15,
+        15,
+        15,
+        15,
+        15
       ]
     },
     "runtime.longtasks_count": {
@@ -823,163 +823,163 @@
     "data.cold_nofav.bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 823631,
-      "min": 823631,
-      "max": 823631,
+      "median": 829642,
+      "min": 829642,
+      "max": 829642,
       "tolerance": 3000,
       "samples": [
-        823631
+        829642
       ]
     },
     "data.cold_nofav.requests": {
       "unit": "n",
       "better": "lower",
-      "median": 42,
-      "min": 42,
-      "max": 42,
+      "median": 44,
+      "min": 44,
+      "max": 44,
       "tolerance": 2,
       "samples": [
-        42
+        44
       ]
     },
     "data.warm_nofav.bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 1465,
-      "min": 1465,
-      "max": 1465,
+      "median": 2167,
+      "min": 2167,
+      "max": 2167,
       "tolerance": 3000,
       "samples": [
-        1465
+        2167
       ]
     },
     "data.warm_nofav.requests": {
       "unit": "n",
       "better": "lower",
-      "median": 2,
-      "min": 2,
-      "max": 2,
+      "median": 3,
+      "min": 3,
+      "max": 3,
       "tolerance": 2,
       "samples": [
-        2
+        3
       ]
     },
     "data.warm_2fav.bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 92496,
-      "min": 92496,
-      "max": 92496,
+      "median": 93151,
+      "min": 93151,
+      "max": 93151,
       "tolerance": 3000,
       "samples": [
-        92496
+        93151
       ]
     },
     "data.warm_2fav.requests": {
       "unit": "n",
       "better": "lower",
-      "median": 23,
-      "min": 23,
-      "max": 23,
+      "median": 24,
+      "min": 24,
+      "max": 24,
       "tolerance": 2,
       "samples": [
-        23
+        24
       ]
     },
     "data.line.bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 78823,
-      "min": 78823,
-      "max": 78823,
+      "median": 79504,
+      "min": 79504,
+      "max": 79504,
       "tolerance": 3000,
       "samples": [
-        78823
+        79504
       ]
     },
     "data.line.requests": {
       "unit": "n",
       "better": "lower",
-      "median": 23,
-      "min": 23,
-      "max": 23,
+      "median": 24,
+      "min": 24,
+      "max": 24,
       "tolerance": 2,
       "samples": [
-        23
+        24
       ]
     },
     "data.stop.bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 88187,
-      "min": 88187,
-      "max": 88187,
+      "median": 88856,
+      "min": 88856,
+      "max": 88856,
       "tolerance": 3000,
       "samples": [
-        88187
+        88856
       ]
     },
     "data.stop.requests": {
       "unit": "n",
       "better": "lower",
-      "median": 23,
-      "min": 23,
-      "max": 23,
+      "median": 24,
+      "min": 24,
+      "max": 24,
       "tolerance": 2,
       "samples": [
-        23
+        24
       ]
     },
     "data.saver_line.bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 20495,
-      "min": 20495,
-      "max": 20495,
+      "median": 21195,
+      "min": 21195,
+      "max": 21195,
       "tolerance": 3000,
       "samples": [
-        20495
+        21195
       ]
     },
     "data.saver_line.requests": {
       "unit": "n",
       "better": "lower",
-      "median": 7,
-      "min": 7,
-      "max": 7,
+      "median": 8,
+      "min": 8,
+      "max": 8,
       "tolerance": 2,
       "samples": [
-        7
+        8
       ]
     },
     "build.plan_js_gzip_bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 27424,
-      "min": 27424,
-      "max": 27424,
+      "median": 27444,
+      "min": 27444,
+      "max": 27444,
       "tolerance": 0,
       "samples": [
-        27424,
-        27424,
-        27424,
-        27424,
-        27424
+        27444,
+        27444,
+        27444,
+        27444,
+        27444
       ]
     },
     "build.places_js_gzip_bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 4180,
-      "min": 4180,
-      "max": 4180,
+      "median": 4183,
+      "min": 4183,
+      "max": 4183,
       "tolerance": 0,
       "samples": [
-        4180,
-        4180,
-        4180,
-        4180,
-        4180
+        4183,
+        4183,
+        4183,
+        4183,
+        4183
       ]
     },
     "build.places_json_gzip_bytes": {
@@ -1030,125 +1030,103 @@
     "data.tab_lines.bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 1463,
-      "min": 1463,
-      "max": 1463,
+      "median": 2164,
+      "min": 2164,
+      "max": 2164,
       "tolerance": 3000,
       "samples": [
-        1463
+        2164
       ]
     },
     "data.tab_lines.requests": {
       "unit": "n",
       "better": "lower",
-      "median": 2,
-      "min": 2,
-      "max": 2,
+      "median": 3,
+      "min": 3,
+      "max": 3,
       "tolerance": 2,
       "samples": [
-        2
+        3
       ]
     },
     "data.tab_stops.bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 1463,
-      "min": 1463,
-      "max": 1463,
+      "median": 2164,
+      "min": 2164,
+      "max": 2164,
       "tolerance": 3000,
       "samples": [
-        1463
+        2164
       ]
     },
     "data.tab_stops.requests": {
       "unit": "n",
       "better": "lower",
-      "median": 2,
-      "min": 2,
-      "max": 2,
+      "median": 3,
+      "min": 3,
+      "max": 3,
       "tolerance": 2,
       "samples": [
-        2
+        3
       ]
     },
     "data.category.bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 79089,
-      "min": 79089,
-      "max": 79089,
+      "median": 79791,
+      "min": 79791,
+      "max": 79791,
       "tolerance": 3000,
       "samples": [
-        79089
+        79791
       ]
     },
     "data.category.requests": {
       "unit": "n",
       "better": "lower",
-      "median": 5,
-      "min": 5,
-      "max": 5,
+      "median": 6,
+      "min": 6,
+      "max": 6,
       "tolerance": 2,
       "samples": [
-        5
+        6
       ]
     },
     "data.place.bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 79047,
-      "min": 79047,
-      "max": 79047,
+      "median": 79746,
+      "min": 79746,
+      "max": 79746,
       "tolerance": 3000,
       "samples": [
-        79047
+        79746
       ]
     },
     "data.place.requests": {
       "unit": "n",
       "better": "lower",
-      "median": 5,
-      "min": 5,
-      "max": 5,
+      "median": 6,
+      "min": 6,
+      "max": 6,
       "tolerance": 2,
       "samples": [
-        5
+        6
       ]
     },
     "data.trip_warm.bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 81222,
-      "min": 81222,
-      "max": 81222,
+      "median": 81929,
+      "min": 81929,
+      "max": 81929,
       "tolerance": 3000,
       "samples": [
-        81222
+        81929
       ]
     },
     "data.trip_warm.requests": {
-      "unit": "n",
-      "better": "lower",
-      "median": 23,
-      "min": 23,
-      "max": 23,
-      "tolerance": 2,
-      "samples": [
-        23
-      ]
-    },
-    "data.trip_follow.bytes": {
-      "unit": "B",
-      "better": "lower",
-      "median": 72678,
-      "min": 72678,
-      "max": 72678,
-      "tolerance": 3000,
-      "samples": [
-        72678
-      ]
-    },
-    "data.trip_follow.requests": {
       "unit": "n",
       "better": "lower",
       "median": 24,
@@ -1157,6 +1135,28 @@
       "tolerance": 2,
       "samples": [
         24
+      ]
+    },
+    "data.trip_follow.bytes": {
+      "unit": "B",
+      "better": "lower",
+      "median": 73372,
+      "min": 73372,
+      "max": 73372,
+      "tolerance": 3000,
+      "samples": [
+        73372
+      ]
+    },
+    "data.trip_follow.requests": {
+      "unit": "n",
+      "better": "lower",
+      "median": 25,
+      "min": 25,
+      "max": 25,
+      "tolerance": 2,
+      "samples": [
+        25
       ]
     }
   }
