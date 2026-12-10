@@ -2,7 +2,8 @@
 
 Passos 3 e 5 de `docs/aprendizado.md`.
 A cada minuto, um cron lê a fonte uma vez, grava as posições novas no D1 e recalcula quanto os últimos ônibus levaram em cada trecho de rua na última meia hora.
-O app lê esse ritmo em `/api/ritmo`, no Worker principal; nenhuma tela usa ainda.
+Guarda também a última linha que cada ônibus informou no dia, que o aviso com o Parada fechado usa (`docs/avisos.md`).
+O app lê esse ritmo em `/api/ritmo`, no Worker principal; hoje o formulário "Me avise" o usa para os minutos de cada ponto.
 
 ## Colocar no ar
 
@@ -44,15 +45,15 @@ Nada aqui foi executado na conta Cloudflare; os comandos locais foram testados c
    O p99 das execuções do cron deve ficar abaixo de 8 ms; o limite é 10 ms ([limites](https://developers.cloudflare.com/workers/platform/limits/)).
    Se passar, as posições continuam gravadas, porque vão para o banco antes do cálculo do ritmo, mas é preciso avisar quem cuida do código.
 
-6. Ligar o `/api/ritmo`: em `wrangler.jsonc` (o da raiz), antes de `"observability"`, com o mesmo id:
+6. Ligar o `/api/ritmo`: já está feito no `wrangler.jsonc` da raiz (junto do Durable Object dos avisos, `docs/avisos.md`), com o id de `coletor/wrangler.jsonc`.
+   O bloco é:
 
    ```jsonc
    "d1_databases": [{ "binding": "BANCO", "database_name": "parada", "database_id": "<id>" }],
    ```
 
-   Faça commit e push; o build publica sozinho.
    Não deixe `database_id` de fora: o Wrangler criaria outro banco ([configuração](https://developers.cloudflare.com/workers/wrangler/configuration/)).
-   Até esse passo, `/api/ritmo` responde `{"ritmo":null,"motivo":"sem-banco"}` e o resto do app não muda.
+   Sem o bloco, `/api/ritmo` responde `{"ritmo":null,"motivo":"sem-banco"}` e o resto do app não muda.
 
 **Sempre que `public/data/` mudar**, repita o passo 3.
 O ritmo leva a versão dos dados, e o app ignora um ritmo feito para outra versão.

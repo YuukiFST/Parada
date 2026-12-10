@@ -3,7 +3,16 @@
  * drove and the published pace.
  */
 import { slimUpstream, type SlimBody } from '../src/realtime/wire';
-import { TEXT, readText, textOf, writeText, type D1, type D1Statement } from './banco';
+import {
+  TEXT,
+  readText,
+  serviceDay,
+  textOf,
+  writeText,
+  type D1,
+  type D1Statement,
+  type LastLines,
+} from './banco';
 import { encodeMinute, toPosition, type Position } from './minuto';
 import { stretchNames, type Roads } from './rede';
 import { inWindow, paceText } from './ritmo';
@@ -24,10 +33,6 @@ export interface CollectorDeps {
   fetch: typeof fetch;
   now: () => number;
 }
-
-/** Service day of a UTC minute: it turns at 03:00 in Cuiabá (UTC−4, no daylight saving), 07:00 UTC. */
-export const serviceDay = (minute: number): string =>
-  new Date((minute - 7 * 60) * 60_000).toISOString().slice(0, 10);
 
 type Cause = 'coletor' | 'sem-resposta' | 'fonte';
 
@@ -129,12 +134,13 @@ export async function collect(deps: CollectorDeps, scheduledMs: number): Promise
   const { db, roads } = deps;
   const minuto = Math.floor(scheduledMs / 60_000);
   // Claimed in one transaction before asking: a cron delivered twice still asks once.
-  const [before, claim, trailsText] = await db.batch([
+  const [before, claim, trailsText, linesText] = await db.batch([
     db.prepare('SELECT * FROM estado WHERE id = 1'),
     db
       .prepare('UPDATE estado SET pedido = ?1 WHERE id = 1 AND pedido < ?1 AND espera_ate <= ?1')
       .bind(minuto),
     readText(db, TEXT.trails),
+    readText(db, TEXT.lines),
   ]);
   // SAFETY: the columns of `estado` (migrations/0001_inicio.sql), whose only row the migration inserts.
   const control = before!.results[0] as unknown as Control;
@@ -203,6 +209,11 @@ export async function collect(deps: CollectorDeps, scheduledMs: number): Promise
   next.atualizado = updatedAt;
   next.linhas_hoje++;
 
+  // SAFETY: only this function writes `TEXT.lines`.
+  const stored = JSON.parse(textOf(linesText) ?? 'null') as LastLines | null;
+  const lines: LastLines = stored?.dia === today ? stored : { dia: today, l: {} };
+  for (const p of positions) if (p.line) lines.l[p.id] = p.line;
+
   const dados = await encodeMinute({ at, positions });
   writes.push(
     db
@@ -216,6 +227,7 @@ export async function collect(deps: CollectorDeps, scheduledMs: number): Promise
       )
       .bind(minuto - KEEP_MINUTES, EXPIRE_PER_MINUTE),
     saveControl(db, next),
+    writeText(db, TEXT.lines, JSON.stringify(lines)),
   );
   // The positions are safe before the pace is worked out: if the CPU limit ends the run below, only
   // the pace is late, and the next row repeats some positions.

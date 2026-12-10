@@ -3,13 +3,15 @@
  * (docs/design/r4/LACUNAS-PONTOOS.md, 3.a and 3.e). Owner decisions, 2026-12-05:
  *
  * - The permission is asked only when the rider turns an alert on (`requestNotify`), never before.
- * - There is no push server: alerts work only while Parada is open and visible (the feed and the
- *   clock pause in a hidden tab), on any screen of the app (src/state/alertWatch.ts); the UI says so. Without permission, `notify` falls back to vibration and an on-screen notice.
- * - Alerts live for the session only (sessionStorage `parada:avisos`), and end when the bus
- *   arrives (the caller cancels them) or after `ALERT_TTL_MS`.
+ * - With Parada open and visible, the app-wide watch fires the alert (src/state/alertWatch.ts). With
+ *   it closed, the server's push does (src/state/push.ts, docs/avisos.md) when the alert was
+ *   registered there (`servidor`); otherwise the alert needs the app open, and the UI says so.
+ *   Without permission, `notify` falls back to vibration and an on-screen notice.
+ * - Alerts are kept on the device (localStorage `parada:avisos`) for `ALERT_TTL_MS` and end when the
+ *   bus arrives (the caller cancels them) or at the end of that time.
  *
  * When to fire is the caller's decision: an alert fires on a "confiável" prediction, says "pode
- * variar" on "aproximada", and never rests on an inferred line.
+ * variar" on "aproximada" and says "linha provável" on a bus whose line the engine inferred.
  */
 import { signal } from '@preact/signals';
 import { screenNotice } from './notice';
@@ -17,21 +19,36 @@ import { screenNotice } from './notice';
 export { screenNotice, type ScreenNotice } from './notice';
 
 export const ALERTS_KEY = 'parada:avisos';
-/** An alert nobody cancelled ends after an hour. */
-export const ALERT_TTL_MS = 60 * 60_000;
+/** An alert nobody cancelled ends after 2 h, as the server's does (src/aviso/protocolo.ts). */
+export const ALERT_TTL_MS = 2 * 60 * 60_000;
+/** The trip's leave-time alert (session only, Parada open) is offered up to an hour ahead. */
+export const LEAVE_TTL_MS = 60 * 60_000;
 /** "Avisar quando faltar" choices, in minutes; 5 is preselected. */
 export const ALERT_LEADS = [3, 5, 10] as const;
 export type AlertLead = (typeof ALERT_LEADS)[number];
 
 export type NotifyPermission = 'default' | 'granted' | 'denied' | 'unsupported';
 
+/**
+ * When an alert fires: as the bus passes a stop of the line before the rider's (`ponto`, the
+ * default) or when `leadMin` minutes are left (`minutos`).
+ */
+export type AlertTrigger = 'ponto' | 'minutos';
+
 /** A "Me avise" alert: one (line, trajeto) group at one stop. */
 export interface StopAlert {
+  /** Letters and digits: it is also the alert's name on the server. */
   id: string;
   stopId: string;
   lineId: string;
   trajetoId: string;
+  /** Minutes before arrival for `minutos`; kept on a `ponto` alert as the lead it replaces. */
   leadMin: AlertLead;
+  trigger: AlertTrigger;
+  /** The stop of the trajeto, before `stopId`, where a `ponto` alert fires. */
+  triggerStopId?: string;
+  /** Registered on the server: it fires with Parada closed. */
+  server?: boolean;
   /** Epoch ms; the alert ends at `createdAt + ALERT_TTL_MS`. */
   createdAt: number;
   /** Set once it fired, so it fires once. */
@@ -62,9 +79,9 @@ const readPermission = (): NotifyPermission =>
 
 export const notifyPermission = signal<NotifyPermission>(readPermission());
 
-function session(): Storage | null {
+function storage(): Storage | null {
   try {
-    return typeof sessionStorage === 'undefined' ? null : sessionStorage;
+    return typeof localStorage === 'undefined' ? null : localStorage;
   } catch {
     return null;
   }
@@ -72,21 +89,26 @@ function session(): Storage | null {
 
 function readAlerts(now: number): StopAlert[] {
   try {
-    const raw = session()?.getItem(ALERTS_KEY);
+    const raw = storage()?.getItem(ALERTS_KEY);
     const list: unknown = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(list)) return [];
-    return list.filter(
-      (a): a is StopAlert =>
-        !!a &&
-        typeof a === 'object' &&
-        typeof (a as StopAlert).id === 'string' &&
-        typeof (a as StopAlert).stopId === 'string' &&
-        typeof (a as StopAlert).lineId === 'string' &&
-        typeof (a as StopAlert).trajetoId === 'string' &&
-        (ALERT_LEADS as readonly number[]).includes((a as StopAlert).leadMin) &&
-        typeof (a as StopAlert).createdAt === 'number' &&
-        now - (a as StopAlert).createdAt < ALERT_TTL_MS,
-    );
+    return list
+      .filter(
+        (a): a is StopAlert =>
+          !!a &&
+          typeof a === 'object' &&
+          typeof (a as StopAlert).id === 'string' &&
+          typeof (a as StopAlert).stopId === 'string' &&
+          typeof (a as StopAlert).lineId === 'string' &&
+          typeof (a as StopAlert).trajetoId === 'string' &&
+          (ALERT_LEADS as readonly number[]).includes((a as StopAlert).leadMin) &&
+          typeof (a as StopAlert).createdAt === 'number' &&
+          now - (a as StopAlert).createdAt < ALERT_TTL_MS,
+      )
+      .map((a) => ({
+        ...a,
+        trigger: a.trigger === 'ponto' && a.triggerStopId ? 'ponto' : 'minutos',
+      }));
   } catch {
     return [];
   }
@@ -100,7 +122,7 @@ export const alertsAt = (stopId: string): StopAlert[] =>
 function save(next: readonly StopAlert[]): void {
   alerts.value = next;
   try {
-    session()?.setItem(ALERTS_KEY, JSON.stringify(next));
+    storage()?.setItem(ALERTS_KEY, JSON.stringify(next));
   } catch {
     /* the alert still works in memory */
   }
@@ -119,9 +141,12 @@ export async function requestNotify(): Promise<NotifyPermission> {
   return notifyPermission.value;
 }
 
+const newId = (now: number): string =>
+  now.toString(36) + crypto.getRandomValues(new Uint32Array(2)).join('');
+
 export function addAlert(a: Omit<StopAlert, 'id' | 'createdAt' | 'firedAt'>): StopAlert {
   const now = Date.now();
-  const alert: StopAlert = { ...a, id: `${a.stopId}:${a.trajetoId}:${now}`, createdAt: now };
+  const alert: StopAlert = { ...a, id: newId(now), createdAt: now };
   // One alert per group at a stop: setting it again replaces the old one.
   save([
     ...alerts.peek().filter((x) => !(x.stopId === a.stopId && x.trajetoId === a.trajetoId)),
@@ -136,6 +161,11 @@ export function cancelAlert(id: string): void {
 
 export function markFired(id: string, at = Date.now()): void {
   save(alerts.peek().map((a) => (a.id === id ? { ...a, firedAt: at } : a)));
+}
+
+/** Records that the server holds (or no longer holds) the alert. */
+export function setServer(id: string, server: boolean): void {
+  save(alerts.peek().map((a) => (a.id === id ? { ...a, server } : a)));
 }
 
 /** Drops alerts older than `ALERT_TTL_MS`; the caller runs it on its clock tick. */

@@ -183,13 +183,13 @@ The answer is a list, so the stop keeps the sheet at half; density changes:
 - Arrivals grouped by (line, trajeto): plate in the slot, "para <headsign>" and direction tag, the soonest `Eta` at the trailing edge, meta "depois 12 min, 25 min" (each an `Eta`), "+N ônibus" beyond three; the row opens the soonest bus; soonest group first.
 - Planned section ("Próximas passagens programadas"), one row per (line, trajeto), "amanhã" after midnight; a line with no timetable but live history shows nothing invented (no "a cada ~40 min" unless computed from the timetable's own gaps, then "a cada ~40 min pela tabela").
 - "Mais tarde" chips: "Agora", "+1 h", "+2 h", "+3 h", "Escolher hora"; they shift only the planned section, which says "Horários programados a partir das 01:00."; URL `&a_partir=01:00`.
-- **"Me avise"** (text button with a bell, under the header): a small form in the sheet: line and direction radios (groups at this stop), "Avisar quando faltar" 3, 5 or 10 min (5 selected), "Ativar aviso".
-  On activate: the notification permission is asked then, not before; the active alert shows as a row "Aviso: 308 para Terminal Antártica, 5 min antes · Cancelar"; it fires when the group's soonest `Eta` reaches the threshold at "confiável" trust, or says "Previsão aproximada: o 308 deve chegar em cerca de 5 min" when only "aproximada"; never from an inferred line.
-  Copy under the form: "O aviso funciona com o Parada aberto ou em segundo plano no navegador. Sem permissão de notificação, avisamos com vibração e um aviso na tela."
-  Stored in session memory only; cleared when the bus arrives or after 60 min.
-- Data: none (the stop's lines are already polled while the view is open; the alert keeps that poll alive only while it is active, at the learned period).
+- **"Me avise"** (text button with a bell, under the header): a small form in the sheet: line and direction radios (groups at this stop), the trigger "Por ponto" (default, with a stop picker) or 3, 5 or 10 min, "Ativar aviso" and "Testar aviso".
+  On activate: the notification permission is asked then, not before; the active alert shows as a row "Aviso: 308 para Terminal Antártica, 5 min antes · Cancelar"; it fires when the group's soonest `Eta` reaches the threshold at "confiável" trust, or says "Previsão aproximada: o 308 deve chegar em cerca de 5 min" when only "aproximada"; a bus whose line was inferred fires it worded "linha provável", only when no bus with a reported line is coming (owner's decision, 2026-12-09).
+  The sentence under the form says whether this phone gets the alert with Parada closed; without notification permission, vibration and an on-screen notice.
+  Stored on the device (localStorage) for 2 h; with Parada closed a server fence and an empty push deliver it (`docs/avisos.md`).
+- Data: the stop's lines are already polled while the view is open, and the alert keeps that poll alive only while it is active, at the learned period. The form and the server alert add the small requests listed in `docs/dados-moveis.md`.
 
-Why ours is better: same grouping plus the next two buses per group as live ETAs with trust; the alert refuses to fire on a guess; "Mais tarde" never projects live buses into the future; 0 extra bytes.
+Why ours is better: same grouping plus the next two buses per group as live ETAs with trust; the alert says when its bus's line was only inferred; "Mais tarde" never projects live buses into the future.
 
 ### 3.b Navigation and Ajustes
 
@@ -317,7 +317,7 @@ E2E scenarios (Flashwright, as a rider):
 
 1. Shell: five tabs equally wide at 320, 390, 1280; each one tap from a line, a stop and a trip detail; tab in the URL; `?aba=perto` and `?busca=604` land in Pontos and Linhas; with a favourite, open lands on Favoritos with its line drawn.
 2. Line: 604 from Linhas leaves the sheet at peek, the map visible and the card on top; Volta changes `sentido`; "Horários" opens today's day type with "próxima" and the "estimado pela distância" note.
-3. Honesty regression: offline, the card says "na última atualização" and never "ao vivo"; an inferred bus is counted as "linha provável", never in the live count; "Me avise" does not fire on an inferred line.
+3. Honesty regression: offline, the card says "na última atualização" and never "ao vivo"; an inferred bus is counted as "linha provável", never in the live count; a "Me avise" fired by an inferred line says "linha provável".
 4. Lines browser: no favourites → "Todas as linhas" in natural order; "60" filters; a favourite shows its live count, other rows never; the list makes no `/api/vehicles` request.
 5. Pontos: denied location shows "Ver pontos perto de mim"; granted lists 5 stops with chips; "Saúde" lists places by distance; a place opens with its stops and "Como chegar"; an opened stop is in "Consultados" after reload; "Limpar" empties it.
 6. Stop: with the simulated fleet, one row per line and direction with "depois …"; "+1 h" shifts only the planned section; an alert set at 5 min shows its row and cancels.
@@ -335,5 +335,6 @@ E2E scenarios (Flashwright, as a rider):
    Recommendation: show them, counted apart as "N com linha provável", never as "ao vivo"; never count an unreported line as live, as the competitor does.
 4. **Notifications for "Me avise" and the trip leave-time.**
    Recommendation: ask permission only when the rider turns an alert on, fall back to vibration and an on-screen notice, and say it works only while the app is open (no push server).
+   Superseded on 2026-12-09: the owner approved a push server for alerts with the app closed (`docs/avisos.md`).
 5. **A contact channel for "Fale com a gente".**
    Recommendation: an e-mail address or form the owner controls; nothing personal from the competitor's model (donation key, personal handle) is copied.

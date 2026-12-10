@@ -493,6 +493,8 @@ O que uma PWA consegue hoje:
 
 ### A3. Web Push com cerca virtual
 
+> **Feito** (o aviso vale 2 horas, não 60 min, e vai por ponto ou por minutos): desenho, limites e medidas em `docs/avisos.md`. Falta provar em aparelhos reais.
+
 - **Ganho:** aviso com o celular no bolso.
   Segundo reportagens de 2023, o Moovit cobra por alertas de chegada.
 - **Como:** o servidor não roda o motor.
@@ -519,6 +521,8 @@ O que uma PWA consegue hoje:
 - **Depende de:** P2, F3.
 
 ### A5. Dizer ao passageiro o que o aviso consegue
+
+> **Feito**, menos "o Parada ficou pausado das 07:10 às 07:22": estados e "Testar aviso" em `docs/avisos.md`.
 
 - **Ganho:** ninguém perde o ônibus confiando num aviso que o aparelho não entrega.
 - **Como:** em `src/ui/views/stop/Alert.tsx`, texto conforme o caso: iPhone sem instalar, permissão negada, navegador sem suporte.

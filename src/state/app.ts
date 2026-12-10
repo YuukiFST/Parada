@@ -397,12 +397,15 @@ export function startApp(): void {
       if (id) following.value = followOnOpen.peek();
     }
   });
-  // "Me avise" alerts live for the session: after a reload, their watch resumes.
+  // "Me avise" alerts last 2 h on the device: after a reload or a reopen, their watch resumes.
   try {
-    const saved = sessionStorage.getItem('parada:avisos');
-    if (saved && saved !== '[]') void import('./alertWatch').then((m) => m.startAlertWatch());
+    const saved = localStorage.getItem('parada:avisos');
+    if (saved && saved !== '[]') {
+      void import('./alertWatch').then((m) => m.startAlertWatch());
+      void import('./push').then((m) => m.startPush());
+    }
   } catch {
-    /* no session storage: no saved alert */
+    /* no storage: no saved alert */
   }
   void loadNetworkOnce();
 }

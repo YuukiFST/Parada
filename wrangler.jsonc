@@ -15,6 +15,19 @@
     // Only /api/* reaches the Worker before the assets; everything else is served from dist/ for free.
     "run_worker_first": ["/api/*"],
   },
+  // "Me avise" with the app closed (docs/avisos.md): one Durable Object holds the alerts and wakes
+  // every 16 s while any waits. SQLite-backed, the kind the free plan allows.
+  "durable_objects": { "bindings": [{ "name": "AVISOS", "class_name": "Avisos" }] },
+  "migrations": [{ "tag": "avisos-v1", "new_sqlite_classes": ["Avisos"] }],
+  // The collector's database, read by /api/ritmo (coletor/README.md, step 6); the id is the one in coletor/wrangler.jsonc.
+  "d1_databases": [
+    {
+      "binding": "BANCO",
+      "database_name": "parada",
+      "database_id": "f876a9fc-8b78-4c43-b0b5-9c22b443daa2",
+    },
+  ],
+  // The VAPID keys are secrets, never in this file: VAPID_PUBLICA and VAPID_PRIVADA (docs/avisos.md).
   "observability": { "enabled": true },
   // `wrangler preview` (the build of every branch but main) refuses a config without this block; empty is enough.
   "previews": {},

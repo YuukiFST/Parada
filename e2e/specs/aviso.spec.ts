@@ -1,0 +1,318 @@
+/**
+ * "Me avise" with the app closed (docs/avisos.md, ROTEIRO A3 and A5), as a rider sees it at a stop: what the
+ * form says for each kind of phone, what it sends the server, and "Testar aviso". The phone's push is
+ * a stand-in (a service worker registration that hands out a fake subscription) and the server is a
+ * route, so the journeys run on the fake network; the real worker and server are covered by
+ * specs/aviso-push.spec.ts and scripts/aviso/local.ts.
+ */
+import type { Page, Request } from '@playwright/test';
+import { expect, openApp, panel, test } from '../support/app.ts';
+
+/** 65 bytes, as base64url: the shape of a VAPID public key. */
+const KEY = Buffer.from(Uint8Array.from({ length: 65 }, (_, i) => (i === 0 ? 4 : i * 3))).toString(
+  'base64url',
+);
+const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/e2e-device';
+
+interface Phone {
+  ua?: string;
+  installed?: boolean;
+  permission?: NotificationPermission;
+  noPush?: boolean;
+}
+
+/** A phone for the page: its user agent, permission and push support, before any script of the app runs. */
+async function phone(page: Page, p: Phone = {}): Promise<void> {
+  await page.addInitScript(
+    ({ p, endpoint }) => {
+      const w = window as unknown as Record<string, unknown>;
+      if (p.ua) Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => p.ua });
+      if (p.ua) Object.defineProperty(navigator, 'standalone', { value: !!p.installed });
+      let permission: NotificationPermission = p.permission ?? 'granted';
+      Object.defineProperty(Notification, 'permission', { get: () => permission });
+      Notification.requestPermission = () => Promise.resolve(permission);
+      if (p.noPush) delete (window as { PushManager?: unknown }).PushManager;
+      const listeners: ((e: unknown) => void)[] = [];
+      let sub: { endpoint: string; options: { applicationServerKey: ArrayBuffer } } | null = null;
+      w.subscribeCalls = [];
+      const registration = {
+        pushManager: {
+          getSubscription: () => Promise.resolve(sub),
+          subscribe: (o: { userVisibleOnly: boolean; applicationServerKey: ArrayBuffer }) => {
+            (w.subscribeCalls as unknown[]).push({
+              userVisibleOnly: o.userVisibleOnly,
+              key: [...new Uint8Array(o.applicationServerKey)],
+            });
+            sub = { endpoint, options: { applicationServerKey: o.applicationServerKey } };
+            return Promise.resolve(sub);
+          },
+        },
+      };
+      Object.defineProperty(navigator, 'serviceWorker', {
+        value: {
+          ready: Promise.resolve(registration),
+          addEventListener: (_: string, fn: (e: unknown) => void) => listeners.push(fn),
+          controller: null,
+        },
+      });
+      w.fromWorker = (data: unknown) => listeners.forEach((fn) => fn({ data }));
+      w.setPermission = (v: NotificationPermission) => (permission = v);
+    },
+    { p, endpoint: ENDPOINT },
+  );
+}
+
+interface Server {
+  posts: { url: string; body: Record<string, unknown> }[];
+  deletes: string[];
+}
+
+/** The server under /api/aviso: up (with its key) or down; each call is recorded. */
+async function server(
+  page: Page,
+  opts: { up?: boolean; status?: Partial<Record<string, number>> } = {},
+): Promise<Server> {
+  const seen: Server = { posts: [], deletes: [] };
+  const json = (status: number, body: unknown) => ({
+    status,
+    contentType: 'application/json',
+    body: JSON.stringify(body),
+  });
+  await page.route(/\/api\/aviso(\/teste)?(\?.*)?$/, async (route) => {
+    const req: Request = route.request();
+    const url = new URL(req.url());
+    if (req.method() === 'GET' && !url.searchParams.has('ids'))
+      return route.fulfill(
+        json(200, { disponivel: opts.up !== false, chave: opts.up === false ? null : KEY }),
+      );
+    if (req.method() === 'GET') return route.fulfill(json(200, { disparados: [] }));
+    if (req.method() === 'DELETE') {
+      seen.deletes.push(url.searchParams.get('id') ?? '');
+      return route.fulfill(json(200, { ok: true }));
+    }
+    seen.posts.push({ url: url.pathname, body: req.postDataJSON() as Record<string, unknown> });
+    const status = opts.status?.[url.pathname] ?? 200;
+    return route.fulfill(json(status, status === 200 ? { ok: true } : { erro: 'x' }));
+  });
+  return seen;
+}
+
+async function openForm(page: Page, query = 'ponto=5026&frota=120'): Promise<void> {
+  await openApp(page, query);
+  await panel(page).getByRole('button', { name: 'Me avise' }).click();
+  await panel(page)
+    .getByRole('radio', { name: /^205 para Centro/ })
+    .check();
+}
+
+const IPHONE =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1';
+const OLD_IPHONE = IPHONE.replace('17_4', '15_8');
+
+const STATES: {
+  name: string;
+  phone: Phone;
+  up?: boolean;
+  text: RegExp;
+  testButton: boolean;
+}[] = [
+  {
+    name: 'a phone that can',
+    phone: {},
+    text: /^Avisa mesmo com o Parada fechado e a tela bloqueada, por até 2 horas\./,
+    testButton: true,
+  },
+  {
+    name: 'an iPhone not on the Home Screen',
+    phone: { ua: IPHONE, installed: false },
+    text: /^No iPhone, o aviso com o Parada fechado só chega com o Parada na Tela de Início/,
+    testButton: false,
+  },
+  {
+    name: 'an iPhone before iOS 16.4',
+    phone: { ua: OLD_IPHONE, installed: true },
+    text: /^Este iPhone usa um iOS anterior ao 16\.4/,
+    testButton: false,
+  },
+  {
+    name: 'a browser without push',
+    phone: { noPush: true },
+    text: /^Este navegador não recebe aviso com o Parada fechado\./,
+    testButton: false,
+  },
+  {
+    name: 'a refused permission',
+    phone: { permission: 'denied' },
+    text: /^As notificações do Parada estão bloqueadas neste aparelho\./,
+    testButton: false,
+  },
+  {
+    name: 'a server that is down',
+    phone: {},
+    up: false,
+    text: /^O aviso com o Parada fechado não está disponível agora\./,
+    testButton: false,
+  },
+];
+
+for (const s of STATES) {
+  test(`the form tells ${s.name} what the alert does (ROTEIRO A5)`, async ({ page }) => {
+    await phone(page, s.phone);
+    await server(page, { up: s.up });
+    await openForm(page);
+    await expect(panel(page).locator('.hint[data-support]')).toHaveText(s.text);
+    await expect(panel(page).getByRole('button', { name: 'Testar aviso' })).toHaveCount(
+      s.testButton ? 1 : 0,
+    );
+  });
+}
+
+test('"Por ponto" is the default; the alert is sent to the server as a fence and lasts 2 h', async ({
+  page,
+}) => {
+  await phone(page);
+  const srv = await server(page);
+  await openForm(page);
+  await expect(panel(page).getByRole('radio', { name: 'Por ponto' })).toBeChecked();
+  const picker = panel(page).getByRole('combobox');
+  // The suggested stop is the one about 8 min upstream, and each option says its own minutes.
+  await expect(picker.locator('option:checked')).toHaveText(
+    /^~(6|7|8|9|10)\smin antes · .+ \(sugerido\)$/,
+  );
+  await panel(page).getByRole('button', { name: 'Ativar aviso' }).click();
+
+  await expect(
+    panel(page).getByText(/Vale por 2 horas, mesmo com o Parada fechado\./),
+  ).toBeVisible();
+  const alerts = panel(page).getByRole('list', { name: 'Avisos neste ponto' });
+  await expect(alerts).toContainText(/Aviso: 205 para Centro, ao passar em /);
+  await expect(alerts).toContainText(/Vale até \d\d:\d\d, mesmo com o Parada fechado/);
+
+  // The phone subscribed with the server's key, and the server got a fence, never a stop or a name.
+  const subscribed = await page.evaluate(
+    () => (window as unknown as { subscribeCalls: { key: number[] }[] }).subscribeCalls,
+  );
+  expect(subscribed).toHaveLength(1);
+  expect(Buffer.from(subscribed[0]!.key).toString('base64url')).toBe(KEY);
+  expect(srv.posts).toHaveLength(1);
+  const body = srv.posts[0]!.body as {
+    id: string;
+    endpoint: string;
+    cerca: { linha: string; trecho: number[]; alvoM: number };
+  };
+  expect(Object.keys(body).sort()).toEqual(['cerca', 'endpoint', 'id']);
+  expect(body.id).toMatch(/^[A-Za-z0-9]{8,64}$/);
+  expect(body.endpoint).toBe('https://fcm.googleapis.com/fcm/send/e2e-device');
+  expect(body.cerca.linha).toBeTruthy();
+  expect(body.cerca.trecho.length).toBeGreaterThanOrEqual(4);
+  expect(body.cerca.trecho.length).toBeLessThanOrEqual(40);
+  expect(body.cerca.alvoM).toBeGreaterThan(300);
+
+  // What the lock screen will show was saved for the service worker, under the same id.
+  const saved = await page.evaluate(async () => {
+    const hit = await (await caches.open('parada-avisos')).match('/__avisos');
+    return hit ? ((await hit.json()) as { id: string; title: string; body: string }[]) : [];
+  });
+  expect(saved).toHaveLength(1);
+  expect(saved[0]!.id).toBe(body.id);
+  expect(saved[0]!.title).toBe('O 205 está perto do seu ponto');
+  expect(saved[0]!.body).toMatch(
+    /^Passou em .+\. Ponto Rua Comandante Costa, 600, linha 205 para Centro./,
+  );
+
+  // Kept on the device: a reload (Parada closed and opened again) still shows it.
+  await page.reload();
+  await expect(panel(page).getByRole('list', { name: 'Avisos neste ponto' })).toContainText(
+    /Vale até \d\d:\d\d/,
+  );
+
+  await panel(page)
+    .getByRole('list', { name: 'Avisos neste ponto' })
+    .getByRole('button', { name: /^Cancelar aviso da linha 205/ })
+    .click();
+  await expect.poll(() => srv.deletes).toEqual([body.id]);
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const hit = await (await caches.open('parada-avisos')).match('/__avisos');
+        return hit ? ((await hit.json()) as unknown[]).length : -1;
+      }),
+    )
+    .toBe(0);
+});
+
+test('"faltar 5 min" sends the fence of where the bus will be then', async ({ page }) => {
+  await phone(page);
+  const srv = await server(page);
+  await openForm(page);
+  await panel(page).getByRole('radio', { name: '5 min' }).check();
+  await expect(panel(page).getByRole('combobox')).toHaveCount(0);
+  await panel(page).getByRole('button', { name: 'Ativar aviso' }).click();
+  await expect(panel(page).getByText(/Vale por 2 horas/)).toBeVisible();
+  expect(srv.posts).toHaveLength(1);
+  await expect(panel(page).getByRole('list', { name: 'Avisos neste ponto' })).toContainText(
+    /Aviso: 205 para Centro, 5\smin antes/,
+  );
+});
+
+test('regression: a server that refuses leaves the alert working with Parada open, and says so', async ({
+  page,
+}) => {
+  await phone(page);
+  await server(page, { status: { '/api/aviso': 503 } });
+  await openForm(page);
+  await panel(page).getByRole('radio', { name: '5 min' }).check();
+  await panel(page).getByRole('button', { name: 'Ativar aviso' }).click();
+  await expect(
+    panel(page).getByText(/Com o Parada fechado ele não chega agora; com o Parada aberto, sim\./),
+  ).toBeVisible();
+  // The bus is already inside the lead at this stop, so the Parada-open watch fires it at once.
+  await expect(panel(page).getByRole('list', { name: 'Avisos neste ponto' })).toContainText(
+    /Avisado às \d\d:\d\d/,
+  );
+});
+
+test('"Testar aviso" asks the server for a push and says when it arrived', async ({ page }) => {
+  await phone(page);
+  const srv = await server(page);
+  await openForm(page);
+  await panel(page).getByRole('button', { name: 'Testar aviso' }).click();
+  await expect(panel(page).getByRole('status').filter({ hasText: 'Enviado.' })).toBeVisible();
+  const test = srv.posts.find((p) => p.url === '/api/aviso/teste')!;
+  expect(test.body.endpoint).toBe(ENDPOINT);
+  const id = test.body.id as string;
+  expect(id).toMatch(/^t[A-Za-z0-9]+$/);
+  // The service worker shows the notification and tells the page which alert it was.
+  await page.evaluate(
+    (id) =>
+      (window as never as { fromWorker(d: unknown): void }).fromWorker({
+        type: 'aviso-mostrado',
+        ids: [id],
+      }),
+    id,
+  );
+  await expect(panel(page).getByRole('status').filter({ hasText: 'O aviso chegou' })).toBeVisible();
+});
+
+test('"Testar aviso" says when nothing arrives', async ({ page }) => {
+  await page.clock.install();
+  await phone(page);
+  await server(page);
+  await openForm(page);
+  await panel(page).getByRole('button', { name: 'Testar aviso' }).click();
+  await expect(panel(page).getByRole('status').filter({ hasText: 'Enviado.' })).toBeVisible();
+  await page.clock.fastForward(21_000);
+  await expect(
+    panel(page).getByRole('status').filter({ hasText: 'Nada chegou em 20 segundos.' }),
+  ).toBeVisible();
+});
+
+test('"Testar aviso" says to wait when the server answers too fast', async ({ page }) => {
+  await phone(page);
+  await server(page, { status: { '/api/aviso/teste': 429 } });
+  await openForm(page);
+  await panel(page).getByRole('button', { name: 'Testar aviso' }).click();
+  await expect(
+    panel(page).getByRole('status').filter({ hasText: 'Espere um instante' }),
+  ).toBeVisible();
+});

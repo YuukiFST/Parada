@@ -61,6 +61,13 @@ Ele grava estado local em `.wrangler/`, ignorado pelo Git; apague a pasta depois
 - **Builds:** 3.000 minutos por mês, um por vez, no máximo 20 minutos cada.
 - **Arquivos estáticos:** até 20.000 arquivos por versão e 25 MiB por arquivo; o build tem pouco mais de 50.
 
+## Aviso com o Parada fechado (Durable Object e chaves VAPID)
+
+O Worker principal tem um Durable Object (`Avisos`, migração `avisos-v1` em `wrangler.jsonc`), criado pelo próprio `wrangler deploy`.
+O aviso só liga depois de guardar dois segredos, `VAPID_PUBLICA` e `VAPID_PRIVADA`; o passo a passo e como voltar atrás estão em `docs/avisos.md`.
+Sem eles o app diz que o aviso só vale com o Parada aberto.
+Para conferir antes de publicar, `node scripts/aviso/local.ts` roda o Worker e o Durable Object nesta máquina.
+
 ## O coletor (segundo Worker, opcional)
 
 `coletor/` é um Worker separado, publicado à mão, que grava a frota a cada minuto e alimenta `/api/ritmo`.

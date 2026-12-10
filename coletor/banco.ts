@@ -13,8 +13,21 @@ export interface D1 {
   batch(statements: D1Statement[]): Promise<D1Result[]>;
 }
 
-/** Keys of the table `textos`. The app's Worker reads 1 and 2 (functions/api/ritmo.ts). */
-export const TEXT = { pace: 1, names: 2, trails: 3 } as const;
+/**
+ * Keys of the table `textos`. The app's Worker reads 1 and 2 (functions/api/ritmo.ts) and 4
+ * (worker/avisos.ts).
+ */
+export const TEXT = { pace: 1, names: 2, trails: 3, lines: 4 } as const;
+
+/** Service day of a UTC minute: it turns at 03:00 in Cuiabá (UTC−4, no daylight saving), 07:00 UTC. */
+export const serviceDay = (minute: number): string =>
+  new Date((minute - 7 * 60) * 60_000).toISOString().slice(0, 10);
+
+/** What `TEXT.lines` holds: the last line each bus reported in the service day `dia`. */
+export interface LastLines {
+  dia: string;
+  l: Record<string, string>;
+}
 
 export const readText = (db: D1, key: number): D1Statement =>
   db.prepare('SELECT texto FROM textos WHERE chave = ?').bind(key);
