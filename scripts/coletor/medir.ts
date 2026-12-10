@@ -34,6 +34,22 @@ function grow(m: RecordedMinute, times: number): RecordedMinute {
   return { ...m, text: JSON.stringify({ ...payload, vehicles: copies.flat() }) };
 }
 
+/** Minutes the recording keeps its lines before `unlabelled` takes them away. */
+const LABELLED_MINUTES = 5;
+
+/** The evening case: the source stops reporting lines, so every bus seen before is followed. */
+function unlabelled(m: RecordedMinute, k: number): RecordedMinute {
+  if (k < LABELLED_MINUTES) return m;
+  const payload = JSON.parse(m.text) as { vehicles: Record<string, unknown>[] };
+  for (const v of payload.vehicles) {
+    delete v.route;
+    delete v.routeId;
+    delete v.patternId;
+    delete v.headsign;
+  }
+  return { ...m, text: JSON.stringify(payload) };
+}
+
 /** Milliseconds of `run`, less those spent in the replay's database. */
 async function timed(replay: Replay, run: () => Promise<unknown>): Promise<number> {
   const { db } = replay.deps;
@@ -65,11 +81,15 @@ async function loadNodeModules(): Promise<void> {
  * minute before comes from `stateFile`, since replaying it here would warm the code.
  */
 export async function coldRun(stateFile: string, warm: boolean): Promise<void> {
-  const { packed, trails, minute } = JSON.parse(readFileSync(stateFile, 'utf8')) as ColdState;
+  const state = JSON.parse(readFileSync(stateFile, 'utf8')) as ColdState;
+  const { packed, trails, memory, minute } = state;
   let start = performance.now();
   const replay = startReplay(packed);
   const startup = performance.now() - start;
-  await replay.deps.db.batch([writeText(replay.deps.db, TEXT.trails, trails)]);
+  await replay.deps.db.batch([
+    writeText(replay.deps.db, TEXT.trails, trails),
+    writeText(replay.deps.db, TEXT.memory, memory),
+  ]);
   start = performance.now();
   if (warm) warmUp(replay.deps.roads);
   const warmup = performance.now() - start;
@@ -80,6 +100,7 @@ export async function coldRun(stateFile: string, warm: boolean): Promise<void> {
 interface ColdState {
   packed: PackedRoads;
   trails: string;
+  memory: string;
   minute: RecordedMinute;
 }
 
@@ -109,20 +130,45 @@ export async function measure(): Promise<void> {
       `  linha: ${Math.round(row)} B; ${((row * 1440) / 1e6).toFixed(1)} MB/dia; 35 dias ${((row * 1440 * 35) / 1e6).toFixed(0)} MB; estado ${Math.round(state.length / 1000)} kB`,
     );
     if (times > 1) continue;
-    await coldSamples(packed, minutes);
+    await coldSamples(packed, minutes, 0);
     await endpointBytes(replay, minutes.at(-1)!);
+    await unlabelledSamples(packed, minutes.map(unlabelled));
   }
 }
 
-async function coldSamples(packed: PackedRoads, minutes: RecordedMinute[]): Promise<void> {
+/** Only the minutes without lines are sampled. */
+async function unlabelledSamples(packed: PackedRoads, minutes: RecordedMinute[]): Promise<void> {
+  const warm: number[] = [];
+  let replay = startReplay(packed);
+  for (let pass = 0; pass < 5; pass++) {
+    replay = startReplay(packed);
+    for (const [k, m] of minutes.entries()) {
+      const ms = await timed(replay, () => replay.minute(m));
+      if (pass > 0 && k >= LABELLED_MINUTES) warm.push(ms);
+    }
+  }
+  const state = textOf(await readText(replay.deps.db, TEXT.trails).all())!;
+  const followed = (JSON.parse(state) as { follows?: unknown[] }).follows?.length ?? 0;
+  console.log(`\nsem linha depois de ${LABELLED_MINUTES} min (${followed} ônibus seguidos no fim)`);
+  console.log(`  isolate quente: ${summary(warm)}`);
+  await coldSamples(packed, minutes, LABELLED_MINUTES);
+}
+
+async function coldSamples(
+  packed: PackedRoads,
+  minutes: RecordedMinute[],
+  from: number,
+): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'parada-coletor-'));
   const files: string[] = [];
   const replay = startReplay(packed);
   for (const [k, minute] of minutes.entries()) {
     const trails = textOf(await readText(replay.deps.db, TEXT.trails).all());
-    if (trails) {
+    const memory = textOf(await readText(replay.deps.db, TEXT.memory).all());
+    if (trails && k >= from) {
       files.push(join(dir, `${k}.json`));
-      writeFileSync(files.at(-1)!, JSON.stringify({ packed, trails, minute } satisfies ColdState));
+      const cold: ColdState = { packed, trails, memory: memory ?? '{"at":0,"m":{}}', minute };
+      writeFileSync(files.at(-1)!, JSON.stringify(cold));
     }
     await replay.minute(minute);
   }

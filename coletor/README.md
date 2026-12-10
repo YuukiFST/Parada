@@ -44,6 +44,7 @@ Nada aqui foi executado na conta Cloudflare; os comandos locais foram testados c
 
 5. **Conferir a CPU**, o número que falta: no painel, **Workers & Pages > parada-coletor > Observability**.
    O p99 das execuções do cron deve ficar abaixo de 8 ms; o limite é 10 ms ([limites](https://developers.cloudflare.com/workers/platform/limits/)).
+   Olhe um período que inclua a noite, quando a fonte deixa de informar linha e o coletor segue a maior parte da frota.
    Se passar, as posições continuam gravadas, porque vão para o banco antes do cálculo do ritmo, mas é preciso avisar quem cuida do código.
 
 6. Ligar o `/api/ritmo`: já está feito no `wrangler.jsonc` da raiz (junto do Durable Object dos avisos, `docs/avisos.md`), com o id de `coletor/wrangler.jsonc`.
@@ -110,22 +111,25 @@ Nenhum foi medido no Cloudflare.
 | Medida                                                            | Valor                                                             |
 | ----------------------------------------------------------------- | ----------------------------------------------------------------- |
 | CPU por execução no workerd, aquecido, antes da memória de linhas | 4,1 a 5,2 ms (média de 460 execuções, com D1 simulado em memória) |
-| Execução inteira no Node, processo novo, sem aquecimento          | p50 14 ms, p99 22 ms                                              |
-| Execução inteira no Node, processo novo, com aquecimento          | p50 7,5 ms, p99 19 ms (sem a memória de linhas: 8,5 e 17)         |
-| Execução inteira no Node, processo aquecido                       | p50 4,2 ms, p99 14 ms (sem a memória de linhas: 4,5 e 52)         |
-| Início (escopo global)                                            | 180 ms (sem a memória de linhas: 150 ms)                          |
+| Execução inteira no Node, processo novo, sem aquecimento          | p50 13 ms, p99 32 ms (sem a memória de linhas: 11 e 25)           |
+| Execução inteira no Node, processo novo, com aquecimento          | p50 6,5 ms, p99 33 ms (sem a memória de linhas: 6,9 e 25)         |
+| Execução inteira no Node, processo aquecido                       | p50 3,4 ms, p99 10 ms (sem a memória de linhas: 3,1 e 8)          |
+| Sem linha na fonte, 150 ônibus seguidos, processo aquecido        | p50 2,7 ms, p99 4,3 ms (sem a memória de linhas: 1,4 e 3,3)       |
+| Sem linha na fonte, processo novo, com aquecimento                | p50 4,7 ms, p99 6,7 ms (sem a memória de linhas: 3,7 e 26)        |
+| Início (escopo global)                                            | 150 ms (sem a memória de linhas: 125 ms)                          |
 | Linha por minuto                                                  | 3,5 kB; 5,0 MB por dia; 176 MB em 35 dias                         |
 | `/api/ritmo`, gzip                                                | 435 B para uma linha (maior 959 B); 3,0 kB para dez               |
 
 Os p99 do Node trazem o ruído da máquina e o custo dos streams do Node, e **não provam o limite de 8 ms**.
+Sem linha na fonte, como à noite, o ritmo quase não tem o que fazer e o que a memória acrescenta é seguir os ônibus: cerca de 1 ms por minuto no p50.
 Só o passo 5 responde isso.
 
-Com a frota crescendo, **a CPU quebra primeiro**: no Node, processo aquecido, o p50 vai a cerca de 7 a 8 ms com 620 ônibus e 8 a 10 ms com 930.
+Com a frota crescendo, **a CPU quebra primeiro**: no Node, processo aquecido, o p50 vai a cerca de 6 ms com 620 ônibus e 10 ms com 930.
 O banco aguentaria 930 ônibus com 243 MB; essa simulação repete as mesmas posições, que comprimem melhor, então uma frota real três vezes maior ficaria perto de 530 MB e pediria menos dias.
 
 | Limite grátis                     | Uso                                                                                                     | Folga                      |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------- | -------------------------- |
-| 10 ms de CPU por cron             | cerca de 4 ms aquecido aqui                                                                             | não provada                |
+| 10 ms de CPU por cron             | 3 a 4 ms aquecido aqui                                                                                  | não provada                |
 | 1 s de início                     | até 0,2 s aqui                                                                                          | 5 vezes                    |
 | 100.000 linhas escritas por dia   | 11.520 (8 por minuto)                                                                                   | 8 vezes                    |
 | 5 milhões de linhas lidas por dia | menos de 20.000 do coletor; até 2 por pedido a `/api/ritmo`; 1 por isolate por minuto em `/api/memoria` | 20 vezes                   |
