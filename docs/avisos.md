@@ -55,7 +55,7 @@ Há um teste a cada 20 s por assinatura.
 - "provável", com as linhas das gravações escondidas: 319 avisos, 72 disparam, nenhum por ônibus de outra linha.
   As gravações são curtas e quase não têm troca de linha no terminal, então esse zero não vale para o dia inteiro.
 
-`node scripts/aviso/cpu.ts` mede o pior ciclo (150 avisos, 40 pushes) no Node: mediana perto de 2 ms e p99 perto de 7 ms nesta máquina.
+`node scripts/aviso/cpu.ts` mede o pior ciclo (150 avisos, 40 pushes) no Node: mediana perto de 2 ms e p99 perto de 7 ms nesta máquina, com ciclos isolados acima de 10 ms.
 
 Não medido: a CPU real por ciclo na Cloudflare e a entrega em aparelhos reais.
 
