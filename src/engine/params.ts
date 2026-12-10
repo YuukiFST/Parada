@@ -274,6 +274,16 @@ export const INFER_QUIET_TAU_MS = 10 * 60 * 1000;
 export const INFER_QUIET_MIN_FIXES = 20;
 /** The line prior is full for a memory this recent, half when older (from an earlier day). */
 export const INFER_LINE_PRIOR_FULL_MS = 12 * 3600 * 1000;
+/**
+ * By day (feed not quiet), an unlabelled bus takes the line it last reported in this service day
+ * once it travels this far along it since the feed last reported a line for it, without the margin
+ * over other lines: the remembered line is right far more often than the margin can prove it on
+ * streets many lines share. The collector having seen it travel this far (/api/memoria) counts the
+ * same.
+ */
+export const INFER_MEM_ASSIGN_M = 200;
+/** A service day starts at 03:00 local: a bus can change lines overnight, so older memory is only a prior. */
+export const INFER_SERVICE_DAY_START_MS = 3 * 3600 * 1000;
 /** Extra bonus for the trajeto that should follow the one the feed last reported (recent). */
 export const INFER_NEXT_PRIOR = 5;
 /** "Recent" for INFER_NEXT_PRIOR. */

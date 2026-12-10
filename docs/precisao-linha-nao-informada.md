@@ -136,7 +136,7 @@ Of the 65 buses the competitor had on a line at 23:27, 54 were seen labelled by 
 
 Rule kept: we show only what can be proven, labelled with its confidence.
 A bus the engine attributes without a reported line stays "linha provável" with "~", its trust never above "aproximada", and it never looks like a plain live `Eta` (`src/ui/common.tsx`, `predictionTrust` in `src/state/vehicles.ts`).
-A remembered line is a prior for the engine, never a label by itself: a bus is counted only after the engine accepts the trajeto from its movement (2 fixes, 600 m, within 60 m of the shape).
+A remembered line is never a label by itself: a bus is counted only after the engine accepts the trajeto from its movement, within 60 m of the shape (2 fixes and 600 m; 200 m by day for a line remembered from the same service day, see "Line memory (engine)" below).
 
 ### Options for getting a line hint to the client
 
@@ -210,6 +210,7 @@ Night: `fixtures/live/2026-12-05-noite/upstream.ndjson` (no line reported for an
 Label QA: bus 4102 switches between 605 and 609 every few snapshots with overlapping trip starts; it is listed under `flapping` and left out of the score (`--raw` puts it back).
 Day: the two daytime fixtures with every reported line hidden from the engine and used as the reference; "b, memory from a" gives the engine the line memory built from recording a, as a rider would get it from the server.
 Shares are of fresh running bus-snapshots: same line, wrong line, none; "zero line-snaps" is the share of (line, snapshot) pairs where a line in service shows zero buses.
+Half: `fixtures/live/2026-12-10-dia` with the reported line hidden from half the buses and used as their reference, so the day rules apply by themselves.
 Flags: `--only`, `--memory=server|none`, `--no-timetable`, `--set=k:v` for any inference parameter, `--trace`, `--trips`, `--json`.
 
 ### Before and after
@@ -273,7 +274,12 @@ All rules are in `src/engine/infer.ts`, constants in `src/engine/params.ts`.
 
 - **Line memory (server).** `src/realtime/memoria.ts` keeps the last reported line per bus from each upstream refresh the proxy already fetches (`onUpstream` in `src/realtime/proxy.ts`), and `functions/api/memoria.ts` serves it at `GET /api/memoria`.
   Entries older than 18 h are dropped, so a morning line still helps at night but not the next day.
-  The engine uses it as a prior (14 at night, 8 by day), never as a label.
+  The engine uses it as a prior (14 at night, 8 by day).
+- **Line memory (engine).** By day, an unlabelled bus takes the line it reported in this service day (it starts at 03:00) once a candidate of that line has travelled 200 m on its shape, counted since the feed last reported a line for the bus, without a miss or re-anchor and weighs no less than "no trajeto" (`INFER_MEM_ASSIGN_M`), replacing no line or another one.
+  A `/api/memoria` row may carry a fourth number, the metres the collector saw the bus follow that line; from 200 m the bus takes it at its next fix on that shape.
+  Counting the distance driven while the line was still reported recovers more buses but raised the replay's 10-minute arrival error from 234 s to 250 s, so it does not count.
+  The night rules are unchanged: there the remembered line accepted this way raised wrong lines past the ratchet.
+  On `fixtures/live/2026-12-10-dia` with half the lines hidden (`linha.ts --only=half`): same line 38.6 % without the rule and 76.9 % with it, wrong 0.9 % and 0.6 % (`engine.infer_day_*`).
 - **Where the table lives.** The Workers Cache API (`caches.default`), free on Cloudflare Pages Functions, holds one shared copy per data centre.
   Limits: each data centre has its own copy, a data centre that served no `/api/vehicles` refresh yet serves an empty table, the copy can be evicted at any time, and two isolates writing at once race (each re-reads and merges before its put, so the loser loses at most one refresh).
   Writes are throttled to one every 30 s when a bus changed line and one every 5 min otherwise.
@@ -282,7 +288,7 @@ All rules are in `src/engine/infer.ts`, constants in `src/engine/params.ts`.
 - **Client fetch.** `src/realtime/feed.ts` fetches the memory once when a live poll starts and again after 1 h (5 min after a failure), only when a listener is set, never with "Economia de dados", never while hidden or offline (it rides on `poll()`).
   The response carries `Cache-Control: public, max-age=300` and an ETag (304 when unchanged); the service worker has no route for it, so it is never kept beyond that lifetime.
   Whether Cloudflare's CDN stores a Pages Function response without a Cache Rule was not verified; the browser cache and the 304 hold either way.
-- **Quiet-period gating.** The stronger rules apply only while fewer than 10 % of recent fixes carry a feed line (decay 10 min, at least 20 fixes), which is the night situation; by day the engine behaves as before, plus the timetable and the reduced travel for a remembered line.
+- **Quiet-period gating.** The stronger rules apply only while fewer than 10 % of recent fixes carry a feed line (decay 10 min, at least 20 fixes), which is the night situation; by day the engine behaves as before, plus the timetable, the reduced travel for a remembered line and the same-day acceptance above.
   Without this gating every extra daytime attribution worsened the ETA and invariant metrics.
 - **Timetable.** A candidate whose bus left the first stop within 3 min early to 8 min late of a planned departure, and has travelled 300 m since, gains 6; a candidate with no trip on the road at that hour (local UTC−4, yesterday's trips past midnight included) loses up to 8.
 - **Unique stretches.** Where only one public line's shape lies within 40 m, that line's candidates within 25 m gain 3 per fix, capped at 9, and keep it through the shared stretches that follow.

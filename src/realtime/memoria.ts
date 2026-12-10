@@ -4,7 +4,7 @@
  * The upstream reports a line for about half the fleet by day and for none of it late at night
  * (docs/precisao-linha-nao-informada.md). Each upstream refresh the proxy fetches anyway is
  * read for its labelled fixes: `vehicleId → [routeId, patternKey, at]`. The engine uses the table
- * as a prior for buses that come without a line, never as a label (src/engine/infer.ts).
+ * for buses that come without a line, only once their movement fits it (src/engine/infer.ts).
  *
  * Body (`GET /api/memoria`), with ages in whole minutes before `t` to keep it small:
  *

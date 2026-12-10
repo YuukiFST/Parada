@@ -1,7 +1,7 @@
 /**
  * Line attribution of buses the feed reports without a line, scored against labels.
  *
- *   node scripts/eval/linha.ts [--json] [--only=night|day] [--memory=server|none] [--set=k:v,...]
+ *   node scripts/eval/linha.ts [--json] [--only=night|day|half] [--memory=server|none] [--set=k:v,...]
  *                              [--raw] [--no-timetable] [--trace=<fleet number>] [--buses]
  *
  * - night: fixtures/live/2026-12-05-noite/upstream.ndjson (the feed labelled no bus all night),
@@ -13,6 +13,9 @@
  *   line of each bus that reported one is the label. `a` cold (no memory), `b` cold, and `b`
  *   with the memory built from `a` (what a rider at 14 h would receive after a morning of labelled
  *   fixes), never from `b` itself.
+ * - half: fixtures/live/2026-12-10-dia (a morning of 2026-12-10 with the /api/memoria production
+ *   served just before it) with the reported line hidden from half the buses, by id hash. The
+ *   rest keep theirs, so the engine applies the day rules by itself.
  *
  * Per labelled bus-snapshot (fix younger than 180 s): same line (public number), wrong line, no
  * line, not in our feed (or stale). Lines with a labelled bus but no bus of ours on them, as a
@@ -27,7 +30,7 @@ import { registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { brotliCompressSync, gzipSync } from 'node:zlib';
+import { brotliCompressSync, gunzipSync, gzipSync } from 'node:zlib';
 import type { VehicleFix } from '../../src/core/types';
 import type { EncodedNetwork, EncodedSchedules } from '../../src/data/codec';
 import type { InferParams } from '../../src/engine/infer';
@@ -58,6 +61,7 @@ const { decodeNetwork, decodeSchedules, dayTypeOf } =
   await load<typeof import('../../src/data/codec')>('src/data/codec.ts');
 const { slimUpstream } =
   await load<typeof import('../../src/realtime/wire')>('src/realtime/wire.ts');
+const { fnvNum } = await load<typeof import('../../src/realtime/subset')>('src/realtime/subset.ts');
 const memoria = await load<typeof import('../../src/realtime/memoria')>(
   'src/realtime/memoria.ts',
 ).catch(() => null);
@@ -90,13 +94,16 @@ const NIGHT_DIR = join(root, 'fixtures/live/2026-12-05-noite');
 const DAY_A = join(root, 'fixtures/live/vehicles-2026-12-05.ndjson');
 const DAY_B = join(root, 'fixtures/live/vehicles-2026-12-05-b.ndjson');
 
+const HALF_DIR = join(root, 'fixtures/live/2026-12-10-dia');
+
 interface Rec {
   T: number;
   payload: unknown;
 }
 function loadRecs(file: string): Rec[] {
   const out: Rec[] = [];
-  for (const l of readFileSync(file, 'utf8').split('\n')) {
+  const raw = readFileSync(file);
+  for (const l of (file.endsWith('.gz') ? gunzipSync(raw) : raw).toString('utf8').split('\n')) {
     if (!l.trim()) continue;
     const { payload } = JSON.parse(l) as { payload: { updatedAt?: string; vehicles?: unknown } };
     if (!payload?.vehicles || !payload.updatedAt) continue;
@@ -108,8 +115,12 @@ function loadRecs(file: string): Rec[] {
 const numeroOf = (lineId: string | null | undefined): string | null =>
   (lineId && net.lineById.get(lineId)?.numero) || null;
 
-/** Upstream record → fixes not seen before; `hide` strips every reported assignment. */
-function fixesOf(rec: Rec, lastTs: Map<string, number>, hide: boolean): VehicleFix[] {
+/** Upstream record → fixes not seen before; `hidden` names the buses whose assignment is stripped. */
+function fixesOf(
+  rec: Rec,
+  lastTs: Map<string, number>,
+  hidden: (id: string) => boolean,
+): VehicleFix[] {
   const slim = slimUpstream(rec.payload);
   if (!slim) return [];
   const out: VehicleFix[] = [];
@@ -121,6 +132,7 @@ function fixesOf(rec: Rec, lastTs: Map<string, number>, hide: boolean): VehicleF
     tr.push({ t: ts, lat: v.a, lng: v.o });
     if (tr.length > 20) tr.shift();
     tracks.set(v.i, tr);
+    const hide = hidden(v.i);
     out.push({
       id: v.i,
       prefixo: v.l,
@@ -395,7 +407,7 @@ function night(memory: string | null): { score: Score; trace: string[] } {
   const trace: string[] = [];
   const lastTs = new Map<string, number>();
   for (const r of recs) {
-    engine.ingest(fixesOf(r, lastTs, false));
+    engine.ingest(fixesOf(r, lastTs, () => false));
     const views = engine.views(r.T);
     let best = -1;
     for (let i = 0; i < lab.snaps.length; i++)
@@ -426,7 +438,11 @@ function night(memory: string | null): { score: Score; trace: string[] } {
 }
 
 // ── Day ─────────────────────────────────────────────────────────────────────────────────────
-function day(file: string, memory: string | null): Score {
+function day(
+  file: string,
+  memory: string | null,
+  hidden: (id: string) => boolean = () => true,
+): Score {
   tracks.clear();
   const recs = loadRecs(file);
   const engine = newEngine(recs[0]!.T, memory);
@@ -435,14 +451,14 @@ function day(file: string, memory: string | null): Score {
   /** bus → current labelled run (key and start), to find trips that start in the recording. */
   const run = new Map<string, { key: string; start: number | null }>();
   for (const r of recs) {
-    engine.ingest(fixesOf(r, lastTs, true));
+    engine.ingest(fixesOf(r, lastTs, hidden));
     const views = engine.views(r.T);
     const slim = slimUpstream(r.payload);
     if (!slim) continue;
     const labels = new Map<string, Label>();
     for (const v of slim.v) {
       const numero = numeroOf(v.r) ?? v.n;
-      if (!numero || r.T - v.t * 1000 > 180_000) continue;
+      if (!numero || !hidden(v.i) || r.T - v.t * 1000 > 180_000) continue;
       const t = v.p ? net.trajetoById.get(v.p) : undefined;
       const key = v.p ?? `l:${numero}`;
       const prev = run.get(v.l);
@@ -472,7 +488,7 @@ ${''.padEnd(22)} moving ${pc(s.movingShare)} of them: same ${pc(s.movingSame)} w
 const result: Record<string, Score> = {};
 const lines: string[] = [];
 const useMem = MEMORY === 'server';
-if (ONLY !== 'day' && ONLY !== 'day-a') {
+if (ONLY !== 'day' && ONLY !== 'day-a' && ONLY !== 'half') {
   const mem = useMem ? serverMemory([DAY_A, DAY_B]) : null;
   if (mem) {
     const entries = Object.keys((JSON.parse(mem) as { m: object }).m).length;
@@ -492,11 +508,11 @@ if (ONLY !== 'day' && ONLY !== 'day-a') {
   if (n.score.wrongExamples.length) lines.push(`  wrong: ${n.score.wrongExamples.join('; ')}`);
   if (TRACE || flag('buses') !== null) lines.push(...n.trace);
 }
-if (ONLY !== 'night') {
+if (ONLY !== 'night' && ONLY !== 'half') {
   result.day_a_cold = day(DAY_A, null);
   lines.push(fmt('day a, cold', result.day_a_cold));
 }
-if (ONLY !== 'night' && ONLY !== 'day-a') {
+if (ONLY !== 'night' && ONLY !== 'day-a' && ONLY !== 'half') {
   result.day_b_cold = day(DAY_B, null);
   lines.push(fmt('day b, cold', result.day_b_cold));
   if (useMem) {
@@ -508,6 +524,13 @@ if (ONLY !== 'night' && ONLY !== 'day-a') {
         lines.push(`  wrong: ${result.day_b_memory.wrongExamples.join('; ')}`);
     }
   }
+}
+if (ONLY === null || ONLY === 'half') {
+  const mem = useMem ? readFileSync(join(HALF_DIR, 'memoria.json'), 'utf8') : null;
+  result.day_half = day(join(HALF_DIR, 'upstream.ndjson.gz'), mem, (id) => fnvNum(id) % 2 === 0);
+  lines.push(fmt('12-10, half hidden', result.day_half));
+  if (result.day_half.wrongExamples.length)
+    lines.push(`  wrong: ${result.day_half.wrongExamples.join('; ')}`);
 }
 if (JSON_OUT) {
   const round = (x: number) => (Number.isFinite(x) ? Math.round(x * 10000) / 10000 : null);

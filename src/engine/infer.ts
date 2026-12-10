@@ -21,6 +21,7 @@ import {
   INFER_INDEX_CELL_M,
   INFER_LINE_PRIOR,
   INFER_LINE_PRIOR_FULL_MS,
+  INFER_MEM_ASSIGN_M,
   INFER_MEMORY_MAX_AGE_MS,
   INFER_MISS,
   INFER_MOVE_MIN_M,
@@ -33,6 +34,7 @@ import {
   INFER_REANCHOR,
   INFER_RECENT_MS,
   INFER_RELEASE_MARGIN,
+  INFER_SERVICE_DAY_START_MS,
   INFER_STOP_BONUS,
   INFER_STALE_MS,
   INFER_STOP_TOL_M,
@@ -98,6 +100,8 @@ export interface InferParams {
   contTravelFrac: number;
   /** Share of acceptTravelM needed by the line this bus last reported (full line prior). */
   memTravelFrac: number;
+  /** Day rules only: travel after which the same-day remembered line is accepted (Infinity: never). */
+  memAssignM: number;
   /** Timetable penalty for a trajeto with no planned trip at this point now (0 disables). */
   ttOff: number;
   /** Timetable: how late (s, plus INFER_TT_LATE_FRAC of the planned time) a trip may run. */
@@ -130,6 +134,7 @@ export const DEFAULT_INFER_PARAMS: InferParams = {
   holdMisses: INFER_HOLD_MISSES,
   contTravelFrac: INFER_CONT_TRAVEL_FRAC,
   memTravelFrac: INFER_MEM_TRAVEL_FRAC,
+  memAssignM: INFER_MEM_ASSIGN_M,
   ttOff: INFER_TT_OFF,
   ttLateS: INFER_TT_LATE_S,
   ttDepBonus: INFER_TT_DEP_BONUS,
@@ -163,6 +168,8 @@ interface Cand {
   misses: number;
   /** Forward travel since the last (re-)anchor. */
   travelM: number;
+  /** `travelM` as of the last fix the feed still labelled this bus (0 after a re-anchor). */
+  labelledM: number;
   /** Index of the last stop credited with a dwell bonus. */
   stopIdx: number;
   /** The last scored fix matched only outside the forward window (continuity broken). */
@@ -195,7 +202,15 @@ export interface LineMemory {
   at: number;
   /** Share of the trajeto length reached at that fix (NaN when unmatched). */
   frac: number;
+  /**
+   * Metres the collector saw the bus travel on that line since the feed stopped reporting it
+   * (/api/memoria). Not persisted: it only describes the copy just fetched.
+   */
+  followedM?: number;
 }
+
+const serviceDay = (ms: number): number =>
+  Math.floor((ms + TIMETABLE_UTC_OFFSET_MS - INFER_SERVICE_DAY_START_MS) / 86_400_000);
 
 /** Per-vehicle inference state. */
 export interface InferState {
@@ -217,6 +232,8 @@ export interface InferState {
   recent: LineMemory | null;
   /** Night rules in force at the last update (priors are recomputed when it flips). */
   night: boolean;
+  /** Time of the last fix the feed gave this bus a trajeto or line. */
+  labelledT: number;
 }
 
 export function newInferState(): InferState {
@@ -233,6 +250,7 @@ export function newInferState(): InferState {
     accepted: null,
     recent: null,
     night: false,
+    labelledT: -Infinity,
   };
 }
 
@@ -362,6 +380,7 @@ function step(c: Cand, f: Obs, noneCost: number): boolean {
     c.uniq = 0;
     s -= INFER_REANCHOR;
     c.travelM = 0;
+    c.labelledM = 0;
     c.stopIdx = -1;
   } else if (c.distM !== null) {
     const len = c.traj.lengthM;
@@ -530,12 +549,14 @@ export class Inferrer {
     if (m) {
       if (m.trajetoId === trajeto.id && !Number.isFinite(frac)) {
         m.at = at;
+        delete m.followedM;
         return;
       }
       m.lineId = trajeto.lineId;
       m.trajetoId = trajeto.id;
       m.at = at;
       m.frac = frac;
+      delete m.followedM;
     } else {
       this.memory.set(vehicleId, { lineId: trajeto.lineId, trajetoId: trajeto.id, at, frac });
     }
@@ -604,6 +625,7 @@ export class Inferrer {
       mlng: 0,
       misses: 0,
       travelM: 0,
+      labelledM: 0,
       stopIdx: -1,
       reanchored: false,
       tt: 0,
@@ -614,7 +636,10 @@ export class Inferrer {
       uniq: 0,
     };
     // Backfill over the recent history so a late candidate is judged on the same window.
-    for (const h of st.hist) if (step(c, h, this.cur.noneCost) && !feed) this.timetable(c, h.t);
+    for (const h of st.hist) {
+      if (step(c, h, this.cur.noneCost) && !feed) this.timetable(c, h.t);
+      if (h.t <= st.labelledT) c.labelledM = c.travelM;
+    }
     st.cands.set(t.id, c);
     return c;
   }
@@ -654,6 +679,7 @@ export class Inferrer {
       progressPct: null,
       t: fix.transmittedAt,
     };
+    if (modeKey) st.labelledT = obs.t;
     if (st.last && obs.t - st.last.t > INFER_STALE_MS) {
       // Long silence: the old evidence says nothing about the current trip.
       st.hist.length = 0;
@@ -775,6 +801,15 @@ export class Inferrer {
       st.streak = 0;
       return this.result(st, feed);
     }
+    if (!night && !feed && !lineOnly) {
+      const mine = this.remembered(st, fix.id, obs.t);
+      if (mine) {
+        st.accepted = mine;
+        st.leader = mine;
+        st.streak = p.acceptStreak;
+        return this.result(st, feed);
+      }
+    }
     const top = ev(best);
     const margin = Math.min(top - second, top - st.none);
     // Less travel for the trip after an attributed one, and for the line this bus last reported
@@ -796,6 +831,26 @@ export class Inferrer {
     st.leader = best;
     if (!st.accepted && st.streak >= p.acceptStreak) st.accepted = best;
     return this.result(st, feed);
+  }
+
+  /**
+   * The candidate of the line this bus reported in this service day, once the bus follows it: it
+   * replaces no line or another one. Null while the accepted line already is the remembered one.
+   */
+  private remembered(st: InferState, vehicleId: string, nowMs: number): Cand | null {
+    const mem = this.memory.get(vehicleId);
+    if (!mem || serviceDay(mem.at) !== serviceDay(nowMs)) return null;
+    if (st.accepted && this.sameLine(st.accepted.traj.lineId, mem.lineId)) return null;
+    const needM = this.cur.memAssignM;
+    const seen = (mem.followedM ?? 0) >= needM;
+    let found: Cand | null = null;
+    for (const c of st.cands.values()) {
+      if (c.misses > 0 || c.reanchored || !this.sameLine(mem.lineId, c.traj.lineId)) continue;
+      // A candidate matched on this fix is within MATCH_MAX_OFFSET_M of its shape.
+      if (!seen && !(c.travelM - c.labelledM >= needM && ev(c) >= st.none)) continue;
+      if (!found || ev(c) > ev(found)) found = c;
+    }
+    return found;
   }
 
   /**
@@ -971,8 +1026,9 @@ export class Inferrer {
 
   /**
    * Merge the proxy's last-reported-line table (`GET /api/memoria`, src/realtime/memoria.ts):
-   * `{ t: epoch s, m: { vehicleId: [lineId, trajetoId | null, minutes before t] } }`. Newer
-   * entries win; unknown lines and malformed rows are skipped. A remembered line is only a prior.
+   * `{ t: epoch s, m: { vehicleId: [lineId, trajetoId | null, minutes before t, metres followed?] } }`.
+   * Newer entries win; unknown lines and malformed rows are skipped. A row's metres followed also
+   * apply to a newer entry of the same line (ours has the exact time, the row's whole minutes).
    */
   importServerMemory(json: string): void {
     let o: { t?: unknown; m?: unknown };
@@ -992,6 +1048,13 @@ export class Inferrer {
       rows[id] = [row[0], trajetoId, (o.t - row[2] * 60) * 1000, null];
     }
     this.importMemory(rows);
+    for (const [id, row] of Object.entries(o.m as Record<string, unknown>)) {
+      const mem = this.memory.get(id);
+      if (!mem || !rows[id] || !this.sameLine(mem.lineId, rows[id][0])) continue;
+      const followed = (row as unknown[])[3];
+      if (typeof followed === 'number') mem.followedM = followed;
+      else delete mem.followedM;
+    }
   }
 
   /** Recompute the priors of a vehicle's live candidates (after the memory changed). */
