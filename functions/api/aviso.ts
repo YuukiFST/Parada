@@ -42,7 +42,13 @@ export const onRequest = async ({ request, env }: PagesContext): Promise<Respons
     if (body.length > PEDIDO_MAX_BYTES) return json({ erro: 'pedido' }, 413);
   }
   const objeto = env.AVISOS!.get(env.AVISOS!.idFromName('avisos'));
+  // The object limits alerts per client address, which only this request carries.
+  const ip = request.headers.get('CF-Connecting-IP');
   return objeto.fetch(
-    new Request(url, { method: request.method, ...(body === null ? {} : { body }) }),
+    new Request(url, {
+      method: request.method,
+      headers: ip ? { 'CF-Connecting-IP': ip } : {},
+      ...(body === null ? {} : { body }),
+    }),
   );
 };

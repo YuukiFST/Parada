@@ -6,18 +6,20 @@ O aviso vale 2 horas, por ponto da linha (o padrão) ou por 3, 5 ou 10 minutos.
 ## Como funciona
 
 1. **No aparelho.** Ao ativar o aviso, o app pede a permissão de notificação, assina o push do navegador com a chave pública do servidor e calcula uma **cerca**: o trecho da linha (até 20 pontos, 900 m antes do alvo e 350 m depois) e a distância `alvoM` ao longo dele em que o aviso deve sair.
-   Por ponto, o alvo é o ponto escolhido (sugerido: cerca de 8 min antes do seu).
+   Por ponto, o alvo é o ponto escolhido; a lista diz quantos minutos antes do seu cada um fica, pelo ritmo medido de cada trecho (`/api/ritmo`) e, sem ele, pela tabela horária, e sugere o mais perto de 8 min.
    Por minutos, é onde o ônibus estará quando faltarem N min, já descontados 45 s de atraso típico da fonte (`LATENCIA_TIPICA_S`) e a velocidade do ônibus que vem.
 2. **No servidor.** `POST /api/aviso` guarda só o endereço da assinatura e a cerca, por até 2 horas.
    Um Durable Object (`worker/avisos.ts`, classe `Avisos`) acorda a cada 16 s **somente enquanto houver aviso**, lê a frota na fonte e dispara quando um ônibus, em duas leituras seguidas, avança e cruza o alvo.
-   Conta o ônibus de linha informada; sem linha, só como "provável", a até 50 m do trecho e a até 50° do sentido dele.
+   Conta o ônibus de linha informada.
+   Sem linha, ele só conta se a última linha que informou no dia for a do aviso (o coletor guarda essa tabela no D1), a até 50 m do trecho e a até 50° do sentido dele, e o aviso sai como "provável".
+   Sem o banco ou sem a tabela, ônibus sem linha não conta.
 3. **O push vai vazio** (RFC 8030, assinatura VAPID da RFC 8292, `Urgency: high`, `TTL: 120`): sem criptografia e sem texto.
 4. **No service worker** (`public/sw-notify.js`), ao receber o push, lê o texto que o app guardou no cache `parada-avisos`, pergunta ao servidor quais avisos dispararam (`GET /api/aviso?ids=`) e mostra a notificação: "O 205 está perto do seu ponto".
-   Se o servidor não responde ou não há texto guardado, mostra uma notificação genérica, porque o Safari revoga a assinatura de quem recebe push e não mostra nada.
+   Se o servidor não responde ou não há texto guardado, mostra uma notificação genérica, que não diz qual ônibus nem se a linha é provável, porque o Safari revoga a assinatura de quem recebe push e não mostra nada.
    Quando o ônibus só tem linha provável, o texto sai como "Linha provável" e "Previsão aproximada".
 
 O servidor não roda o motor de previsão: a posição e a previsão mostradas continuam sendo as do app.
-O aviso diz "perto do seu ponto", nunca minutos.
+O push mostrado diz "perto do seu ponto" ou "Está a caminho", nunca minutos.
 
 ## Casos sem suporte (A5)
 
@@ -37,7 +39,7 @@ Há um teste a cada 20 s por assinatura.
 
 ## Limites e custo
 
-- 5 avisos por aparelho e 150 no servidor; passando disso o app avisa que o aviso só chega com o Parada aberto.
+- 5 avisos por aparelho, 30 por endereço de rede (um `/64` no IPv6, só na memória, nunca guardado) e 150 no servidor; passando disso o app avisa que o aviso só chega com o Parada aberto.
 - No máximo 40 pushes por ciclo (o Worker tem 50 subpedidos, e um é a leitura da frota).
 - Um Durable Object ativo o dia todo gasta 5.400 alarmes por dia; sem aviso ele não acorda.
 - Só endereços de serviços de push de navegadores são aceitos (`enderecoPermitido`), para o servidor não virar um disparador de pedidos.
@@ -47,24 +49,31 @@ Há um teste a cada 20 s por assinatura.
 
 `pnpm eval:cerca --check` repete as gravações de `fixtures/live/` contra a cerca:
 
-- por ponto: 209 casos, 100 % disparam, 93 % a até 2 min do cruzamento, mediana de 48 s;
-- por 5 min: 220 casos, 99 % disparam, 96 % a até 2 min do cruzamento da cerca.
-  Contra os 5 min reais antes da chegada, 74 % ficam a até 2 min: o limite é a previsão do motor, não a cerca.
+- por ponto: 209 casos, 100 % disparam, 96 % a até 2 min do cruzamento, mediana de 48 s;
+- por 5 min: 220 casos, 99 % disparam, 98 % a até 2 min do cruzamento da cerca.
+  Contra os 5 min reais antes da chegada, 76 % ficam a até 2 min: o limite é a previsão do motor, não a cerca;
+- "provável", com as linhas das gravações escondidas: 319 avisos, 72 disparam, nenhum por ônibus de outra linha.
+  As gravações são curtas e quase não têm troca de linha no terminal, então esse zero não vale para o dia inteiro.
 
-Não medido: a taxa de aviso falso por ônibus sem linha ("provável"), a CPU real por ciclo na Cloudflare e a entrega em aparelhos reais.
+`node scripts/aviso/cpu.ts` mede o pior ciclo (150 avisos, 40 pushes) no Node: mediana perto de 2 ms e p99 perto de 7 ms nesta máquina.
 
-`node scripts/aviso/local.ts` roda o Worker e o Durable Object de verdade (workerd, sem conta) contra uma frota e um serviço de push de mentira e confere o push único, o cabeçalho VAPID, o 410, o limite por aparelho e os 50 avisos.
+Não medido: a CPU real por ciclo na Cloudflare e a entrega em aparelhos reais.
+
+`node scripts/aviso/local.ts` roda o Worker e o Durable Object de verdade (workerd, sem conta) contra uma frota e um serviço de push de mentira e confere o push único e vazio, o cabeçalho VAPID, o 410, os limites por aparelho e por endereço e os 50 avisos.
 
 ## Publicar
 
 O build do Cloudflare publica o Worker e o Durable Object (migração `avisos-v1` em `wrangler.jsonc`).
-Falta só o par de chaves, que fica de fora do repositório:
+Depois dele, com a conta da Cloudflare conectada ao Wrangler:
 
-1. `node scripts/aviso/gerar-chaves.ts` mostra `VAPID_PUBLICA` e `VAPID_PRIVADA`.
-2. `npx wrangler secret put VAPID_PUBLICA` e `npx wrangler secret put VAPID_PRIVADA`, colando cada valor.
-3. Abra o app, ative um aviso num ponto e toque em "Testar aviso" num Android e num iPhone instalado.
+1. `node scripts/aviso/gerar-chaves.ts` cria o par de chaves VAPID e o grava direto nos segredos do Worker.
+   A chave privada não aparece na tela nem vai para arquivo.
+2. `npx wrangler deploy -c coletor/wrangler.jsonc`, para o coletor passar a guardar a última linha de cada ônibus.
+3. Conferir a CPU: no painel, o p99 do coletor e do Durable Object `Avisos` abaixo de 8 ms (o limite é 10 ms).
+4. Num Android e num iPhone instalado, ativar um aviso num ponto e tocar em "Testar aviso".
 
 Sem as chaves, `GET /api/aviso` responde `disponivel: false` e o app mostra que o aviso só vale com o Parada aberto.
+Rodar o `gerar-chaves.ts` de novo troca as chaves.
 Trocar as chaves invalida as assinaturas feitas com as antigas: quem tem aviso ativo o refaz.
 
 ## Voltar atrás

@@ -6,17 +6,21 @@
  * It keeps only what it needs: the push endpoint and the fence, for at most 2 h; no position, no
  * name, no stop. A fired alert is remembered 10 min so the service worker can ask what fired.
  */
-import { passo, type Memoria } from '../src/aviso/cerca.ts';
+import { readText, serviceDay, textOf, TEXT, type D1, type LastLines } from '../coletor/banco.ts';
+import { passo, type Memoria, type UltimaLinha } from '../src/aviso/cerca.ts';
 import {
   AVISO_VALIDADE_MS,
   AVISOS_MAX,
   AVISOS_POR_ASSINATURA,
+  AVISOS_POR_CLIENTE,
+  chaveDoCliente,
   enderecoPermitido,
+  lerIds,
   lerPedidoAviso,
   lerPedidoTeste,
   type RespostaDisparados,
 } from '../src/aviso/protocolo.ts';
-import { enviarPush, type ChavesVapid } from '../src/aviso/vapid.ts';
+import { criarAssinador, enviarPush, type Assinador } from '../src/aviso/vapid.ts';
 import { UPSTREAM_URL } from '../src/realtime/proxy.ts';
 import { slimUpstream } from '../src/realtime/wire.ts';
 
@@ -33,6 +37,10 @@ interface DurableObjectState {
 export interface AvisosEnv {
   VAPID_PUBLICA?: string;
   VAPID_PRIVADA?: string;
+  /** The collector's database: the last line each bus reported today. */
+  BANCO?: D1;
+  /** Alerts one client address may hold, for a local test. */
+  AVISOS_POR_CLIENTE?: string;
   /** Another source of the fleet, for a local test; the app's own proxy source when unset. */
   FROTA_URL?: string;
   /** `host:port` of local push services allowed besides the browsers' own, for a local test. */
@@ -54,6 +62,8 @@ const DISPAROS_MS = 10 * 60_000;
 export const PUSHES_POR_CICLO = 40;
 const TENTATIVAS = 3;
 const TESTE_MIN_MS = 20_000;
+/** The collector writes the table once a minute. */
+const LINHAS_MS = 60_000;
 
 interface Registro {
   id: string;
@@ -82,11 +92,18 @@ export class Avisos {
   private memoria = new Map<string, Memoria>();
   private ultimaAtualizacao = 0;
   private ultimoTeste = new Map<string, number>();
+  /** Alert id → client; kept in memory only, so no address is ever stored. */
+  private clientes = new Map<string, string>();
+  private linhas: { lidasEm: number; dia: string; l: UltimaLinha } | null = null;
+  private assinar: Assinador | null = null;
 
-  constructor(
-    private readonly state: DurableObjectState,
-    private readonly env: AvisosEnv,
-  ) {
+  private readonly state: DurableObjectState;
+  private readonly env: AvisosEnv;
+
+  // No parameter properties: scripts/aviso/cpu.ts loads this file in Node, which only strips types.
+  constructor(state: DurableObjectState, env: AvisosEnv) {
+    this.state = state;
+    this.env = env;
     void state.blockConcurrencyWhile(async () => {
       this.avisos = (await state.storage.get<Record<string, Registro>>('avisos')) ?? {};
       this.disparados = (await state.storage.get<Record<string, Disparado>>('disparados')) ?? {};
@@ -97,9 +114,31 @@ export class Avisos {
     return (this.env.PUSH_LOCAL ?? '').split(',').filter(Boolean);
   }
 
-  private chaves(): ChavesVapid | null {
+  private assinador(): Assinador | null {
     const { VAPID_PUBLICA: publica, VAPID_PRIVADA: privada } = this.env;
-    return publica && privada ? { publica, privada } : null;
+    if (!publica || !privada) return null;
+    return (this.assinar ??= criarAssinador({ publica, privada }));
+  }
+
+  /**
+   * The last line each bus reported today, from the collector. Without the database or the table,
+   * no bus without a line counts.
+   */
+  private async ultimaLinha(agora: number): Promise<UltimaLinha> {
+    const dia = serviceDay(Math.floor(agora / 60_000));
+    if (this.linhas && this.linhas.dia === dia && agora - this.linhas.lidasEm < LINHAS_MS)
+      return this.linhas.l;
+    let l: UltimaLinha = new Map();
+    try {
+      const db = this.env.BANCO;
+      const text = db && textOf((await db.batch([readText(db, TEXT.lines)]))[0]);
+      const stored = text ? (JSON.parse(text) as LastLines) : null;
+      if (stored?.dia === dia) l = new Map(Object.entries(stored.l));
+    } catch (e) {
+      console.error(JSON.stringify({ rota: 'avisos', erro: String(e) }));
+    }
+    this.linhas = { lidasEm: agora, dia, l };
+    return l;
   }
 
   private async guardar(): Promise<void> {
@@ -109,11 +148,11 @@ export class Avisos {
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
-    const chaves = this.chaves();
-    if (!chaves) return json({ erro: 'indisponivel' }, 503);
+    const assinar = this.assinador();
+    if (!assinar) return json({ erro: 'indisponivel' }, 503);
 
     if (request.method === 'GET') {
-      const ids = (url.searchParams.get('ids') ?? '').split(',');
+      const ids = lerIds(url.searchParams.get('ids'));
       const out: RespostaDisparados = {
         disparados: ids.flatMap((id) => {
           const d = this.disparados[id];
@@ -127,6 +166,7 @@ export class Avisos {
       if (this.avisos[id]) {
         delete this.avisos[id];
         this.memoria.delete(id);
+        this.clientes.delete(id);
         await this.guardar();
       }
       return json({ ok: true });
@@ -140,7 +180,7 @@ export class Avisos {
       return json({ erro: 'pedido' }, 400);
     }
 
-    if (url.pathname.endsWith('/teste')) return this.testar(body, chaves, url.origin);
+    if (url.pathname.endsWith('/teste')) return this.testar(body, assinar, url.origin);
 
     const pedido = lerPedidoAviso(body, this.extras());
     if (!pedido) return json({ erro: 'pedido' }, 400);
@@ -150,6 +190,12 @@ export class Avisos {
       (a) => a.endpoint === pedido.endpoint && a.id !== pedido.id,
     );
     if (daAssinatura.length >= AVISOS_POR_ASSINATURA) return json({ erro: 'limite' }, 429);
+    const cliente = chaveDoCliente(request.headers.get('CF-Connecting-IP'));
+    const porCliente = Number(this.env.AVISOS_POR_CLIENTE) || AVISOS_POR_CLIENTE;
+    const doCliente = Object.keys(this.avisos).filter(
+      (id) => id !== pedido.id && this.clientes.get(id) === cliente,
+    );
+    if (cliente && doCliente.length >= porCliente) return json({ erro: 'limite' }, 429);
     if (!this.avisos[pedido.id] && Object.keys(this.avisos).length >= AVISOS_MAX)
       return json({ erro: 'cheio' }, 503);
     this.avisos[pedido.id] = {
@@ -160,13 +206,14 @@ export class Avisos {
       expiraEm: agora + (Number(this.env.VALIDADE_MS) || AVISO_VALIDADE_MS),
     };
     this.memoria.delete(pedido.id);
+    if (cliente) this.clientes.set(pedido.id, cliente);
     await this.guardar();
     await this.state.storage.setAlarm(agora + 1_000);
     return json({ ok: true, expiraEm: this.avisos[pedido.id]!.expiraEm });
   }
 
   /** "Testar aviso": the same push, now, so the rider sees the real path work. */
-  private async testar(body: unknown, chaves: ChavesVapid, origem: string): Promise<Response> {
+  private async testar(body: unknown, assinar: Assinador, origem: string): Promise<Response> {
     const pedido = lerPedidoTeste(body, this.extras());
     if (!pedido) return json({ erro: 'pedido' }, 400);
     const agora = Date.now();
@@ -175,7 +222,7 @@ export class Avisos {
     this.ultimoTeste.set(pedido.endpoint, agora);
     this.disparados[pedido.id] = { provavel: false, em: agora };
     await this.guardar();
-    const r = await enviarPush(pedido.endpoint, chaves, origem, Math.floor(agora / 1000));
+    const r = await enviarPush(pedido.endpoint, assinar, origem, Math.floor(agora / 1000));
     if (r !== 'enviado') {
       delete this.disparados[pedido.id];
       await this.guardar();
@@ -189,6 +236,7 @@ export class Avisos {
       if (a.expiraEm <= agora) {
         delete this.avisos[id];
         this.memoria.delete(id);
+        this.clientes.delete(id);
         mudou = true;
       }
     }
@@ -211,8 +259,8 @@ export class Avisos {
     }
     const ciclo = Number(this.env.CICLO_MS) || CICLO_MS;
     let proximo = ciclo;
-    const chaves = this.chaves();
-    if (!chaves) {
+    const assinar = this.assinador();
+    if (!assinar) {
       await this.guardar();
       return;
     }
@@ -235,10 +283,11 @@ export class Avisos {
         else if (corpo.updatedAt === this.ultimaAtualizacao) proximo = Math.min(REPETIR_MS, ciclo);
         else {
           this.ultimaAtualizacao = corpo.updatedAt;
+          const linhas = await this.ultimaLinha(agora);
           for (const a of esperando) {
             let m = this.memoria.get(a.id);
             if (!m) this.memoria.set(a.id, (m = new Map()));
-            const d = passo(a.cerca, m, corpo.v);
+            const d = passo(a.cerca, m, corpo.v, linhas);
             if (d) a.disparo = { provavel: d.provavel, tentativas: 0 };
           }
         }
@@ -257,7 +306,7 @@ export class Avisos {
         delete this.avisos[a.id];
         continue;
       }
-      const r = await enviarPush(a.endpoint, chaves, a.origem, Math.floor(Date.now() / 1000));
+      const r = await enviarPush(a.endpoint, assinar, a.origem, Math.floor(Date.now() / 1000));
       if (r === 'enviado') {
         this.disparados[a.id] = { provavel: a.disparo.provavel, em: Date.now() };
         delete this.avisos[a.id];

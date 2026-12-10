@@ -28,6 +28,12 @@ import { DirTag, LineBadge } from '../../common';
 import { Svg, type P } from '../../icons';
 import { startAlertWatch } from '../../../state/alertWatch';
 import { fenceFor, upstreamStops } from '../../../state/avisoCerca';
+import { VELOCIDADE_PADRAO_MS } from '../../../aviso/cerca';
+import { createPaceReader, type PaceBody } from '../../../realtime/ritmo';
+import { online } from '../../../state/app';
+import type { AppNetwork } from '../../../state/deps';
+import { dayTypeAt, pacePriorFor } from '../../../state/pace';
+import { saverOn } from '../../../state/saver';
 import {
   checkPushSupport,
   pushSupport,
@@ -149,7 +155,7 @@ function AlertRow({ net, a, groups }: { net: Network; a: StopAlert; groups: Grou
 /** One sentence per case a phone may be in (ROTEIRO A5): what the alert does here, and what to do about it. */
 const SUPPORT_TEXT: Record<PushSupport, string> = {
   verificando: 'Vendo se este aparelho recebe aviso com o Parada fechado…',
-  ok: 'Avisa mesmo com o Parada fechado e a tela bloqueada, por até 2 horas.',
+  ok: 'Avisa mesmo com o Parada fechado e a tela bloqueada, por até 2 horas. Para isso, o servidor do Parada guarda o trecho do aviso e o endereço de notificação deste aparelho até o aviso tocar ou vencer.',
   'ios-instalar':
     'No iPhone, o aviso com o Parada fechado só chega com o Parada na Tela de Início: toque em Compartilhar e em Adicionar à Tela de Início. Até lá, o aviso funciona com o Parada aberto e visível.',
   'ios-antigo':
@@ -182,6 +188,22 @@ const REGISTER_NOTE: Record<Exclude<RegisterResult, 'ok'>, string> = {
   erro: ' Não conseguimos registrá-lo no servidor: ele só chega com o Parada aberto.',
 };
 
+/** The collector's measured pace, asked only with this form open and never under the saver. */
+const paces = createPaceReader({
+  url: `${import.meta.env.BASE_URL}api/ritmo`,
+  dataVersion: String(import.meta.env.VITE_DATA_VERSION ?? ''),
+  fetch: (url) => fetch(url),
+  now: () => Date.now(),
+  paused: () => saverOn.peek() || !online.peek() || document.hidden,
+});
+
+/** Seconds per metre of the trajeto in today's timetable; 18 km/h without one. */
+function timetablePace(net: AppNetwork, trajetoId: string): number {
+  const tripMin = net.tripMinByTrajeto;
+  const pace = tripMin && pacePriorFor(net, tripMin, dayTypeAt(Date.now())).get(trajetoId);
+  return pace || 1 / VELOCIDADE_PADRAO_MS;
+}
+
 type Choice = 'ponto' | AlertLead;
 
 /** The "Me avise" form: line and direction, when to be told, "Ativar aviso" and "Testar aviso". */
@@ -191,7 +213,7 @@ export function AlertForm({
   groups,
   onDone,
 }: {
-  net: Network;
+  net: AppNetwork;
   stop: Stop;
   groups: Group[];
   onDone: (msg: string) => void;
@@ -199,7 +221,13 @@ export function AlertForm({
   const opts = optionsAt(net, stop, groups);
   const [pick, setPick] = useState<string>(() => opts[0]?.trajetoId ?? '');
   const chosen = opts.find((o) => o.trajetoId === pick) ?? opts[0];
-  const up = chosen ? upstreamStops(net, chosen.trajetoId, stop.id) : null;
+  const [pace, setPace] = useState<PaceBody | null>(null);
+  useEffect(() => {
+    if (chosen) void paces.read([chosen.lineId]).then(setPace);
+  }, [chosen?.lineId]);
+  const up = chosen
+    ? upstreamStops(net, chosen.trajetoId, stop.id, pace, timetablePace(net, chosen.trajetoId))
+    : null;
   // "Por ponto" is the default (staged `aviso_gatilho_padrao`); a stop too near the start of the
   // line has no stop before it to name, so 5 min (`aviso_faltar_min_padrao`) takes its place.
   const [picked, setChoice] = useState<Choice | null>(null);
@@ -245,7 +273,7 @@ export function AlertForm({
       if (!cerca) {
         note = ' Este ponto fica perto do começo da linha: o aviso só chega com o Parada aberto.';
       } else {
-        const r = await registerOnServer(alert, cerca);
+        const r = await registerOnServer(net, alert, cerca);
         note = r === 'ok' ? ' Vale por 2 horas, mesmo com o Parada fechado.' : REGISTER_NOTE[r];
       }
     }
@@ -323,7 +351,7 @@ export function AlertForm({
             >
               {up.stops.map((s) => (
                 <option key={s.stopId} value={s.stopId}>
-                  {s.nome}
+                  {`${s.nome} · ~${s.min}${NBSP}min antes`}
                   {s.stopId === up.suggested ? ' (sugerido)' : ''}
                 </option>
               ))}

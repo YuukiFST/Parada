@@ -17,6 +17,11 @@
  * The crossing instants are interpolated between recorded fixes on the whole trajeto, apart from
  * the fence's simplified stretch. Score: the share of fired alerts within 2 min of the target and the
  * share of buses whose alert never fired. `--check` fails under 80 % within 2 min (ROTEIRO A3).
+ *
+ * "provavel": "ponto" alerts (one every 1.5 km, set 10 min ahead) with every label hidden, so only the "linha provável" path can
+ * fire: a bus counts for the line it last reported at least `SEM_LINHA_S` earlier, as one that lost
+ * its label that long ago. Score: the share of fired alerts whose bus was in fact reporting another
+ * line at that read (reads where it reported none are left out). Information, not gated.
  */
 import { registerHooks } from 'node:module';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -176,6 +181,31 @@ const LEAD_MIN = 5;
 /** Alerts are set when the bus is this far (minutes of its own speed) from the stop. */
 const SET_AT_MIN = 10;
 
+/** How long before each read the hidden labels were last seen. */
+const SEM_LINHA_S = 300;
+
+/** The fence with every label hidden: whether it fired, and the line the firing bus really reported. */
+function replaySemLinha(
+  snaps: readonly Snap[],
+  cerc: import('../../src/aviso/cerca').Cerca,
+  from: number,
+  until: number,
+): { linha: string | null } | null {
+  const memo: import('../../src/aviso/cerca').Memoria = new Map();
+  const ultima = new Map<string, string>();
+  let seen = 0;
+  for (const sn of snaps) {
+    while (seen < snaps.length && snaps[seen]!.T <= sn.T - SEM_LINHA_S)
+      for (const r of snaps[seen++]!.rows) if (r.r) ultima.set(r.i, r.r);
+    if (sn.T < from) continue;
+    if (sn.T > until) break;
+    const hidden = sn.rows.map((r) => ({ ...r, r: null }));
+    const d = cerca.passo(cerc, memo, hidden, ultima);
+    if (d) return { linha: sn.rows.find((r) => r.i === d.veiculo)?.r ?? null };
+  }
+  return null;
+}
+
 function replay(
   snaps: readonly Snap[],
   cerc: import('../../src/aviso/cerca').Cerca,
@@ -204,6 +234,7 @@ interface Request {
   track: readonly Pt[];
 }
 const cases: Case[] = [];
+const provaveis: ({ linha: string | null; alerta: string } | null)[] = [];
 for (const path of files) {
   const requests: Request[] = [];
   const snaps = readRecording(path);
@@ -216,7 +247,22 @@ for (const path of files) {
       let doneUp = false;
       let doneMin = 0;
       let lastMinStop = -Infinity;
+      let lastProvavel = -Infinity;
       for (const stop of trajeto.stops) {
+        // Many more targets than the other modes: few buses give the history this one needs.
+        const upP = cerca.pontoSugerido(trajeto.stops, stop.distM, 8);
+        const crossP = upP && crossing(track, upP.distM);
+        const cP =
+          upP &&
+          crossP &&
+          upP.distM - lastProvavel > 1500 &&
+          crossP - SET_AT_MIN * 60 >= snaps[0]!.T + SEM_LINHA_S &&
+          cerca.construirCerca(trajeto.lineId, trajeto, upP.distM);
+        if (upP && crossP && cP) {
+          lastProvavel = upP.distM;
+          const p = replaySemLinha(snaps, cP, crossP - SET_AT_MIN * 60, crossP + 5 * 60);
+          provaveis.push(p && { linha: p.linha, alerta: trajeto.lineId });
+        }
         const arrive = crossing(track, stop.distM);
         if (arrive === null || stop.distM < 2500) continue;
 
@@ -320,7 +366,17 @@ const report = (['ponto', 'min5'] as const).map((mode) => {
   };
 });
 
-if (JSON_OUT) console.log(JSON.stringify(report));
+const disparados = provaveis.filter((p) => p !== null);
+const conhecidos = disparados.filter((p) => p.linha !== null);
+const provavel = {
+  mode: 'provavel',
+  cases: provaveis.length,
+  fired: disparados.length,
+  knownLine: conhecidos.length,
+  wrongLine: conhecidos.filter((p) => p.linha !== p.alerta).length,
+};
+
+if (JSON_OUT) console.log(JSON.stringify([...report, provavel]));
 else {
   for (const r of report)
     console.log(
@@ -329,6 +385,9 @@ else {
           ? `  (vs 5 min before arrival: ${r.endToEndWithin2minPct.toFixed(0)} % within 2 min)`
           : ''),
     );
+  console.log(
+    `provavel (labels hidden) cases ${provavel.cases}  fired ${provavel.fired}  by a bus of another line ${provavel.wrongLine} of ${provavel.knownLine} with a known line`,
+  );
 }
 if (CHECK && report.some((r) => !(r.cases >= 20 && r.within2minPct >= 80))) {
   console.error('cerca: under 80 % of alerts within 2 min of the target, or too few cases');

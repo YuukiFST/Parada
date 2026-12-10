@@ -123,13 +123,15 @@ export function clearRecents(kind: RecentKind): void;                    // "Lim
 The shell already records every line and stop view opened and drops ids the network no longer knows; tracks only read and clear.
 Trip destinations are a different list: `recents` in `src/state/trip.ts`.
 
-### Notifications (`src/state/notify.ts`, sessionStorage `parada:avisos`)
+### Notifications (`src/state/notify.ts`, localStorage `parada:avisos`)
 
 ```ts
-export const ALERT_TTL_MS = 3_600_000;
+export const ALERT_TTL_MS = 2 * 60 * 60_000;           // a "Me avise" alert at a stop
+export const LEAVE_TTL_MS = 60 * 60_000;               // the trip's leave-time alert
 export const ALERT_LEADS = [3, 5, 10] as const;  export type AlertLead = 3 | 5 | 10;
 export type NotifyPermission = 'default' | 'granted' | 'denied' | 'unsupported';
-export interface StopAlert { id: string; stopId: string; lineId: string; trajetoId: string; leadMin: AlertLead; createdAt: number; firedAt?: number }
+export type AlertTrigger = 'ponto' | 'minutos';
+export interface StopAlert { id: string; stopId: string; lineId: string; trajetoId: string; trigger: AlertTrigger; triggerStopId?: string; leadMin: AlertLead; server?: boolean; createdAt: number; firedAt?: number }
 export const notifyPermission: Signal<NotifyPermission>;
 export const alerts: Signal<readonly StopAlert[]>;
 export const alertsAt: (stopId: string) => StopAlert[];
@@ -139,10 +141,11 @@ export function addAlert(a: Omit<StopAlert, 'id' | 'createdAt' | 'firedAt'>): St
 export function cancelAlert(id: string): void;
 export function markFired(id: string, at?: number): void;
 export function expireAlerts(now?: number): void;
-export function notify(title: string, body: string, opts?: { tag?: string }): 'notification' | 'vibrate' | 'screen';
+export function notify(title: string, body: string, opts?: { tag?: string; url?: string }): Promise<'notification' | 'vibrate' | 'screen'>;
 ```
 
-When to fire is the caller's decision: a "confiável" prediction fires, an "aproximada" one says it may vary, an inferred line never fires.
+When to fire is the caller's decision: a "confiável" prediction fires, an "aproximada" one says it may vary, and a bus whose line was inferred fires worded "linha provável" only when no bus with a reported line is coming (owner's decision, 2026-12-09).
+With the app closed the server's fence fires instead (`docs/avisos.md`).
 
 ### Components
 
@@ -202,7 +205,7 @@ Must not touch the map (`src/map`, 1G), `StopView`, `VehicleView`, the shell fil
 
 Owns `src/ui/views/StopView.tsx`, new `src/ui/views/stop/Alert.tsx`, `src/ui/views/VehicleView.tsx`, `src/ui/styles/stop.css`, `e2e/specs/regression-toque-onibus.spec.ts` and new `e2e/specs/stop.spec.ts`.
 Consumes `Route` `stop` with `aPartir` (validated by `isClock`), `navigate(r, { replace: true })` for "Mais tarde", `LineChips` for the stop header, `MapCard` for the vehicle's top card, and the whole `src/state/notify.ts` API.
-Asks the notification permission only inside the "Ativar aviso" handler (`requestNotify`), shows "O aviso funciona com o Parada aberto…" under the form, never fires on an inferred line, and fires once (`markFired`).
+Asks the notification permission only inside the "Ativar aviso" handler (`requestNotify`), says under the form whether the alert arrives with Parada closed (`docs/avisos.md`), words an inferred line "linha provável", and fires once (`markFired`).
 Marks the stop and vehicle header blocks with `data-peek-end`.
 Writes CSS only to `stop.css`.
 Must not touch `LineView`, the shell files, `common.tsx` or `src/state/notify.ts` (ask 1A for a change).

@@ -55,22 +55,39 @@ async function importarChave({ publica, privada }: ChavesVapid): Promise<CryptoK
 
 /** JWT lifetime; the spec caps it at 24 h. */
 const JWT_VALIDADE_S = 12 * 3600;
+/** A cached JWT with less than this left is signed again. */
+const JWT_FOLGA_S = 3600;
 
-export async function cabecalhoVapid(
-  chaves: ChavesVapid,
-  endpoint: string,
-  assunto: string,
-  agoraS: number,
-): Promise<string> {
-  const claims = { aud: new URL(endpoint).origin, exp: agoraS + JWT_VALIDADE_S, sub: assunto };
-  const corpo = `${base64url(enc.encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' })))}.${base64url(enc.encode(JSON.stringify(claims)))}`;
-  // WebCrypto signs ECDSA as the 64-byte r||s that JWT ES256 asks for.
-  const sig = await crypto.subtle.sign(
-    { name: 'ECDSA', hash: 'SHA-256' },
-    await importarChave(chaves),
-    enc.encode(corpo),
-  );
-  return `vapid t=${corpo}.${base64url(new Uint8Array(sig))}, k=${chaves.publica}`;
+/** Gives the `Authorization` header of a push to `endpoint`. */
+export type Assinador = (endpoint: string, assunto: string, agoraS: number) => Promise<string>;
+
+/**
+ * Imports the key once and signs one JWT per push service (its audience), reused while it lasts: a
+ * Worker has little CPU, and the pushes of a cycle go to two or three services.
+ */
+export function criarAssinador(chaves: ChavesVapid): Assinador {
+  let chave: Promise<CryptoKey> | null = null;
+  const feitos = new Map<string, { exp: number; header: Promise<string> }>();
+  const assinar = async (claims: object): Promise<string> => {
+    const corpo = `${base64url(enc.encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' })))}.${base64url(enc.encode(JSON.stringify(claims)))}`;
+    // WebCrypto signs ECDSA as the 64-byte r||s that JWT ES256 asks for.
+    const sig = await crypto.subtle.sign(
+      { name: 'ECDSA', hash: 'SHA-256' },
+      await (chave ??= importarChave(chaves)),
+      enc.encode(corpo),
+    );
+    return `vapid t=${corpo}.${base64url(new Uint8Array(sig))}, k=${chaves.publica}`;
+  };
+  return (endpoint, assunto, agoraS) => {
+    const aud = new URL(endpoint).origin;
+    const k = `${aud} ${assunto}`;
+    let feito = feitos.get(k);
+    if (!feito || feito.exp - agoraS < JWT_FOLGA_S) {
+      const exp = agoraS + JWT_VALIDADE_S;
+      feitos.set(k, (feito = { exp, header: assinar({ aud, exp, sub: assunto }) }));
+    }
+    return feito.header;
+  };
 }
 
 export type ResultadoPush = 'enviado' | 'expirou' | 'erro';
@@ -84,7 +101,7 @@ export const PUSH_TTL_S = 120;
  */
 export async function enviarPush(
   endpoint: string,
-  chaves: ChavesVapid,
+  assinar: Assinador,
   assunto: string,
   agoraS: number,
   fetcher: typeof fetch = fetch,
@@ -93,10 +110,12 @@ export async function enviarPush(
     const res = await fetcher(endpoint, {
       method: 'POST',
       headers: {
-        Authorization: await cabecalhoVapid(chaves, endpoint, assunto, agoraS),
+        Authorization: await assinar(endpoint, assunto, agoraS),
         TTL: String(PUSH_TTL_S),
         Urgency: 'high',
       },
+      // Empty but present, so the request says `Content-Length: 0`: FCM answers 411 without it.
+      body: new Uint8Array(0),
     });
     await res.body?.cancel();
     if (res.status === 404 || res.status === 410) return 'expirou';

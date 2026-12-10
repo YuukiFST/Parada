@@ -175,7 +175,10 @@ test('"Por ponto" is the default; the alert is sent to the server as a fence and
   await openForm(page);
   await expect(panel(page).getByRole('radio', { name: 'Por ponto' })).toBeChecked();
   const picker = panel(page).getByRole('combobox');
-  await expect(picker).toContainText('(sugerido)');
+  // The suggested stop is the one about 8 min upstream, and each option says its own minutes.
+  await expect(picker.locator('option:checked')).toHaveText(
+    / · ~(6|7|8|9|10)\smin antes \(sugerido\)$/,
+  );
   await panel(page).getByRole('button', { name: 'Ativar aviso' }).click();
 
   await expect(
@@ -269,7 +272,7 @@ test('regression: a server that refuses leaves the alert working with Parada ope
   );
 });
 
-test('"Testar aviso" sends a real push and says when it arrived', async ({ page }) => {
+test('"Testar aviso" asks the server for a push and says when it arrived', async ({ page }) => {
   await phone(page);
   const srv = await server(page);
   await openForm(page);

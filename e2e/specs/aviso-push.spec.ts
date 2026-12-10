@@ -120,7 +120,8 @@ test('regression: a push the server cannot explain still shows a notification', 
   context,
 }) => {
   const worker = await controlled(page, context);
-  await save(page, []);
+  // With an alert saved, the phone still cannot say it was that one, or that the line was reported.
+  await save(page, [A]);
   await serverSays(context, 503);
   await push(worker);
   await expect

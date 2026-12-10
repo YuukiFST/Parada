@@ -5,8 +5,10 @@
  *
  * A bus fires the alert when two consecutive reads of it are on the stretch, advancing, and the
  * second is at or past the target while the first was before it. A bus the feed gives the alert's
- * line always counts; a bus with no line counts only when it kept to the stretch, heading along it
- * ("linha provável", worded so by the app). Pure module: no DOM, no Worker API; the replay
+ * line always counts; a bus with no line counts only when the last line it reported today (the
+ * collector's table, coletor/linhas.ts) is the alert's and it keeps to the stretch, heading along it
+ * ("linha provável", worded so by the app): without that table, any line's bus on a shared avenue
+ * would use up the alert. Pure module: no DOM, no Worker API; the replay
  * evaluation (scripts/eval/cerca.ts) runs this same code.
  */
 import { haversineM } from '../core/geo.ts';
@@ -54,6 +56,9 @@ export interface Disparo {
   /** Epoch seconds at which the bus crossed the target, interpolated between its two reads. */
   cruzouEm: number;
 }
+
+/** Bus id → the last line it reported today (feed line id). */
+export type UltimaLinha = ReadonlyMap<string, string>;
 
 /** Where each bus was on the stretch at its last read; one table per alert. */
 export type Memoria = Map<string, { s: number; t: number }>;
@@ -153,11 +158,12 @@ export function passo(
   cerca: Cerca,
   memoria: Memoria,
   leituras: readonly Leitura[],
+  ultimaLinha: UltimaLinha = new Map(),
 ): Disparo | null {
   const local = localizar(cerca.trecho);
   let achado: Disparo | null = null;
   for (const v of leituras) {
-    if (v.r !== null && v.r !== cerca.linha) continue;
+    if ((v.r ?? ultimaLinha.get(v.i)) !== cerca.linha) continue;
     const p = projetar(cerca.trecho, v.a, v.o, local);
     const prev = memoria.get(v.i);
     if (prev && v.t <= prev.t) continue;
@@ -296,20 +302,25 @@ export function alvoPorMinutos(
 }
 
 /**
- * The stop of the trajeto to be told at by default: the one `minAntes` minutes of an 18 km/h bus
- * before the rider's stop, never closer than 400 m. Null when no stop of the trajeto is that far
- * before it.
+ * The stop of the trajeto to be told at by default: the one whose time to the rider's stop is nearest
+ * `minAntes` minutes, never closer than 400 m. Without `segundosAte` the bus is taken to do 18 km/h.
+ * Null when no stop of the trajeto is that far before it.
  */
-export function pontoSugerido(
-  paradas: readonly { stopId: string; distM: number }[],
+export function pontoSugerido<P extends { stopId: string; distM: number }>(
+  paradas: readonly P[],
   paradaDistM: number,
   minAntes: number,
-): { stopId: string; distM: number } | null {
-  const ideal = paradaDistM - minAntes * 60 * VELOCIDADE_PADRAO_MS;
-  let best: { stopId: string; distM: number } | null = null;
+  segundosAte: (p: P) => number = (p) => (paradaDistM - p.distM) / VELOCIDADE_PADRAO_MS,
+): P | null {
+  let best: P | null = null;
+  let erro = Infinity;
   for (const p of paradas) {
     if (p.distM < 100 || p.distM > paradaDistM - 400) continue;
-    if (!best || Math.abs(p.distM - ideal) < Math.abs(best.distM - ideal)) best = p;
+    const e = Math.abs(segundosAte(p) - minAntes * 60);
+    if (e < erro) {
+      best = p;
+      erro = e;
+    }
   }
   return best;
 }

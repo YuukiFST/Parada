@@ -21,7 +21,7 @@ export interface Group {
   trajetoId: string;
   headsign: string;
   sentido: Sentido | undefined;
-  /** The engine inferred the line of these buses ("linha provável"): never live, never alerts. */
+  /** The engine inferred the line of these buses ("linha provável"): never live; an alert fired by one says so. */
   probable: boolean;
   buses: Bus[];
 }

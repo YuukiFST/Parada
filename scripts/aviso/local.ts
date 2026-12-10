@@ -117,6 +117,8 @@ interface Hit {
   ttl: string;
   urgency: string;
   bytes: number;
+  /** The header as sent: FCM refuses a POST without it. */
+  length: string | undefined;
   snapshot: number;
 }
 const hits: Hit[] = [];
@@ -145,6 +147,7 @@ const mock = createServer((req, res) => {
       ttl: String(req.headers.ttl ?? ''),
       urgency: String(req.headers.urgency ?? ''),
       bytes,
+      length: req.headers['content-length'],
       snapshot: next,
     });
     res.statusCode = name.startsWith('gone') ? 410 : name.startsWith('fail') ? 500 : 201;
@@ -178,6 +181,8 @@ const config = {
     PUSH_LOCAL: `127.0.0.1:${MOCK}`,
     CICLO_MS: '1000',
     VALIDADE_MS: '30000',
+    // Every request here comes from one address: just above the 50 alerts the load check sets.
+    AVISOS_POR_CLIENTE: '51',
   },
 };
 writeFileSync(join(dir, 'wrangler.jsonc'), JSON.stringify(config));
@@ -308,9 +313,11 @@ try {
     const f = fires[0];
     check('the alert pushed exactly once', fires.length === 1, `${fires.length} push(es)`);
     check(
-      'the push is empty, urgent, with a TTL',
-      !!f && f.bytes === 0 && f.urgency === 'high' && Number(f.ttl) > 0,
-      f ? `${f.bytes} bytes, TTL ${f.ttl}, Urgency ${f.urgency}` : 'no push',
+      'the push is empty with Content-Length 0, urgent, with a TTL',
+      !!f && f.bytes === 0 && f.length === '0' && f.urgency === 'high' && Number(f.ttl) > 0,
+      f
+        ? `${f.bytes} bytes, Content-Length ${f.length}, TTL ${f.ttl}, Urgency ${f.urgency}`
+        : 'no push',
     );
     // The bus reaches the target near snapshot 14 (from 2, 12 ahead, the target 100 m before it).
     check(
@@ -425,6 +432,21 @@ try {
       cerca: c3!.cerca,
     });
     check('a sixth alert on one phone is refused', limit.status === 429, `status ${limit.status}`);
+    const last = await post('/api/aviso', {
+      id: 'extra0002',
+      endpoint: endpoint('phone10'),
+      cerca: { ...c3!.cerca, linha: 'sem-onibus' },
+    });
+    const over = await post('/api/aviso', {
+      id: 'extra0003',
+      endpoint: endpoint('phone11'),
+      cerca: c3!.cerca,
+    });
+    check(
+      'past the limit of one address, a new phone there is refused',
+      last.ok && over.status === 429,
+      `51st ${last.status}, 52nd ${over.status}`,
+    );
     for (let i = 0; i < 40 && hits.length < 50; i++) await sleep(500);
     check(
       'all 50 pushed, one cycle apart at most',

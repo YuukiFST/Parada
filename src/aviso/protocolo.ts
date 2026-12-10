@@ -14,6 +14,11 @@ import { lerCerca, type Cerca } from './cerca.ts';
 export const AVISO_VALIDADE_MS = 2 * 3600_000;
 /** At most this many alerts per push subscription: a rider with more is not a rider. */
 export const AVISOS_POR_ASSINATURA = 5;
+/**
+ * At most this many alerts per client address, so one client cannot fill the server; high enough for
+ * the riders a mobile carrier puts behind one address.
+ */
+export const AVISOS_POR_CLIENTE = 30;
 /** At most this many alerts on the server; past it a new one is refused ("cheio"). */
 export const AVISOS_MAX = 150;
 /** The largest request body read. */
@@ -75,6 +80,10 @@ export function lerPedidoTeste(x: unknown, extras: readonly string[] = []): Pedi
   if (!idValido(id) || !enderecoPermitido(endpoint, extras)) return null;
   return { id, endpoint: endpoint as string };
 }
+
+/** The client an address belongs to: an IPv6 customer holds a whole /64. */
+export const chaveDoCliente = (ip: string | null): string | null =>
+  ip === null ? null : ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip;
 
 export const lerIds = (param: string | null): string[] =>
   (param ?? '')

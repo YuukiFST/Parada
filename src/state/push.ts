@@ -10,9 +10,9 @@
  */
 import { effect, signal, untracked } from '@preact/signals';
 import type { Cerca } from '../aviso/cerca';
+import type { Network } from '../core/types';
 import { fromBase64url } from '../aviso/vapid';
 import { savedText, type SavedText } from './avisoCerca';
-import { network } from './app';
 import { alerts, markFired, requestNotify, setServer, type StopAlert } from './notify';
 
 const API = `${import.meta.env.BASE_URL}api/aviso`;
@@ -144,9 +144,12 @@ export type RegisterResult = 'ok' | 'indisponivel' | 'limite' | 'erro';
  * Registers an alert on the server so it fires with Parada closed. Never throws: the alert it
  * leaves unregistered still works with Parada open.
  */
-export async function registerOnServer(a: StopAlert, cerca: Cerca): Promise<RegisterResult> {
-  const net = network.peek();
-  const text = net && savedText(net, a);
+export async function registerOnServer(
+  net: Network,
+  a: StopAlert,
+  cerca: Cerca,
+): Promise<RegisterResult> {
+  const text = savedText(net, a);
   if (!text) return 'erro';
   const server = await serverInfo();
   if (!server.disponivel || !server.chave) return 'indisponivel';

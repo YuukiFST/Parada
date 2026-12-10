@@ -60,13 +60,12 @@ async function askFired(ids) {
 async function showPush() {
   const saved = await readSaved();
   const fired = await askFired(saved.map((a) => a.id).slice(0, 6));
-  // Without an answer, the earliest alert is the likelier one; the text then claims nothing precise.
-  const hits = fired
-    ? fired.flatMap((f) => {
-        const a = saved.find((x) => x.id === f.id);
-        return a ? [{ a, probable: !!f.provavel }] : [];
-      })
-    : saved.slice(0, 1).map((a) => ({ a, probable: false }));
+  // Without an answer nothing says which alert fired, or whether its bus's line was only inferred:
+  // the general text claims neither.
+  const hits = (fired ?? []).flatMap((f) => {
+    const a = saved.find((x) => x.id === f.id);
+    return a ? [{ a, probable: !!f.provavel }] : [];
+  });
   if (hits.length === 0) {
     await self.registration.showNotification('Parada', {
       body: 'Um aviso seu pode ter chegado. Abra o Parada para ver os ônibus.',
