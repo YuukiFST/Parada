@@ -33,7 +33,13 @@ function viteBuild(outDir, env = {}) {
       '--logLevel',
       'error',
     ],
-    { cwd: ROOT, encoding: 'utf8', env: { ...process.env, ...env } },
+    {
+      cwd: ROOT,
+      encoding: 'utf8',
+      // vite.config.ts puts the commit id in the bundle, which moves the gzip sizes by tens of bytes
+      // from one commit to the next: a fixed one of the same length keeps the ±0 limits repeatable.
+      env: { ...process.env, VITE_APP_VERSION: '0.0.0 (0000000)', ...env },
+    },
   );
   if (r.status !== 0) throw new Error(`vite build failed:\n${r.stderr || r.stdout}`);
 }
