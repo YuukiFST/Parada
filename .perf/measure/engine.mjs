@@ -10,6 +10,8 @@
 //     the engine is not tuned on; a missing or null field is an error too.
 //   - `node scripts/eval/linha.ts --only=night --json`: line attribution of buses the feed reports
 //     without a line, on the night recording, against the committed operator labels.
+//   - `node scripts/eval/linha.ts --only=half --json`: the same by day, on the recording with half
+//     the reported lines hidden and the line memory served that morning.
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { INVARIANT_RECORDINGS, INVARIANTS } from '../metrics.mjs';
@@ -84,7 +86,13 @@ ${rp.out.slice(-1500)}`);
     throw new Error(`linha.ts exited ${ln.status}:
 ${ln.out.slice(-1500)}`);
   const night = fieldOf(JSON.parse(ln.stdout), ' (linha.ts)');
-  const pct = (path) => Math.round(night(path) * 10000) / 100;
+  const lh = exec(['scripts/eval/linha.ts', '--only=half', '--json']);
+  if (lh.status !== 0)
+    throw new Error(`linha.ts --only=half exited ${lh.status}:
+${lh.out.slice(-1500)}`);
+  const half = fieldOf(JSON.parse(lh.stdout), ' (linha.ts --only=half)');
+  const round = (x) => Math.round(x * 10000) / 100;
+  const pct = (path) => round(night(path));
   const pos = (q) => field(`position_render.trajeto_engine.held_out.${q}`);
   const eta = (label) => field(`eta.${label}.engine.held_out.p90`);
   return {
@@ -102,6 +110,9 @@ ${ln.out.slice(-1500)}`);
     infer_night_same_line_pct: pct('night.same'),
     infer_night_wrong_line_pct: pct('night.wrong'),
     infer_night_zero_line_pct: pct('night.lineSnapsZero'),
+    infer_day_same_line_pct: round(half('day_half.same')),
+    infer_day_wrong_line_pct: round(half('day_half.wrong')),
+    infer_day_zero_line_pct: round(half('day_half.lineSnapsZero')),
     ...invariants,
   };
 }

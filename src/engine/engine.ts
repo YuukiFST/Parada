@@ -89,7 +89,8 @@ export interface EngineWithModel extends Engine {
   trajetoOf(vehicleId: string): { trajetoId: string | null; inferred: boolean } | null;
   /**
    * Merge the proxy's last-reported-line table (the body of `GET /api/memoria`). Each entry is a
-   * prior for that bus's line when the feed reports none; it never labels a bus by itself.
+   * prior for that bus's line when the feed reports none; by day, one from the same service day
+   * labels the bus once it follows that line (INFER_MEM_ASSIGN_M).
    */
   importLineMemory(json: string): void;
   /**

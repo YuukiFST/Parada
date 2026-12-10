@@ -88,6 +88,11 @@ export const METRICS = [
   { id: 'engine.infer_night_same_line_pct', unit: '%', better: 'higher', floor: 0 },
   { id: 'engine.infer_night_wrong_line_pct', unit: '%', better: 'lower', floor: 0 },
   { id: 'engine.infer_night_zero_line_pct', unit: '%', better: 'lower', floor: 0 },
+  // The same three by day (fixtures/live/2026-12-10-dia, half the reported lines hidden and
+  // scored against them, with that morning's /api/memoria).
+  { id: 'engine.infer_day_same_line_pct', unit: '%', better: 'higher', floor: 0 },
+  { id: 'engine.infer_day_wrong_line_pct', unit: '%', better: 'lower', floor: 0 },
+  { id: 'engine.infer_day_zero_line_pct', unit: '%', better: 'lower', floor: 0 },
   // data — bytes over the wire per five-minute rider session (measure/data.mjs). One sample per
   // invocation; the floor absorbs one poll more or less landing inside the five minutes.
   ...[
