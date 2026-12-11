@@ -332,7 +332,8 @@ export function openTab(t: Tab): void {
   const next = TAB_ROOT[t];
   const atRoot = cur.view === t && !(cur.view === 'stops' && cur.categoria);
   const field = fieldOf(next);
-  if (atRoot && !peekQuery(field)) return;
+  // Already there, unless a link still waiting for the network would take the screen next.
+  if (atRoot && !pendingUrl && !peekQuery(field)) return;
   if (field) setQuery(field, '');
   navigate(next, { replace: isTabRoot(cur) });
 }
