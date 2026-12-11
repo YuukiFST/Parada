@@ -46,7 +46,8 @@ const DRAG_SLOP = 6;
  * to half. A full sheet still ends under a short view's last row, so the map keeps the rest.
  */
 export function openingSnap(view: Route['view'], current: Snap): Snap {
-  if (view === 'lines' || view === 'settings' || view === 'choose' || view === 'favs') return 'full';
+  if (view === 'lines' || view === 'settings' || view === 'choose' || view === 'favs')
+    return 'full';
   if (view === 'line' || view === 'vehicle') return 'peek';
   if (view === 'stop') return 'half';
   return current === 'peek' ? 'half' : current;
