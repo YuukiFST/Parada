@@ -208,7 +208,7 @@ export interface LineMemory {
    */
   followedM?: number;
   /** Direction of those metres; unset when the collector could not tell. */
-  followedWay?: Sentido;
+  followedWay?: Sentido | undefined;
 }
 
 const serviceDay = (ms: number): number =>
