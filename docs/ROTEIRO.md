@@ -119,7 +119,7 @@ Dali, estas são as perguntas de todo dia e o que elas custam hoje:
 | Pergunta | Hoje | Com T1 a T5 e T10 |
 | --- | --- | --- |
 | Quando passa o meu ônibus no meu ponto? | 1 toque no ponto e uma nova consulta; 2 toques se a lista não couber no painel recolhido | 0 toque |
-| Quando saio de casa para o trabalho? | 2 toques para a lista (Ir para, Trabalho), 3 para "Saia em N min" | 0 toque |
+| Quando saio de casa para o trabalho? | 2 toques para a lista (Ir para, Trabalho), 3 para os horários do ônibus | 0 toque |
 | Me avise quando faltarem N min | 3 toques no mínimo (ponto, Me avise, Ativar aviso), até 5 com outra linha e outro prazo | 1 toque |
 | Onde está o meu ônibus de volta? | 2 toques (linha, Volta) | 1 toque |
 
@@ -239,7 +239,8 @@ Dali, estas são as perguntas de todo dia e o que elas custam hoje:
 
 - **Ganho:** a pergunta real da manhã é quando sair, não quando o ônibus passa.
 - **Como:** ao salvar o trajeto, guardar o tempo a pé até o ponto: o da viagem planejada, ou o que a pessoa informar (2, 5, 8 ou 12 min).
-  O cartão mostra "Saia em 6 min" só a partir de ônibus com linha informada, e "Saia às 06:40, programado" nos outros casos, como `leaveOf` (`src/ui/trip/leave.ts`) já faz na viagem.
+  O cartão mostra "Saia em 6 min" só a partir de ônibus com linha informada, e "Saia às 06:40, programado" nos outros casos.
+  A viagem já teve esse texto e ele saiu, porque as gravações não provam a hora de sair (`docs/avaliacao-previsoes.md`, "Hora de sair"): só fazer com essa prova.
   Se não der tempo para o primeiro ônibus, usar o seguinte.
   Mover a regra para `src/state`, para não baixar o chunk do planejador (24.061 B) na abertura.
 - **Custo:** M.

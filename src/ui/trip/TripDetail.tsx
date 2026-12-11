@@ -44,7 +44,7 @@ import {
   dirClass,
   etaLabel,
 } from '../common';
-import { leaveMin, leaveNow, leaveOf, type Leave } from './leave';
+import { leaveOf, type Leave } from './leave';
 import { liveOf, tripRange, type Point } from './planner';
 import {
   LaterHoliday,
@@ -393,7 +393,11 @@ export function TripDetail({
             Acompanhar viagem
           </button>
         ) : null;
-        return leave ? <LeaveBlock leave={leave} now={now} extra={followBtn} /> : followBtn;
+        return leave || (lineNo && followBtn) ? (
+          <LeaveBlock leave={leave} extra={followBtn} />
+        ) : (
+          followBtn
+        );
       })()}
       {follow.denied && (
         <p class="hint">Sem permissão de localização: o acompanhamento precisa dela.</p>
@@ -451,60 +455,37 @@ function factsText(live: LiveItinerary, lo: number, hi: number): string {
 // ---------------------------------------------------------------- leave time
 
 /**
- * "Saia em 6 min para pegar o 103" (live bus with a reported line), "Saia às 23:15 …" with the
- * `Planned` face, or "Saia por volta de 23:31 … · linha provável". No alert: recordings do
- * not show it telling the rider at the right moment (docs/avaliacao-previsoes.md, "Hora de sair").
+ * "Saia às 23:15 para pegar o 103" with the `Planned` face, or "Saia por volta de 23:31 … · linha
+ * provável". Nothing for a live bus, and no alert (`leave.ts`).
  */
 function LeaveBlock({
   leave,
-  now,
   extra,
 }: {
-  leave: Leave;
-  now: number;
+  leave: Leave | null;
   /** "Acompanhar viagem". */
   extra: JSX.Element | null;
 }) {
-  const due = leaveNow(leave, now);
-  const trust = leave.kind === 'live' ? trustOf(leave.d) : null;
-
-  const badge = <span translate={false}>{leave.lineNumber}</span>;
-  let line;
-  if (leave.kind === 'live')
-    line = due ? (
-      <>Saia agora para pegar o {badge}</>
-    ) : (
-      <>
-        Saia em {leaveMin(leave.inS)}
-        {NBSP}min para pegar o {badge}
-      </>
-    );
-  else if (leave.kind === 'planned')
-    line = (
-      <>
-        Saia {leave.tomorrow ? 'amanhã ' : ''}às <PlannedAt ms={leave.atMs} /> para pegar o {badge}
-      </>
-    );
-  else
-    line = (
-      <>
-        Saia por volta de {clockText(leave.atMs)} para pegar o {badge}
-      </>
-    );
-  const tag =
-    leave.kind === 'planned'
-      ? 'programado'
-      : leave.kind === 'provavel'
-        ? 'linha provável'
-        : trust && trust.level !== 'alta'
-          ? 'previsão aproximada, pode variar'
-          : 'ao vivo';
-
+  const badge = <span translate={false}>{leave?.lineNumber}</span>;
   return (
     <div class="leave">
-      <p class="leave-line num">
-        {line} <span class="muted leave-tag">· {tag}</span>
-      </p>
+      {leave && (
+        <p class="leave-line num">
+          {leave.kind === 'planned' ? (
+            <>
+              Saia {leave.tomorrow ? 'amanhã ' : ''}às <PlannedAt ms={leave.atMs} /> para pegar o{' '}
+              {badge}
+            </>
+          ) : (
+            <>
+              Saia por volta de {clockText(leave.atMs)} para pegar o {badge}
+            </>
+          )}{' '}
+          <span class="muted leave-tag">
+            · {leave.kind === 'planned' ? 'programado' : 'linha provável'}
+          </span>
+        </p>
+      )}
       <div class="leave-actions">{extra}</div>
     </div>
   );
@@ -524,7 +505,7 @@ function WaitStep({
   leg: RideLeg;
   k: number;
   departures: ReturnType<typeof liveOf>['rides'][number]['departures'] | undefined;
-  /** The walk ahead, routed when traced: the buses listed leave time for it, as "Saia em" does. */
+  /** The walk ahead, routed when traced: the buses listed leave time for it. */
   walkS: number;
   cls: string;
   cur: 'step' | undefined;

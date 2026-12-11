@@ -2,31 +2,26 @@
  * When to leave for a trip's first bus (docs/design/r4/LACUNAS-PONTOOS.md, 3.e item 2).
  * Owner rules (2026-12-05):
  *
- * - "Saia em N min" only from a live bus whose line was reported (`ao-vivo` departures, which
- *   never hold an inferred-line bus); otherwise the planned time, "Saia às 23:15", as `Planned`.
+ * - Nothing for a live bus: recordings do not show "Saia em N min" telling the rider at the right
+ *   moment (docs/avaliacao-previsoes.md, "Hora de sair").
+ * - On the timetable, the planned time, "Saia às 23:15", as `Planned`.
  * - A bus on an inferred line gives at most "Saia por volta de 23:31" with "linha provável".
- * - No alert for it: recordings do not show it telling the rider at the right moment
- *   (docs/avaliacao-previsoes.md, "Hora de sair").
+ * - No alert for any of them.
  */
-import type { Itinerary, LiveDeparture, LiveItinerary } from '../../plan';
+import type { Itinerary, LiveItinerary } from '../../plan';
 import { ridesOf } from '../../state/plan';
 import { firstCatchable } from './shared';
 
 export type Leave =
-  /** Live bus with a reported line: leave in `inS` seconds (0 = now). */
-  | { kind: 'live'; inS: number; atMs: number; lineNumber: string; d: LiveDeparture }
   /** On the timetable (tonight or a later service): leave at `atMs`, a planned time. */
   | { kind: 'planned'; atMs: number; tomorrow: boolean; lineNumber: string }
   /** A bus on an inferred line: about `atMs`, "linha provável". */
   | { kind: 'provavel'; atMs: number; lineNumber: string };
 
-/** Under this, "Saia agora" (a minute is the smallest unit the line says). */
-const NOW_S = 60;
-
 /**
  * When to leave for the first ride, from the walk to its boarding stop (`walkS`, the routed walk
- * when traced, else the estimate). Null for walking, when the bus is already missed or when there
- * is no departure to rest on.
+ * when traced, else the estimate). Null for walking, for a live bus, when the bus is already missed
+ * or when there is no departure to rest on.
  */
 export function leaveOf(
   it: Itinerary,
@@ -43,18 +38,8 @@ export function leaveOf(
   }
   // The routed walk may be longer than the estimate `catchable` used: the bus must wait for it too.
   const f = firstCatchable(live.rides[0]?.departures, walkS);
-  if (!f) return null;
-  if (f.kind === 'live') {
-    const inS = f.d.earliestS - walkS;
-    return { kind: 'live', inS, atMs: now + inS * 1000, lineNumber, d: f.d };
-  }
+  if (!f || f.kind === 'live') return null;
   if (f.kind === 'provavel')
     return { kind: 'provavel', atMs: now + (f.d.earliestS - walkS) * 1000, lineNumber };
   return { kind: 'planned', atMs: f.d.atMs - walkS * 1000, tomorrow: false, lineNumber };
 }
-
-/** Whole minutes left before leaving, rounded down (leaving early is safe, late is not). */
-export const leaveMin = (inS: number): number => Math.floor(inS / 60);
-
-export const leaveNow = (l: Leave, now: number): boolean =>
-  l.kind === 'live' ? l.inS < NOW_S : l.atMs - now < NOW_S * 1000;

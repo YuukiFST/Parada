@@ -249,7 +249,7 @@ Must not touch `src/state`, `src/ui` or `common.tsx`.
 Owns `src/ui/trip/TripDetail.tsx` and new `src/ui/trip/leave.ts`.
 Consumes `notify` and `notifyPermission` from `src/state/notify.ts`, for "Desça no próximo ponto".
 The leave-time alert was removed on 2026-12-10: see "Hora de sair" in `docs/avaliacao-previsoes.md`.
-Says "Saia em N min" only from a live bus whose line was reported, else "Saia às HH:MM" with the `Planned` face.
+Says "Saia às HH:MM" with the `Planned` face on the timetable, and no leave time for a live bus: "Saia em N min" was removed on 2026-12-11 for the same reason.
 Writes CSS only to `src/ui/styles/plan.css`, under a `.leave-` prefix.
 Owns no e2e spec yet; it adds `e2e/specs/leave.spec.ts`.
 Must not touch `src/ui/trip/Choose.tsx` (1A changed it for the per-field query), `src/plan` or the shell files.
