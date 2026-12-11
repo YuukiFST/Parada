@@ -5,6 +5,8 @@
  * hidden or opened (or brought back to the screen) under 5 s ago, else the next time it is hidden.
  * Coming back to the screen also asks for the new version: a phone's recent apps keep the page.
  */
+import { screenNotice } from './notice';
+
 const FRESH_MS = 5000;
 const CHECK_EVERY_MS = 60_000;
 /** Set just before the reload; the page it brings never reloads itself again. */
@@ -52,7 +54,13 @@ export function startSwUpdate(): void {
       performance.now() < FRESH_MS ||
       performance.now() - shownAt < FRESH_MS
     )
-      reload();
+      return reload();
+    // A slow download lands after the window: tell the rider, the switch comes when they leave.
+    screenNotice.value = {
+      title: 'Versão nova do Parada',
+      body: 'Ela entra quando você sair do app.',
+      at: Date.now(),
+    };
   });
   // The new version dropped a chunk this page still asks for: the view opens after the reload.
   addEventListener('vite:preloadError', reload);
