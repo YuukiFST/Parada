@@ -9,7 +9,6 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { warmUp } from '../../coletor/aquecer';
 import { TEXT, readText, textOf, writeText } from '../../coletor/banco';
 import { decodeMinute, encodeMinute } from '../../coletor/minuto';
 import { onRequest } from '../../functions/api/ritmo';
@@ -77,24 +76,21 @@ async function loadNodeModules(): Promise<void> {
 }
 
 /**
- * One cold run, in a child process: prints startup, warm-up and run milliseconds. The state of the
- * minute before comes from `stateFile`, since replaying it here would warm the code.
+ * One cold run, in a child process: prints startup and run milliseconds. The state of the minute
+ * before comes from `stateFile`, since replaying it here would warm the code.
  */
-export async function coldRun(stateFile: string, warm: boolean): Promise<void> {
+export async function coldRun(stateFile: string): Promise<void> {
   const state = JSON.parse(readFileSync(stateFile, 'utf8')) as ColdState;
   const { packed, trails, memory, minute } = state;
-  let start = performance.now();
+  const start = performance.now();
   const replay = startReplay(packed);
   const startup = performance.now() - start;
   await replay.deps.db.batch([
     writeText(replay.deps.db, TEXT.trails, trails),
     writeText(replay.deps.db, TEXT.memory, memory),
   ]);
-  start = performance.now();
-  if (warm) warmUp(replay.deps.roads);
-  const warmup = performance.now() - start;
   await loadNodeModules();
-  console.log(startup, warmup, await timed(replay, () => replay.minute(minute)));
+  console.log(startup, await timed(replay, () => replay.minute(minute)));
 }
 
 interface ColdState {
@@ -172,21 +168,19 @@ async function coldSamples(
     }
     await replay.minute(minute);
   }
-  for (const warm of [false, true]) {
-    const samples = files.map((file) => {
-      const code = `await import('./scripts/eval/aprendizado/hooks.mjs'); await (await import('./scripts/coletor/medir.ts')).coldRun(${JSON.stringify(file)}, ${warm})`;
-      const args = ['--no-warnings', '--input-type=module', '-e', code];
-      const out = execFileSync(process.execPath, args, { cwd: ROOT, encoding: 'utf8' });
-      return out.trim().split(' ').map(Number);
-    });
-    const start = at(
-      samples.map((s) => s[0]! + s[1]!),
-      0.5,
-    );
-    console.log(
-      `  isolate novo, ${warm ? 'com' : 'sem'} aquecimento: ${summary(samples.map((s) => s[2]!))}; início ${start.toFixed(0)} ms`,
-    );
-  }
+  const samples = files.map((file) => {
+    const code = `await import('./scripts/eval/aprendizado/hooks.mjs'); await (await import('./scripts/coletor/medir.ts')).coldRun(${JSON.stringify(file)})`;
+    const args = ['--no-warnings', '--input-type=module', '-e', code];
+    const out = execFileSync(process.execPath, args, { cwd: ROOT, encoding: 'utf8' });
+    return out.trim().split(' ').map(Number);
+  });
+  const start = at(
+    samples.map((s) => s[0]!),
+    0.5,
+  );
+  console.log(
+    `  isolate novo: ${summary(samples.map((s) => s[1]!))}; início ${start.toFixed(0)} ms`,
+  );
   rmSync(dir, { recursive: true });
 }
 

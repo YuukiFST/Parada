@@ -226,7 +226,7 @@ A fonte recebe 1.440 pedidos por dia, e não 5.400.
 Ler e reduzir a resposta custa 0,6 a 1,2 ms (p99 de até 3,3 ms), e casar os ônibus com linha custa 0,3 ms.
 Decodificar a rede e montar a geometria custa 70 ms, então isso roda no escopo global, que tem limite próprio de 1 s.
 Por isso o coletor é um Worker separado: o início lento não pode atrasar o passageiro.
-A CPU real no Cloudflare não foi medida, e é o primeiro passo da construção.
+No Cloudflare o coletor pronto passou dos 10 ms, e o minuto foi para um Durable Object (`coletor/README.md`, "CPU").
 
 **Espaço.**
 Guardando só posições novas, o gasto foi de 9 a 11 MB por dia no ritmo de 16 s, então 35 dias cabem em 500 MB.
@@ -268,7 +268,7 @@ Os valores por hora são simulados, porque ainda não há dias suficientes; se a
 | 0 | Rede atual e trajeto por linha e sentido (feito) | 0 ônibus em trajeto de outra linha ou sentido por id trocado | `engine.wrong_trajeto_pct` | S |
 | 1 | Medir o recém-aberto na catraca (medido; falta entrar em `.perf/baselines.json`) | Dois números: aquecido e recém-aberto | `engine.eta_open_10min_p90_s` | S |
 | 2 | Ligar o gravador, que já existe | 10 dias úteis | 95 % das atualizações publicadas | S |
-| 3 | Coletor no Cloudflare (código pronto em `coletor/`, falta publicar) | 7 dias seguidos, CPU p99 abaixo de 8 ms | `learn.coverage_pct` de 95 ou mais | M |
+| 3 | Coletor no Cloudflare (código pronto em `coletor/`, falta publicar) | 7 dias seguidos, CPU p99 do cron abaixo de 8 ms | `learn.coverage_pct` de 95 ou mais | M |
 | 4 | `scripts/learn.ts` e prova em dias separados | Tabela por horizonte, linha e faixa | "Vence" no placar, com 5 dias de teste | M |
 | 5 | Ritmo de agora (`/api/ritmo` pronto, falta o motor usar) | `/api/ritmo` em uso | `eta_open_10min_p90_s` 15 % melhor | M |
 | 6 | Perfil publicado por linha, junto com o ritmo de agora | Só trechos que venceram | "Vence" no placar; `data.*` | M |

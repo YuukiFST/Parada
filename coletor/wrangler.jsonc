@@ -17,5 +17,9 @@
       "migrations_dir": "migrations",
     },
   ],
+  // The minute's work runs in this object, not in the cron (README.md, "CPU"). SQLite-backed, the
+  // kind the free plan allows; it stores nothing.
+  "durable_objects": { "bindings": [{ "name": "COLETA", "class_name": "Coleta" }] },
+  "migrations": [{ "tag": "coleta-v1", "new_sqlite_classes": ["Coleta"] }],
   "observability": { "enabled": true },
 }

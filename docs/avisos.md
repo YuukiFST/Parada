@@ -78,7 +78,7 @@ Depois dele, com a conta da Cloudflare conectada ao Wrangler:
 1. `node scripts/aviso/gerar-chaves.ts` cria o par de chaves VAPID e o grava direto nos segredos do Worker.
    A chave privada não aparece na tela nem vai para arquivo.
 2. `npx wrangler deploy -c coletor/wrangler.jsonc`, para o coletor passar a guardar a última linha de cada ônibus.
-3. Conferir a CPU: no painel, o p99 do coletor e do Durable Object `Avisos` abaixo de 8 ms (o limite é 10 ms).
+3. Conferir a CPU: no painel, o p99 do Durable Object `Avisos` abaixo de 8 ms (folga para o limite de 10 ms), e a do coletor como no passo 5 de `coletor/README.md`.
 4. Num Android e num iPhone instalado, ativar um aviso num ponto e tocar em "Testar aviso".
 
 Sem as chaves, `GET /api/aviso` responde `disponivel: false` e o app mostra que o aviso só vale com o Parada aberto.
