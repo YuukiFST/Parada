@@ -180,6 +180,28 @@ Ajustando com A e provando em B, 82,2 % caem dentro, mas 12,9 % vêm antes do in
 A faixa muda com o dia: refaça a tabela quando houver dias úteis gravados.
 O `--check` usa as gravações do ajuste; ele pega mudança no motor, não prova a faixa em outro dia.
 
+## Hora de sair
+
+"Como chegar" diz "Saia em 6 min", mas não oferece aviso para essa hora.
+O aviso existiu e saiu em 2026-12-10: o dono só aceita aviso por tempo quando as gravações provam que ele toca na hora certa.
+
+Medido nas duas gravações de 2026-12-05 (45.076 previsões de 380 viagens, uma amostra por minuto), só com ônibus de linha informada.
+O aviso tocava quando o começo da faixa menos a caminhada ficava abaixo de 1 min; a espera é a hora em que o ônibus passou menos a hora em que o passageiro chegaria ao ponto.
+
+| Caminhada | Avisos | Ônibus já passou | Espera de 0 a 2 min | Espera acima de 5 min | Melhor janela de 2 min |
+| --------- | ------ | ---------------- | ------------------- | --------------------- | ---------------------- |
+| 2 min     | 3.398  | 6 %              | 53 %                | 5 %                   | 57 %                   |
+| 4 min     | 2.591  | 7 %              | 33 %                | 15 %                  | 41 %                   |
+| 6 min     | 1.898  | 7 %              | 23 %                | 26 %                  | 33 %                   |
+| 8 min     | 1.198  | 8 %              | 17 %                | 36 %                  | 28 %                   |
+| 10 min    | 814    | 8 %              | 15 %                | 39 %                  | 26 %                   |
+| 15 min    | 279    | 11 %             | 9 %                 | 53 %                  | 23 %                   |
+
+A última coluna é o máximo que um ajuste fixo do momento alcançaria, escolhido depois de ver os dados: mudar a antecedência não resolve.
+Com 6 min de caminhada, o ônibus estava entre 2,6 e 4,1 km do ponto quando o aviso tocava (80 % dos casos).
+As gravações são de um dia só, o mesmo do ajuste das faixas.
+Para saídas pela tabela horária, as gravações também não provam o momento.
+
 ## O que hoje pode enganar na tela
 
 - **Ônibus mudo há mais de 3 min:** resolvido, não gera mais previsão.

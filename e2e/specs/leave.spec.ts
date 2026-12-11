@@ -1,5 +1,5 @@
 /**
- * The trip detail's leave line and its alert (docs/design/r4/LACUNAS-PONTOOS.md, 3.e item 2 and
+ * The trip detail's leave line (docs/design/r4/LACUNAS-PONTOOS.md, 3.e item 2 and
  * scenario 7): at a fixed 23:40 with buses past the timetable, a same-night option exists, and the
  * leave line reads "Saia em" only for a live bus whose line was reported. Fake network and seeds
  * as in trip-night.spec.ts.
@@ -24,28 +24,12 @@ async function openOption(page: Page, query: string, line: string): Promise<void
   await expect(panel(page).getByRole('list', { name: 'Passo a passo' })).toBeVisible();
 }
 
-test('linha informada ao vivo: "Saia em N min" e o aviso pede permissão só ao ligar', async ({
-  page,
-}) => {
-  // A browser that has not been asked yet, and counts the asks; the rider then refuses.
-  await page.addInitScript(() => {
-    const w = window as unknown as { asked: number };
-    w.asked = 0;
-    let state = 'default';
-    Object.defineProperty(Notification, 'permission', { get: () => state, configurable: true });
-    Object.defineProperty(Notification, 'requestPermission', {
-      value: () => {
-        w.asked++;
-        state = 'denied';
-        return Promise.resolve(state);
-      },
-      configurable: true,
-    });
-  });
+// The owner's rule (2026-12-10): no time-based alert unless recordings prove it rings at the right
+// moment; the leave-time one did not (docs/avaliacao-previsoes.md, "Hora de sair").
+test('linha informada ao vivo: "Saia em N min", sem aviso de hora de sair', async ({ page }) => {
   await openOption(page, 'frota=1&de=ponto:5009&para=ponto:5013', '101');
   const line = panel(page).locator('.leave-line');
   await expect(line).toHaveText(/^Saia em \d+\s*min para pegar o 101 · ao vivo$/);
-  expect(await page.evaluate(() => (window as unknown as { asked: number }).asked)).toBe(0);
   // Standing at the stop, the rider is never told to leave later than the bus may come: "Saia em"
   // goes by the early end of the range beside it, not its middle.
   const [leaveIn, earliest] = await panel(page).evaluate((el) => [
@@ -54,13 +38,7 @@ test('linha informada ao vivo: "Saia em N min" e o aviso pede permissão só ao 
   ]);
   expect(leaveIn).toBeLessThanOrEqual(earliest!);
 
-  const alert = panel(page).getByRole('button', { name: 'Me avise na hora de sair' });
-  await alert.click();
-  await expect(alert).toHaveAttribute('aria-pressed', 'true');
-  expect(await page.evaluate(() => (window as unknown as { asked: number }).asked)).toBe(1);
-  await expect(panel(page).locator('#leave-note')).toHaveText(
-    /^O aviso funciona com o Parada aberto e visível, em qualquer tela do app; em segundo plano\s+ele não chega\. Sem permissão de notificação: o celular vibra e o aviso aparece na tela\.$/,
-  );
+  await expect(panel(page).getByRole('button', { name: /avis/i })).toHaveCount(0);
 });
 
 test('linha provável: nunca "Saia em", nunca aviso', async ({ page }) => {
@@ -68,9 +46,7 @@ test('linha provável: nunca "Saia em", nunca aviso', async ({ page }) => {
   const line = panel(page).locator('.leave-line');
   await expect(line).toHaveText(/^Saia por volta de \d\d:\d\d para pegar o 306 · linha provável$/);
   await expect(panel(page)).not.toContainText('Saia em');
-  await expect(panel(page).getByRole('button', { name: 'Me avise na hora de sair' })).toHaveCount(
-    0,
-  );
+  await expect(panel(page).getByRole('button', { name: /avis/i })).toHaveCount(0);
   await expect(panel(page).locator('.trip-facts')).toContainText('linha provável');
   await expect(panel(page).locator('.steps .eta')).toHaveCount(0);
   await expect(

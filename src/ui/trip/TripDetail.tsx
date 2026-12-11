@@ -16,8 +16,7 @@ import { clock, getEngine, network, online, schedules } from '../../state/app';
 import { safeLocalStorage } from '../../state/favorites';
 import { NBSP } from '../../state/format';
 import { locStatus, userPos, watchLocation } from '../../state/location';
-import { startAlertWatch } from '../../state/alertWatch';
-import { leaveAlert, notify, notifyPermission, requestNotify } from '../../state/notify';
+import { notify, notifyPermission } from '../../state/notify';
 import {
   distM,
   durationText,
@@ -32,7 +31,6 @@ import {
   type FollowState,
 } from '../../state/plan';
 import { frameTrip, tripAnnounce, tripDraw, tripLines, type TripDraw } from '../../state/trip';
-import { hrefFor, route } from '../../state/router';
 import { isInferred } from '../../state/vehicles';
 import {
   ConfidenceBars,
@@ -46,7 +44,7 @@ import {
   dirClass,
   etaLabel,
 } from '../common';
-import { alertable, leaveMin, leaveNow, leaveOf, type Leave } from './leave';
+import { leaveMin, leaveNow, leaveOf, type Leave } from './leave';
 import { liveOf, tripRange, type Point } from './planner';
 import {
   LaterHoliday,
@@ -56,7 +54,6 @@ import {
   isProvavel,
   laterText,
   metres,
-  onHoliday,
   plannedText,
   trustOf,
   TripFootnote,
@@ -451,11 +448,12 @@ function factsText(live: LiveItinerary, lo: number, hi: number): string {
   return `${durationText(lo, hi)} · ${between}`;
 }
 
-// ---------------------------------------------------------------- leave time and its alert
+// ---------------------------------------------------------------- leave time
 
 /**
  * "Saia em 6 min para pegar o 103" (live bus with a reported line), "Saia às 23:15 …" with the
- * `Planned` face, or "Saia por volta de 23:31 … · linha provável"; and "Me avise".
+ * `Planned` face, or "Saia por volta de 23:31 … · linha provável". No alert: recordings do
+ * not show it telling the rider at the right moment (docs/avaliacao-previsoes.md, "Hora de sair").
  */
 function LeaveBlock({
   leave,
@@ -464,35 +462,11 @@ function LeaveBlock({
 }: {
   leave: Leave;
   now: number;
-  /** "Acompanhar viagem", in the same row as the alert. */
+  /** "Acompanhar viagem". */
   extra: JSX.Element | null;
 }) {
-  // The alert lives app-wide (src/state/alertWatch.ts): it fires on any screen while Parada is
-  // open and visible; this block keeps its time current while the trip is on screen.
-  const key = hrefFor(route.value);
-  const set = leaveAlert.value;
-  const on = !!set && set.key === key;
-  const fired = on && !!set.firedAt;
-  const perm = notifyPermission.value;
-  const can = alertable(leave, now);
   const due = leaveNow(leave, now);
   const trust = leave.kind === 'live' ? trustOf(leave.d) : null;
-  const vary = trust ? trust.level !== 'alta' : onHoliday(leave.atMs);
-
-  useEffect(() => {
-    const cur = leaveAlert.peek();
-    if (!cur || cur.key !== key || cur.firedAt || leave.kind === 'provavel') return;
-    if (cur.atMs !== leave.atMs || cur.vary !== vary)
-      leaveAlert.value = { ...cur, atMs: leave.atMs, vary };
-  }, [key, leave.atMs, leave.kind, vary]);
-
-  const turn = () => {
-    if (on) return void (leaveAlert.value = null);
-    if (leave.kind === 'provavel') return;
-    leaveAlert.value = { key, atMs: leave.atMs, lineNumber: leave.lineNumber, vary };
-    startAlertWatch();
-    void requestNotify();
-  };
 
   const badge = <span translate={false}>{leave.lineNumber}</span>;
   let line;
@@ -531,33 +505,7 @@ function LeaveBlock({
       <p class="leave-line num">
         {line} <span class="muted leave-tag">· {tag}</span>
       </p>
-      <div class="leave-actions">
-        {(can || (on && !fired)) && (
-          <button
-            type="button"
-            class="btn leave-alert"
-            aria-pressed={on}
-            aria-label="Me avise na hora de sair"
-            aria-describedby={on ? 'leave-note' : undefined}
-            onClick={turn}
-          >
-            Me avise
-          </button>
-        )}
-        {extra}
-      </div>
-      {on && fired && <p class="hint">Aviso de saída enviado.</p>}
-      {on && !fired && (
-        <p class="hint" id="leave-note">
-          O aviso funciona com o Parada aberto e visível, em qualquer tela do app; em segundo plano
-          ele não chega.
-          {perm === 'granted'
-            ? ''
-            : perm === 'default'
-              ? ' Permita as notificações para receber o aviso.'
-              : ' Sem permissão de notificação: o celular vibra e o aviso aparece na tela.'}
-        </p>
-      )}
+      <div class="leave-actions">{extra}</div>
     </div>
   );
 }
