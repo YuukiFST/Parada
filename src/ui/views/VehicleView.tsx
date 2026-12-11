@@ -24,6 +24,7 @@ import { NBSP, ageAgo, formatAge, formatDistance } from '../../state/format';
 import { sheetSnap } from '../../state/layout';
 import { goBack } from '../../state/router';
 import { saverOn } from '../../state/saver';
+import { lineName } from '../../state/lines';
 import { headwayMin, nextPlanned } from '../../state/schedule';
 import { formatClock, localTime } from '../../state/time';
 import {
@@ -229,6 +230,20 @@ function Found({ net, v, now }: { net: Network; v: View; now: number }) {
             <span class="veh-name">
               <Fleet prefixo={v.fix.prefixo} />
             </span>{' '}
+            {/* The bus's line in the panel itself, not only in the card over the map. */}
+            <span class="veh-sub veh-line">
+              {vl.kind !== 'none' && vl.numero ? (
+                <span>
+                  {probable ? 'Linha provável' : 'Linha'}{' '}
+                  <span translate={false}>
+                    {vl.numero}
+                    {line && ` · ${lineName(line)}`}
+                  </span>
+                </span>
+              ) : (
+                <span>Sem linha informada</span>
+              )}
+            </span>{' '}
             <span class="veh-sub">
               {sentido && <DirTag sentido={sentido} />}{' '}
               {headsign && (
@@ -236,8 +251,6 @@ function Found({ net, v, now }: { net: Network; v: View; now: number }) {
                   para <span translate={false}>{headsign}</span>
                 </span>
               )}
-              {probable && <span class="tag-probable">linha provável</span>}
-              {vl.kind === 'none' && <span>sem linha informada</span>}
               {warning && <span class="warn-text">{warning}</span>}
             </span>
           </h2>

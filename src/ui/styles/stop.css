@@ -198,8 +198,8 @@
 
 /* ---------------------------------------------------------------- the bus */
 
-/* The peek: header, next stop, rail, stop passed and three figures. At 360 x 721 it leaves the map
-   340 px under the line card. */
+/* The peek: header with the bus's line, next stop, rail, stop passed and three figures. At 360 x 721
+   it leaves the map 334 px under the line card. */
 .veh {
   padding-bottom: var(--space-2);
   animation: view-in var(--dur-enter) var(--ease-out);
@@ -232,6 +232,13 @@
   font-size: var(--size-label-13);
   line-height: var(--lh-label-13);
   font-weight: var(--weight-medium);
+}
+/* The bus's line, one row: a long name ends in an ellipsis (the card over the map shows it whole). */
+.veh-line {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .veh-follow[aria-pressed='true'] {
   color: var(--dir-c-text);

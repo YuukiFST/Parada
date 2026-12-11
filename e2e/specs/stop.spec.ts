@@ -208,7 +208,9 @@ test('at rest, a bus shows its direction, next stop with its trust and the stop 
   test.skip(!isPhone(page), 'the resting height exists on phones only');
   await openApp(page, 'veiculo=v1000');
   const rest = panel(page).getByRole('region', { name: 'Este ônibus' });
-  await expect(rest.getByRole('heading', { level: 2 })).toHaveText(/^Carro\s\d+ (Ida|Volta) para /);
+  await expect(rest.getByRole('heading', { level: 2 })).toHaveText(
+    /^Carro\s\d+ Linha \S+ · .+ (Ida|Volta) para /,
+  );
   const handle = sheetHandle(page);
   for (let i = 0; i < 3 && !(await handle.getAttribute('aria-label'))?.includes('recolhido'); i++) {
     await handle.focus();

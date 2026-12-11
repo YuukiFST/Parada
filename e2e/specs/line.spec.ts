@@ -663,7 +663,9 @@ test('line 604: its card is one 56 px row, and a tapped bus tells where it is an
   );
   const foot = (await card(page).boundingBox())!;
   const sheet = (await page.locator('.panel.sheet').boundingBox())!;
-  expect(sheet.y - (foot.y + foot.height), 'map left free').toBeGreaterThanOrEqual(340);
+  // 334 px since the panel names the bus's line in one row of its own (owner, 2026-12-11: "Eu
+  // cliquei em um onibus mas não falou qual era a linha"), worth the 12 px of map.
+  expect(sheet.y - (foot.y + foot.height), 'map left free').toBeGreaterThanOrEqual(334);
 
   for (const text of [
     /Próximo ponto/,
