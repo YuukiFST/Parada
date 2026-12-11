@@ -118,11 +118,13 @@ export function remember(
       continue;
     }
     const [metres, way] = followed.get(id) ?? [0, undefined];
-    // `> 0` also drops a line with no trajeto, whose Math.max() of nothing is -Infinity.
+    // `<= 0` also drops a line with no trajeto, whose Math.max() of nothing is -Infinity.
     memory.m[id] =
-      metres > 0
-        ? [line, pattern, seen, metres, ...(way ? ([way] as const) : [])]
-        : [line, pattern, seen];
+      metres <= 0
+        ? [line, pattern, seen]
+        : way
+          ? [line, pattern, seen, metres, way]
+          : [line, pattern, seen, metres];
   }
   memory.at = at;
   return kept;
