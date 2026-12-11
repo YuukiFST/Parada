@@ -56,7 +56,7 @@ function step(
 }
 
 /** The most metres followed on one trajeto, and its direction: none when two directions tie. */
-function furthest(trajetos: readonly Trajeto[], on: Follow[5]): [number, Sentido?] {
+function furthest(trajetos: readonly Trajeto[], on: Follow[5]): [number, Sentido | undefined] {
   const metres = Math.max(...on.map(([, m]) => m));
   const ways = new Set(trajetos.filter((_, k) => on[k]?.[1] === metres).map((t) => t.sentido));
   return [Math.round(metres), ways.size === 1 ? [...ways][0] : undefined];
@@ -117,7 +117,7 @@ export function remember(
       delete memory.m[id];
       continue;
     }
-    const [metres, way] = followed.get(id) ?? [0];
+    const [metres, way] = followed.get(id) ?? [0, undefined];
     // `> 0` also drops a line with no trajeto, whose Math.max() of nothing is -Infinity.
     memory.m[id] =
       metres > 0
