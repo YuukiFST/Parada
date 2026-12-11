@@ -23,6 +23,21 @@ export { expect };
 
 export const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1280) < 900;
 
+/**
+ * Runs the installed fake clock (`page.clock.install` before opening) until `where` says `what`: the
+ * fake buses take minutes to get to a stop.
+ */
+export async function toldWhenTheBusArrives(
+  page: Page,
+  where: Locator,
+  what: RegExp,
+): Promise<void> {
+  await expect(async () => {
+    await page.clock.runFor(10_000);
+    await expect(where).toContainText(what, { timeout: 200 });
+  }).toPass({ timeout: 90_000, intervals: [50] });
+}
+
 /** The panel: a bottom sheet (`region`) on phones, a side panel (`complementary`) on desktop. */
 export const panel = (page: Page): Locator => page.getByLabel('Painel', { exact: true });
 /** The field of Linhas ("Buscar linha ou carro") or Pontos ("Buscar ponto, rua ou lugar"). */

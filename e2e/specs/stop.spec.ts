@@ -1,12 +1,20 @@
 /**
  * Track 1C, as a rider (docs/design/r4/LACUNAS-PONTOOS.md, §4 scenario 6 and the honesty cases of
  * scenario 3): a stop lists one row per line and direction with the next buses after it, "+1 h"
- * shifts only the timetable, "Me avise" sets and cancels an alert, fires it from a bus whose line
- * was reported and never from an inferred one; offline, nothing claims "ao vivo"; at rest, a bus
+ * shifts only the timetable, "Me avise" sets and cancels an alert, which fires when a bus of the line
+ * gets to the stop, worded "linha provável" when the line was inferred; offline, nothing claims "ao vivo"; at rest, a bus
  * shows its next stop with its trust and the stop it passed.
  */
 import type { Page } from '@playwright/test';
-import { expect, isPhone, openApp, panel, sheetHandle, test } from '../support/app.ts';
+import {
+  expect,
+  isPhone,
+  openApp,
+  panel,
+  sheetHandle,
+  test,
+  toldWhenTheBusArrives,
+} from '../support/app.ts';
 
 /** The fallback path the owner chose: no notification permission, so vibration and a screen notice. */
 async function denyNotifications(page: Page): Promise<void> {
@@ -75,14 +83,10 @@ test('"+1 h" shifts only the timetable and is kept in the URL', async ({ page })
   await expect(page).not.toHaveURL(/a_partir=/);
 });
 
-test('an alert set at 5 min shows its row and cancels', async ({ page }) => {
+test('an alert shows its row and cancels', async ({ page }) => {
   await denyNotifications(page);
   await openApp(page, 'ponto=5026&frota=120');
   await panel(page).getByRole('button', { name: 'Me avise' }).click();
-  // The default is "Por ponto", with the stop about 8 min before this one suggested.
-  await expect(panel(page).getByRole('radio', { name: 'Por ponto' })).toBeChecked();
-  await expect(panel(page).getByRole('combobox')).toContainText('(sugerido)');
-  await panel(page).getByRole('radio', { name: '5 min' }).check();
   await expect(
     panel(page).getByText(/^As notificações do Parada estão bloqueadas neste aparelho\./),
   ).toBeVisible();
@@ -90,30 +94,31 @@ test('an alert set at 5 min shows its row and cancels', async ({ page }) => {
   await line.check();
   await panel(page).getByRole('button', { name: 'Ativar aviso' }).click();
   const alerts = panel(page).getByRole('list', { name: 'Avisos neste ponto' });
-  await expect(alerts).toContainText(/Aviso: 205 para Várzea Grande, 5\smin antes/);
+  await expect(alerts).toContainText(/Aviso: 205 para Várzea Grande, quando chegar aqui/);
   await alerts.getByRole('button', { name: /^Cancelar aviso da linha 205/ }).click();
   await expect(alerts).toHaveCount(0);
 });
 
-test('an alert fires from a bus whose line was reported', async ({ page }) => {
+test('an alert fires when a bus whose line was reported gets to the stop', async ({ page }) => {
+  test.slow();
+  await page.clock.install();
   await denyNotifications(page);
   await stopAheadOf(page, 'v1000', 40);
   await panel(page).getByRole('button', { name: 'Me avise' }).click();
   await panel(page)
     .getByRole('radio', { name: /^101 para .* Ida$/ })
     .check();
-  await panel(page).getByRole('radio', { name: '10 min' }).check();
   await panel(page).getByRole('button', { name: 'Ativar aviso' }).click();
   // No permission: the screen notice (and vibration) carry it.
-  await expect(notice(page)).toContainText(
-    /O 101 (chega em \d+(\sa\s\d+)?\smin|está chegando)|Previsão aproximada/,
-  );
+  await toldWhenTheBusArrives(page, notice(page), /O 101 chegou em .+ Linha 101 para /);
   await expect(panel(page).getByRole('list', { name: 'Avisos neste ponto' })).toContainText(
     /Avisado às \d\d:\d\d/,
   );
 });
 
 test('an alert set at a stop fires while the rider is on another tab', async ({ page }) => {
+  test.slow();
+  await page.clock.install();
   await denyNotifications(page);
   await stopAheadOf(page, 'v1000', 40);
   const stopId = new URL(page.url()).searchParams.get('ponto')!;
@@ -133,8 +138,7 @@ test('an alert set at a stop fires while the rider is on another tab', async ({ 
             stopId: stop,
             lineId: trajeto.replace(/-[IV]$/, ''), // fake trajeto ids are <line>-I, <line>-V
             trajetoId: trajeto,
-            trigger: 'minutos',
-            leadMin: 10,
+            trigger: 'chegada',
             createdAt: Date.now(),
           },
         ]),
@@ -143,14 +147,14 @@ test('an alert set at a stop fires while the rider is on another tab', async ({ 
   );
   await openApp(page, 'aba=ajustes&frota=40');
   await expect(page).toHaveURL(/aba=ajustes/);
-  await expect(notice(page)).toContainText(
-    /O 101 (chega em \d+(\sa\s\d+)?\smin|está chegando)|Previsão aproximada/,
-  );
+  await toldWhenTheBusArrives(page, notice(page), /O 101 chegou em /);
   // Fetched for the alert, never drawn: Ajustes shows no bus on the map.
   await expect(page.locator('.maplibregl-map')).toHaveAttribute('data-onibus', '0');
 });
 
 test('regression: an alert on an inferred line fires worded "linha provável"', async ({ page }) => {
+  test.slow();
+  await page.clock.install();
   await denyNotifications(page);
   // With 16 buses, the only bus with a line on 306's Volta is v1015, whose line the engine infers.
   await stopAheadOf(page, 'v1015', 16);
@@ -161,13 +165,12 @@ test('regression: an alert on an inferred line fires worded "linha provável"', 
   await panel(page)
     .getByRole('radio', { name: /^306 para .* Volta$/ })
     .check();
-  await panel(page).getByRole('radio', { name: '10 min' }).check();
   await panel(page).getByRole('button', { name: 'Ativar aviso' }).click();
-  const alerts = panel(page).getByRole('list', { name: 'Avisos neste ponto' });
-  // The only bus coming has an inferred line, within 10 min: the alert fires, and says so.
-  await expect(notice(page)).toContainText(/^Linha provável: previsão aproximada/);
-  await expect(notice(page)).toContainText('A linha deste ônibus não foi informada');
-  await expect(alerts).toContainText(/Avisado às \d\d:\d\d/);
+  // The only bus coming has an inferred line: the alert fires when it gets here, and says so.
+  await toldWhenTheBusArrives(page, notice(page), /^Linha provável: o 306 chegou em /);
+  await expect(panel(page).getByRole('list', { name: 'Avisos neste ponto' })).toContainText(
+    /Avisado às \d\d:\d\d/,
+  );
 });
 
 test('offline, the stop and the bus never say "ao vivo"', async ({ page, context }) => {
@@ -266,8 +269,12 @@ test('regression: the arrivals come before "Como chegar aqui" and "Me avise", an
 test('with permission and a Notification constructor that throws (phones), the alert is shown by the service worker and opens the stop', async ({
   page,
 }) => {
+  test.slow();
+  await page.clock.install();
   await page.addInitScript(() => {
-    const w = window as unknown as { shown: { title: string; data: { url: string } }[] };
+    const w = window as unknown as {
+      shown: { title: string; data: { url: string }; icon: string; badge: string }[];
+    };
     w.shown = [];
     Object.defineProperty(Notification, 'permission', { get: () => 'granted' });
     window.Notification = Object.assign(
@@ -277,8 +284,9 @@ test('with permission and a Notification constructor that throws (phones), the a
       { permission: 'granted', requestPermission: () => Promise.resolve('granted') },
     );
     const fake = {
-      showNotification: (title: string, o: { data: { url: string } }) => {
-        w.shown.push({ title, data: o.data });
+      showNotification: (title: string, o: NotificationOptions & { badge: string }) => {
+        const data = o.data as { url: string };
+        w.shown.push({ title, data, icon: o.icon!, badge: o.badge });
         return Promise.resolve();
       },
     };
@@ -294,15 +302,25 @@ test('with permission and a Notification constructor that throws (phones), the a
   await panel(page)
     .getByRole('radio', { name: /^101 para .* Ida$/ })
     .check();
-  await panel(page).getByRole('radio', { name: '10 min' }).check();
   await panel(page).getByRole('button', { name: 'Ativar aviso' }).click();
-  await expect
-    .poll(() => page.evaluate(() => (window as unknown as { shown: unknown[] }).shown.length))
-    .toBe(1);
+  await expect(async () => {
+    await page.clock.runFor(10_000);
+    expect(
+      await page.evaluate(() => (window as unknown as { shown: unknown[] }).shown.length),
+    ).toBe(1);
+  }).toPass({ timeout: 90_000, intervals: [50] });
   const shown = await page.evaluate(
-    () => (window as unknown as { shown: { title: string; data: { url: string } }[] }).shown[0]!,
+    () =>
+      (
+        window as unknown as {
+          shown: { title: string; data: { url: string }; icon: string; badge: string }[];
+        }
+      ).shown[0]!,
   );
-  expect(shown.title).toMatch(/^O 101 (chega em|está chegando)|^Previsão aproximada/);
+  expect(shown.title).toMatch(/^O 101 chegou em /);
+  // Every notification carries the app's logo and the bus badge (captain, 2026-12-10).
+  expect(shown.icon).toBe('icons/icon-192-1d342980.png');
+  expect(shown.badge).toMatch(/^icons\/badge-96-[0-9a-f]{8}\.png$/);
   expect(shown.data.url).toContain(`ponto=${stopId}`);
   await expect(notice(page)).toHaveCount(0);
 });

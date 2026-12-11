@@ -6,7 +6,9 @@
  * specs/aviso-push.spec.ts and scripts/aviso/local.ts.
  */
 import type { Page, Request } from '@playwright/test';
-import { expect, openApp, panel, test } from '../support/app.ts';
+import { haversineM } from '../../src/core/geo.ts';
+import { buildFakeNetwork } from '../../src/dev/fakes.ts';
+import { expect, openApp, panel, test, toldWhenTheBusArrives } from '../support/app.ts';
 
 /** 65 bytes, as base64url: the shape of a VAPID public key. */
 const KEY = Buffer.from(Uint8Array.from({ length: 65 }, (_, i) => (i === 0 ? 4 : i * 3))).toString(
@@ -167,25 +169,40 @@ for (const s of STATES) {
   });
 }
 
-test('"Por ponto" is the default; the alert is sent to the server as a fence and lasts 2 h', async ({
+/** Stop 5026 of the fake network (src/dev/fakes.ts), as its page shows it on the map. */
+const STOP_5026 = '5026';
+
+/** The point `distM` along a flat `[lng, lat, …]` stretch. */
+function pointAt(trecho: number[], distM: number): { lat: number; lng: number } {
+  let left = distM;
+  for (let i = 2; i < trecho.length; i += 2) {
+    const [lng0, lat0, lng1, lat1] = [trecho[i - 2]!, trecho[i - 1]!, trecho[i]!, trecho[i + 1]!];
+    const m = haversineM(lat0, lng0, lat1, lng1);
+    if (left <= m || i === trecho.length - 2) {
+      const u = m === 0 ? 0 : left / m;
+      return { lat: lat0 + u * (lat1 - lat0), lng: lng0 + u * (lng1 - lng0) };
+    }
+    left -= m;
+  }
+  throw new Error('empty stretch');
+}
+
+test('regression: an alert set at a stop sends a fence aimed just before that stop, not at an earlier one', async ({
   page,
 }) => {
   await phone(page);
   const srv = await server(page);
-  await openForm(page);
-  await expect(panel(page).getByRole('radio', { name: 'Por ponto' })).toBeChecked();
-  const picker = panel(page).getByRole('combobox');
-  // The suggested stop is the one about 8 min upstream, and each option says its own minutes.
-  await expect(picker.locator('option:checked')).toHaveText(
-    /^~(6|7|8|9|10)\smin antes · .+ \(sugerido\)$/,
-  );
+  await openForm(page, `ponto=${STOP_5026}&frota=120`);
+  // The form is a line and a button: no minutes to pick and no earlier stop (captain, 2026-12-10).
+  await expect(panel(page).getByRole('radio', { name: /min|Por ponto/ })).toHaveCount(0);
+  await expect(panel(page).getByRole('combobox')).toHaveCount(0);
   await panel(page).getByRole('button', { name: 'Ativar aviso' }).click();
 
   await expect(
     panel(page).getByText(/Vale por 2 horas, mesmo com o Parada fechado\./),
   ).toBeVisible();
   const alerts = panel(page).getByRole('list', { name: 'Avisos neste ponto' });
-  await expect(alerts).toContainText(/Aviso: 205 para Centro, ao passar em /);
+  await expect(alerts).toContainText(/Aviso: 205 para Centro, quando chegar aqui/);
   await expect(alerts).toContainText(/Vale até \d\d:\d\d, mesmo com o Parada fechado/);
 
   // The phone subscribed with the server's key, and the server got a fence, never a stop or a name.
@@ -198,15 +215,20 @@ test('"Por ponto" is the default; the alert is sent to the server as a fence and
   const body = srv.posts[0]!.body as {
     id: string;
     endpoint: string;
-    cerca: { linha: string; trecho: number[]; alvoM: number };
+    cerca: { linha: string; trecho: number[]; alvoM: number; ateParadaM: number; d: number };
   };
   expect(Object.keys(body).sort()).toEqual(['cerca', 'endpoint', 'id']);
   expect(body.id).toMatch(/^[A-Za-z0-9]{8,64}$/);
   expect(body.endpoint).toBe('https://fcm.googleapis.com/fcm/send/e2e-device');
   expect(body.cerca.linha).toBeTruthy();
+  expect([0, 1]).toContain(body.cerca.d);
   expect(body.cerca.trecho.length).toBeGreaterThanOrEqual(4);
   expect(body.cerca.trecho.length).toBeLessThanOrEqual(40);
-  expect(body.cerca.alvoM).toBeGreaterThan(300);
+  // 45 s of the feed's delay at 18 km/h before the stop, and that far on is the stop itself.
+  expect(body.cerca.ateParadaM).toBe(225);
+  const aimed = pointAt(body.cerca.trecho, body.cerca.alvoM + body.cerca.ateParadaM);
+  const stop = buildFakeNetwork().stopById.get(STOP_5026)!;
+  expect(haversineM(aimed.lat, aimed.lng, stop.lat, stop.lng)).toBeLessThan(150);
 
   // What the lock screen will show was saved for the service worker, under the same id.
   const saved = await page.evaluate(async () => {
@@ -215,10 +237,8 @@ test('"Por ponto" is the default; the alert is sent to the server as a fence and
   });
   expect(saved).toHaveLength(1);
   expect(saved[0]!.id).toBe(body.id);
-  expect(saved[0]!.title).toBe('O 205 está perto do seu ponto');
-  expect(saved[0]!.body).toMatch(
-    /^Passou em .+\. Ponto Rua Comandante Costa, 600, linha 205 para Centro./,
-  );
+  expect(saved[0]!.title).toBe('O 205 chegou em Rua Comandante Costa, 600');
+  expect(saved[0]!.body).toBe('Linha 205 para Centro.');
 
   // Kept on the device: a reload (Parada closed and opened again) still shows it.
   await page.reload();
@@ -241,33 +261,42 @@ test('"Por ponto" is the default; the alert is sent to the server as a fence and
     .toBe(0);
 });
 
-test('"faltar 5 min" sends the fence of where the bus will be then', async ({ page }) => {
+test('regression: an alert saved in minutes or at an earlier stop is cancelled, on the server too', async ({
+  page,
+}) => {
   await phone(page);
   const srv = await server(page);
-  await openForm(page);
-  await panel(page).getByRole('radio', { name: '5 min' }).check();
-  await expect(panel(page).getByRole('combobox')).toHaveCount(0);
-  await panel(page).getByRole('button', { name: 'Ativar aviso' }).click();
-  await expect(panel(page).getByText(/Vale por 2 horas/)).toBeVisible();
-  expect(srv.posts).toHaveLength(1);
-  await expect(panel(page).getByRole('list', { name: 'Avisos neste ponto' })).toContainText(
-    /Aviso: 205 para Centro, 5\smin antes/,
-  );
+  await page.addInitScript(() => {
+    const old = { stopId: '5026', lineId: '9101', trajetoId: '9101-I', createdAt: Date.now() };
+    localStorage.setItem(
+      'parada:avisos',
+      JSON.stringify([
+        { ...old, id: 'antigominutos', trigger: 'minutos', leadMin: 5, server: true },
+        { ...old, id: 'antigoponto', trigger: 'ponto', triggerStopId: '5020', leadMin: 5 },
+      ]),
+    );
+  });
+  await openApp(page, 'ponto=5026&frota=120');
+  await expect.poll(() => srv.deletes).toEqual(['antigominutos']);
+  await expect(panel(page).getByRole('list', { name: 'Avisos neste ponto' })).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('parada:avisos'))).toBe('[]');
 });
 
 test('regression: a server that refuses leaves the alert working with Parada open, and says so', async ({
   page,
 }) => {
+  test.slow();
+  await page.clock.install();
   await phone(page);
   await server(page, { status: { '/api/aviso': 503 } });
   await openForm(page);
-  await panel(page).getByRole('radio', { name: '5 min' }).check();
   await panel(page).getByRole('button', { name: 'Ativar aviso' }).click();
   await expect(
     panel(page).getByText(/Com o Parada fechado ele não chega agora; com o Parada aberto, sim\./),
   ).toBeVisible();
-  // The bus is already inside the lead at this stop, so the Parada-open watch fires it at once.
-  await expect(panel(page).getByRole('list', { name: 'Avisos neste ponto' })).toContainText(
+  await toldWhenTheBusArrives(
+    page,
+    panel(page).getByRole('list', { name: 'Avisos neste ponto' }),
     /Avisado às \d\d:\d\d/,
   );
 });

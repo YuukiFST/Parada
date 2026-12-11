@@ -1,25 +1,30 @@
 # Aviso com o Parada fechado
 
 "Me avise" num ponto também chega com o Parada fechado e a tela bloqueada, no Android e no iPhone com o Parada na Tela de Início (ROTEIRO A3 e A5).
-O aviso vale 2 horas, por ponto da linha (o padrão) ou por 3, 5 ou 10 minutos.
+O aviso é de um ponto e de uma linha e sentido: toca quando um ônibus dela chega naquele ponto, e vale 2 horas.
+Não há aviso por minutos: contra a chegada real, os de 3, 5 e 10 min acertavam a até 1 min só 59, 48 e 29 de cada 100.
 
 ## Como funciona
 
-1. **No aparelho.** Ao ativar o aviso, o app pede a permissão de notificação, assina o push do navegador com a chave pública do servidor e calcula uma **cerca**: o trecho da linha (até 20 pontos, 900 m antes do alvo e 350 m depois) e a distância `alvoM` ao longo dele em que o aviso deve sair.
-   Por ponto, o alvo é o ponto escolhido; a lista diz quantos minutos antes do seu cada um fica, pelo ritmo medido de cada trecho (`/api/ritmo`) e, sem ele, pela tabela horária, e sugere o mais perto de 8 min.
-   Por minutos, é onde o ônibus estará quando faltarem N min, já descontados 45 s de atraso típico da fonte (`LATENCIA_TIPICA_S`) e a velocidade do ônibus que vem.
+1. **No aparelho.** Ao ativar o aviso, o app pede a permissão de notificação, assina o push do navegador com a chave pública do servidor e calcula uma **cerca**: o trecho da linha (até 20 pontos, 900 m antes do alvo e 350 m depois), a distância `alvoM` ao longo dele em que o aviso deve sair, a distância `ateParadaM` do alvo ao ponto e o sentido `d`.
+   O alvo fica 225 m antes do ponto: 45 s de atraso típico da fonte (`LATENCIA_TIPICA_S`) a 18 km/h.
+   Com o Parada aberto, o aparelho roda a mesma regra sobre os ônibus que recebe (`src/state/alertWatch.ts`); a linha que o motor inferiu entra como a tabela de última linha do servidor.
+   Num ponto a menos de 275 m do começo da linha não há trecho antes do alvo para o servidor vigiar, e o aviso só funciona com o Parada aberto.
 2. **No servidor.** `POST /api/aviso` guarda só o endereço da assinatura e a cerca, por até 2 horas.
    Um Durable Object (`worker/avisos.ts`, classe `Avisos`) acorda a cada 16 s **somente enquanto houver aviso**, lê a frota na fonte e dispara quando um ônibus, em duas leituras seguidas, avança e cruza o alvo.
+   Dispara também, na hora, quando a primeira leitura de um ônibus já o mostra entre o alvo e 50 m depois do ponto (a reserva): é o ônibus que sai de um terminal ou volta de uma falha de sinal.
+   A reserva exige o sentido do aviso e uma posição de até 180 s; sem sentido informado, exige o rumo.
    Conta o ônibus de linha informada.
    Sem linha, ele só conta se a última linha que informou no dia for a do aviso (o coletor guarda essa tabela no D1), a até 50 m do trecho e a até 50° do sentido dele, e o aviso sai como "provável".
    Sem o banco ou sem a tabela, ônibus sem linha não conta.
 3. **O push vai vazio** (RFC 8030, assinatura VAPID da RFC 8292, `Urgency: high`, `TTL: 120`): sem criptografia e sem texto.
-4. **No service worker** (`public/sw-notify.js`), ao receber o push, lê o texto que o app guardou no cache `parada-avisos`, pergunta ao servidor quais avisos dispararam (`GET /api/aviso?ids=`) e mostra a notificação: "O 205 está perto do seu ponto".
+4. **No service worker** (`public/sw-notify.js`), ao receber o push, lê o texto que o app guardou no cache `parada-avisos`, pergunta ao servidor quais avisos dispararam (`GET /api/aviso?ids=`) e mostra a notificação: "O 205 chegou em [ponto]", com "Linha 205 para [destino]." e a logo do app.
+   No Android, o ícone pequeno da barra é a silhueta do ônibus (`public/icons/badge-96-*.png`).
    Se o servidor não responde ou não há texto guardado, mostra uma notificação genérica, que não diz qual ônibus nem se a linha é provável, porque o Safari revoga a assinatura de quem recebe push e não mostra nada.
-   Quando o ônibus só tem linha provável, o texto sai como "Linha provável" e "Previsão aproximada".
+   Quando o ônibus só tem linha provável, o título começa com "Linha provável:".
 
 O servidor não roda o motor de previsão: a posição e a previsão mostradas continuam sendo as do app.
-O push mostrado diz "perto do seu ponto" ou "Está a caminho", nunca minutos.
+O push mostrado diz que o ônibus chegou, nunca minutos.
 
 ## Casos sem suporte (A5)
 
@@ -43,16 +48,15 @@ Há um teste a cada 20 s por assinatura.
 - No máximo 40 pushes por ciclo (o Worker tem 50 subpedidos, e um é a leitura da frota).
 - Um Durable Object ativo o dia todo gasta 5.400 alarmes por dia; sem aviso ele não acorda.
 - Só endereços de serviços de push de navegadores são aceitos (`enderecoPermitido`), para o servidor não virar um disparador de pedidos.
-- **Privacidade:** o servidor guarda o endereço da assinatura e a cerca (um trecho de linha), sem ponto, nome ou conta, por até 2 horas; avisos já disparados ficam 10 min para o service worker perguntar quais foram.
+- **Privacidade:** o servidor guarda o endereço da assinatura e a cerca (um trecho de linha, com a distância até o ponto), sem identificação do ponto, nome ou conta, por até 2 horas; avisos já disparados ficam 10 min para o service worker perguntar quais foram.
 
 ## Medido
 
-`pnpm eval:cerca --check` repete as gravações de `fixtures/live/` contra a cerca:
+`pnpm eval:cerca --check` repete as gravações de `fixtures/live/` contra a cerca e falha com menos de 98 % disparados ou 90 % a até 1 min:
 
-- por ponto: 209 casos, 100 % disparam, 96 % a até 2 min do cruzamento, mediana de 48 s;
-- por 5 min: 220 casos, 99 % disparam, 98 % a até 2 min do cruzamento da cerca.
-  Contra os 5 min reais antes da chegada, 76 % ficam a até 2 min: o limite é a previsão do motor, não a cerca;
-- "provável", com as linhas das gravações escondidas: 319 avisos, 72 disparam, nenhum por ônibus de outra linha.
+- chegada: 520 casos, 99 % disparam, 98 % a até 1 min e 99 % a até 2 min de o ônibus passar no ponto, mediana de 15 s depois, com o ônibus 68 m além do ponto (10 a 90 %: 70 m antes a 302 m depois);
+- outro sentido: em 3 dos 520, um ônibus que a fonte punha no outro trajeto da linha dispararia o aviso;
+- "provável", com as linhas das gravações escondidas: 516 avisos, 214 disparam, nenhum por ônibus de outra linha.
   As gravações são curtas e quase não têm troca de linha no terminal, então esse zero não vale para o dia inteiro.
 
 `node scripts/aviso/cpu.ts` mede o alarme no Node com 150 avisos e até 40 pushes por ciclo, em 1.600 ciclos por rodada.

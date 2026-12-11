@@ -38,7 +38,7 @@ export const etaRange = (sec: number, trust: PredictionTrust): EtaRange | null =
   rangeIn(faixaOf(trust.level), sec);
 
 /**
- * The soonest the screen says the bus may come: what "Me avise" goes by.
+ * The soonest the screen says the bus may come: what a stop sorts its buses by.
  */
 export function earliestSec(sec: number, trust: PredictionTrust): number {
   const r = etaRange(sec, trust);

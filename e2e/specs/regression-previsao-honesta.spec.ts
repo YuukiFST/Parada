@@ -1,7 +1,7 @@
 /**
  * Regression (owner, 2026-12-06: no false information on screen). A bare number of minutes far ahead,
  * or right after the app opens, promised a precision the engine does not have: past 2 min the
- * screen shows the measured range, and "Me avise" goes by its early end.
+ * screen shows the measured range.
  * Production build and the real engine with nothing saved, fed one recorded frame: a phone that
  * has just opened the app.
  */
@@ -70,30 +70,4 @@ test('a just-opened app shows one number up to 2 min and a range beyond, seen an
     expect(e.lines, e.shown).toBe(1);
     expect(e.overflow, e.shown).toBeLessThanOrEqual(0);
   }
-});
-
-test('"Me avise" at 5 min fires when the range starts at 5 min, not when its middle does', async ({
-  page,
-}) => {
-  await page.addInitScript(() => {
-    Object.defineProperty(Notification, 'permission', { get: () => 'denied' });
-    Notification.requestPermission = () => Promise.resolve('denied');
-  });
-  await openBus(page);
-  await nextStops(page)
-    .filter({ hasText: /\D5 a \d+/ })
-    .first()
-    .click();
-  await expect(page).toHaveURL(/[?&]ponto=\d+/);
-  await panel(page).getByRole('button', { name: 'Me avise' }).click();
-  await panel(page)
-    .getByRole('radio', { name: /^205 para / })
-    .first()
-    .check();
-  // "Por ponto" is the default now; this regression is about the 5 min lead.
-  await panel(page).getByRole('radio', { name: '5 min' }).check();
-  await panel(page).getByRole('button', { name: 'Ativar aviso' }).click();
-  await expect(page.locator('.notice-told')).toContainText(
-    /O 205 deve chegar em [45]\sa\s\d+\smin\./,
-  );
 });

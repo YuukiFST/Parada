@@ -120,6 +120,8 @@ export default defineConfig({
           ...INSTALL_ICONS,
           // importScripts below already stores it with the worker; precaching it downloaded it twice.
           'sw-notify.js',
+          // Fetched when a notification is first shown, like the install icon beside it.
+          'icons/badge-*.png',
         ],
         navigateFallback: 'index.html',
         // The live feed is a same-origin GET too: never answer it with the app shell.
