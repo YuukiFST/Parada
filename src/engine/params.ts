@@ -279,7 +279,7 @@ export const INFER_LINE_PRIOR_FULL_MS = 12 * 3600 * 1000;
  * once it travels this far along it since the feed last reported a line for it, without the margin
  * over other lines: the remembered line is right far more often than the margin can prove it on
  * streets many lines share. The collector having seen it travel this far (/api/memoria) counts the
- * same.
+ * same, in the direction it followed only.
  */
 export const INFER_MEM_ASSIGN_M = 200;
 /** A service day starts at 03:00 local: a bus can change lines overnight, so older memory is only a prior. */

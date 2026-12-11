@@ -303,7 +303,7 @@ All rules are in `src/engine/infer.ts`, constants in `src/engine/params.ts`.
 
 `/api/memoria` after the two daytime recordings: 181 buses, 4905 B raw, 1228 B gzip, 969 B brotli.
 It is fetched once per session and hour, plus on opening a view at most every 5 min, and not at all with "Economia de dados".
-With the collector's table joined in (`coletor/README.md`) the answer holds every bus the feed labelled that day, about 1.1 kB gzip for 168 buses after 45 recorded minutes and about 4.5 kB if all 426 buses of that recording were remembered; precision wins over data.
+With the collector's table joined in (`coletor/README.md`) the answer holds every bus the feed labelled that day, about 1.1 kB gzip for 168 buses after 45 recorded minutes and about 4.7 kB if all 426 buses of that recording were remembered; precision wins over data.
 The `/api/vehicles` response is unchanged: 0 B added per poll.
 `pnpm perf --check --only data --rounds 1` (313 s): every scenario is within tolerance except `cold_nofav` (+7 requests, +17.7 kB), a cold load with no favourites where the feed makes no live request; it comes from the static assets of the UI work in progress, not from this change, since without a listener the feed never requests the memory.
 Once the wiring below lands, the data ratchet should show about 1.2 kB more on the scenarios that poll.
