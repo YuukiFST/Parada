@@ -282,7 +282,7 @@ export interface LiveDeparture {
   prefixo: string;
   /** Seconds from `nowMs` until the bus reaches the stop (engine ETA). */
   etaS: number;
-  /** Early end of its measured range: what catching it and "Saia em" go by. */
+  /** Early end of its measured range: what catching it goes by. */
   earliestS: number;
   confidence: Confidence;
   /** The rider is at the stop, even walking slowly, before the bus may come at the earliest. */

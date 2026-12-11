@@ -185,7 +185,7 @@ Other limits:
 - Planned departures at stops after the first (`atFirstStop: false`) are estimates by distance; never call them "horário oficial".
 - Live departures keep the engine's confidence wording; an inferred-line bus never shows more than "aproximada".
 - `suspectTrajeto`: the row says "Trajeto da linha N pode estar errado no cadastro", and the ride step asks the rider to confirm with the driver where to get off.
-- A live bus is `catchable` by the early end of its measured range (`etaBounds`); "Saia em" goes by `earliestS`.
+- A live bus is `catchable` by the early end of its measured range (`etaBounds`), `earliestS`.
 - Planned passes come from `dayPasses` (`src/state/schedule.ts`), each trip at its own duration, the same function as the stop screen.
 - "Primeira saída": the first pass whose connections leave within 60 min of the rider surely being there (within 3 h when that one is over 3 h later). `node scripts/eval/plan-options.ts` exits 1 when an earlier one exists.
 - `passesTerminal`: say that the bus passes the terminal and may stop there for a while.
