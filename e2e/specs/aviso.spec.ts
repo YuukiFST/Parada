@@ -280,6 +280,7 @@ test('regression: an alert saved in minutes or at an earlier stop is cancelled, 
   await expect.poll(() => srv.deletes).toEqual(['antigominutos']);
   await expect(panel(page).getByRole('list', { name: 'Avisos neste ponto' })).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => localStorage.getItem('parada:avisos'))).toBe('[]');
+  await expect(page.getByText('Aviso cancelado')).toBeVisible();
 });
 
 test('regression: a server that refuses leaves the alert working with Parada open, and says so', async ({

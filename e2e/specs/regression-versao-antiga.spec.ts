@@ -94,6 +94,31 @@ test('a returning rider gets the new version without reloading, never mid-typing
     await setVisibility(page, 'hidden');
     await expect(deployed).toHaveAttribute('content', '4');
     await expect.poll(() => loads).toBe(5);
+
+    // Back from recent apps (owner, 2026-12-11, no alert arrived): a page kept alive for over 5 s
+    // asks for the version when it returns, and switches before the rider acts.
+    await page.goto(server.url);
+    await expect(deployed).toHaveAttribute('content', '4');
+    await page.waitForFunction(() => performance.now() > 5500);
+    deploy(5);
+    await setVisibility(page, 'visible');
+    await expect(deployed).toHaveAttribute('content', '5', { timeout: 15_000 });
+    await expect.poll(() => loads).toBe(7);
+
+    // A download that outlasts the 5 s after the return (14 s on the owner's phone): the rider is
+    // told, nothing reloads under their hands, and the switch comes when they leave.
+    await page.goto(server.url);
+    await expect(deployed).toHaveAttribute('content', '5');
+    await page.waitForFunction(() => performance.now() > 5500);
+    await setVisibility(page, 'visible');
+    await page.waitForTimeout(5500);
+    deploy(6);
+    await takeOver(page);
+    await expect(page.getByText('Versão nova do Parada')).toBeVisible();
+    expect(loads).toBe(8);
+    await setVisibility(page, 'hidden');
+    await expect(deployed).toHaveAttribute('content', '6');
+    await expect.poll(() => loads).toBe(9);
   } finally {
     await browser.close();
     server.close();
