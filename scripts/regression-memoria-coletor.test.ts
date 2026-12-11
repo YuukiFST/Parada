@@ -72,7 +72,7 @@ async function collected(feed: RecordedMinute[]): Promise<Replay> {
   return replay;
 }
 
-type Row = [string, string | null, number, number?];
+type Row = [string, string | null, number, number?, string?];
 
 /** What a phone gets, from a new isolate: the endpoint keeps what it read for a minute. */
 async function memory(replay: Replay): Promise<Row | undefined> {
@@ -92,6 +92,8 @@ describe('the line memory the collector keeps', () => {
     const row = await memory(await collected(feed));
     expect(row?.[0]).toBe(LINE);
     expect(row?.[3]).toBeGreaterThanOrEqual(200);
+    // The recording has this bus on the line's ida all through.
+    expect(row?.[4]).toBe('ida');
   });
 
   it('counts nothing for a bus that left its line by some 400 m', async () => {

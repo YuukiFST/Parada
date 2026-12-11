@@ -1,4 +1,4 @@
-import type { Network, Trajeto, VehicleFix } from '../core/types';
+import type { Network, Sentido, Trajeto, VehicleFix } from '../core/types';
 import type { DayType, DaySchedule, Schedules } from '../data/codec';
 import { EARTH_RADIUS_M } from '../core/geo';
 import { getGeom, type Geom } from './geometry';
@@ -207,6 +207,8 @@ export interface LineMemory {
    * (/api/memoria). Not persisted: it only describes the copy just fetched.
    */
   followedM?: number;
+  /** Direction of those metres; unset when the collector could not tell. */
+  followedWay?: Sentido;
 }
 
 const serviceDay = (ms: number): number =>
@@ -862,7 +864,12 @@ export class Inferrer {
     for (const c of st.cands.values()) {
       if (c.misses > 0 || c.reanchored || !this.sameLine(mem.lineId, c.traj.lineId)) continue;
       // A candidate matched on this fix is within MATCH_MAX_OFFSET_M of its shape.
-      if (!seen && !(c.travelM - c.labelledM >= needM && ev(c) >= st.none)) continue;
+      // The collector's metres vouch for their direction only; another one has to show movement.
+      if (
+        !(seen && c.traj.sentido === mem.followedWay) &&
+        !(c.travelM - c.labelledM >= needM && ev(c) >= st.none)
+      )
+        continue;
       if (!found || ev(c) > ev(found)) found = c;
     }
     return found;
@@ -1041,7 +1048,8 @@ export class Inferrer {
 
   /**
    * Merge the proxy's last-reported-line table (`GET /api/memoria`, src/realtime/memoria.ts):
-   * `{ t: epoch s, m: { vehicleId: [lineId, trajetoId | null, minutes before t, metres followed?] } }`.
+   * `{ t: epoch s, m: { vehicleId: [lineId, trajetoId | null, minutes before t, metres followed?,
+   * their sentido?] } }`.
    * Newer entries win; unknown lines and malformed rows are skipped. A row's metres followed also
    * apply to a newer entry of the same line (ours has the exact time, the row's whole minutes).
    */
@@ -1069,6 +1077,8 @@ export class Inferrer {
       const followed = (row as unknown[])[3];
       if (typeof followed === 'number') mem.followedM = followed;
       else delete mem.followedM;
+      // Only compared with a trajeto's sentido, so an unknown value matches none.
+      mem.followedWay = (row as unknown[])[4] as Sentido | undefined;
     }
   }
 

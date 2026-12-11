@@ -4,7 +4,7 @@
  * Matching is the engine's (`matchCore`, src/engine/params.ts). Reading the metres as a line is the
  * engine's decision, not this module's.
  */
-import type { Trajeto, VehicleFix } from '../src/core/types';
+import type { Sentido, Trajeto, VehicleFix } from '../src/core/types';
 import { getGeom } from '../src/engine/geometry';
 import { matchCore } from '../src/engine/match';
 import { MATCH_AHEAD_SLACK_M, MATCH_MAX_SPEED_MPS, MATCH_MIN_AHEAD_M } from '../src/engine/params';
@@ -55,10 +55,17 @@ function step(
   return [fresh?.distM ?? -1, 0];
 }
 
+/** The most metres followed on one trajeto, and its direction: none when two directions tie. */
+function furthest(trajetos: readonly Trajeto[], on: Follow[5]): [number, Sentido?] {
+  const metres = Math.max(...on.map(([, m]) => m));
+  const ways = new Set(trajetos.filter((_, k) => on[k]?.[1] === metres).map((t) => t.sentido));
+  return [Math.round(metres), ways.size === 1 ? [...ways][0] : undefined];
+}
+
 /**
  * Learns the lines of this minute's new positions into `memory` and advances the buses that came
- * without one. Writes each followed bus's metres as the entry's 4th field and returns the follows
- * to keep. Only a line reported on the same service day is followed.
+ * without one. Writes each followed bus's metres as the entry's 4th field, their direction as the
+ * 5th, and returns the follows to keep. Only a line reported on the same service day is followed.
  */
 export function remember(
   roads: Roads,
@@ -98,18 +105,24 @@ export function remember(
   const kept = [...follows.values()].filter(
     (f) => at - f[4] <= FORGET_S && dayOf(f[4]) === dayOf(at),
   );
-  const followedM = new Map(
-    kept.map((f) => [f[0], Math.round(Math.max(...f[5].map(([, m]) => m)))]),
+  const followed = new Map(
+    kept.map((f) => {
+      const ids = roads.network.lineById.get(f[1])?.trajetoIds ?? [];
+      const trajetos = ids.map((id) => roads.network.trajetoById.get(id)!);
+      return [f[0], furthest(trajetos, f[5])];
+    }),
   );
   for (const [id, [line, pattern, seen]] of Object.entries(memory.m)) {
     if ((at - seen) * 1000 > MEMORY_MAX_AGE_MS) {
       delete memory.m[id];
       continue;
     }
-    const metres = followedM.get(id);
-    // Not a truth test: a line with no trajeto would give Math.max() of nothing, -Infinity.
+    const [metres, way] = followed.get(id) ?? [0];
+    // `> 0` also drops a line with no trajeto, whose Math.max() of nothing is -Infinity.
     memory.m[id] =
-      metres !== undefined && metres > 0 ? [line, pattern, seen, metres] : [line, pattern, seen];
+      metres > 0
+        ? [line, pattern, seen, metres, ...(way ? ([way] as const) : [])]
+        : [line, pattern, seen];
   }
   memory.at = at;
   return kept;

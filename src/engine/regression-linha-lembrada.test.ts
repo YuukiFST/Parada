@@ -22,18 +22,19 @@ const FIXES = [
 ] as const;
 const MEMORY_AT_S = 1796900428;
 
-/** The line number on the bus's inferred trajeto after each fix. */
+/** Line number and direction of the bus's inferred trajeto after each fix. */
 function linesShown(
   minutesAgo: number,
   metresSeenByCollector?: number,
   [routeId, patternKey]: [string, string | null] = ['40738', 'pzb'],
+  way: string | null = 'ida',
 ): (string | null)[] {
   const engine = createEngine(net, {});
   const row = [
     routeId,
     patternKey,
     minutesAgo,
-    ...(metresSeenByCollector ? [metresSeenByCollector] : []),
+    ...(metresSeenByCollector ? [metresSeenByCollector, way] : []),
   ];
   engine.importLineMemory(JSON.stringify({ t: MEMORY_AT_S, m: { '144664': row } }));
   return FIXES.map(([ts, lat, lng, headingDeg, speedKmh]) => {
@@ -59,20 +60,25 @@ function linesShown(
     };
     engine.ingest([fix]);
     const id = engine.view('144664', ts * 1000)!.inferredTrajetoId;
-    return id ? net.lineById.get(net.trajetoById.get(id)!.lineId)!.numero : null;
+    const trajeto = id ? net.trajetoById.get(id)! : null;
+    return trajeto && `${net.lineById.get(trajeto.lineId)!.numero} ${trajeto.sentido}`;
   });
 }
 
 describe('line remembered for a bus the feed sends without one', () => {
   it('appears on that line as provável once it has followed it for 200 m, same service day only', () => {
-    expect(linesShown(0)).toEqual([null, null, null, '319']);
+    expect(linesShown(0)).toEqual([null, null, null, '319 ida']);
     // 600 minutes before 07:00 is the evening before: another service day.
     expect(linesShown(600)).toEqual([null, null, null, null]);
   });
 
   it('appears at its first fix when the collector already saw it follow the line', () => {
-    expect(linesShown(0, 260)[0]).toBe('319');
+    expect(linesShown(0, 260)[0]).toBe('319 ida');
     expect(linesShown(600, 260)[0]).toBeNull();
+  });
+
+  it('waits for the movement when the collector could not tell the direction', () => {
+    expect(linesShown(0, 260, ['40738', 'pzb'], null)).toEqual([null, null, null, '319 ida']);
   });
 
   it('does not jump onto a collector-followed line it is already off when it crosses it', () => {

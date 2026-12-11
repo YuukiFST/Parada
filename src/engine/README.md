@@ -41,7 +41,7 @@ Repair: when the feed trajeto does not match, its siblings are scored (feed gets
 Output: `VehicleView.inferredTrajetoId`, `trajetoOf(id)`; `arrivals` from inferred buses are capped
 at `media` and use the line's public number. By day an unlabelled bus also takes the line it
 reported in this service day after `INFER_MEM_ASSIGN_M` (200 m) on it since the feed last reported a line for it, or at once when
-`/api/memoria` says the collector saw that much. `exportModel()` adds `ids: {vehicleId: [lineId,
+`/api/memoria` says the collector saw that much (then only in the direction it followed). `exportModel()` adds `ids: {vehicleId: [lineId,
 trajetoId, atMs, frac]}` to the same v1 JSON (older snapshots import fine; older apps ignore it).
 
 Replay (`node scripts/eval/replay.ts [--perf] [--sweep] [--no-infer]`) hides the assignment of

@@ -91,7 +91,8 @@ O ritmo leva a versão dos dados, e um ritmo feito para outra versão não vale 
 - **Memória de linhas (`memoria.ts`):** a última linha que a fonte informou para cada carro, com o letreiro e a hora, por até 18 h.
   Um carro que passa a vir sem linha, no mesmo dia de serviço, é seguido no trajeto dela com o encaixe do motor: contam os metros para a frente a até 60 m do trajeto.
   Sair do trajeto, vir com outra linha ou calar por mais de 10 min zera a conta.
-  `/api/memoria` junta essa tabela à do Worker principal (vale a mais nova) e só manda os metros, como 4º campo, se a coleta tem menos de 5 min.
+  `/api/memoria` junta essa tabela à do Worker principal (vale a mais nova) e só manda os metros, como 4º campo, com o sentido seguido como 5º (sem ele quando os dois sentidos empatam), se a coleta tem menos de 5 min.
+  O motor do app só dá a linha na primeira posição nesse sentido; no outro, o ônibus espera o movimento.
   A tabela é uma linha de `textos` e o estado do seguimento vai junto do estado das trilhas: sem migração, e sem linhas escritas a mais além de uma por minuto.
 - **Rede:** pronta no build (`scripts/coletor/rede.mjs`) e montada no escopo global, que também exercita o código (`aquecer.ts`).
 - **Dois Workers, um banco:** o D1 é ligado aos dois.

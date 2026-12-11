@@ -13,13 +13,14 @@
  * The proxy only learns while someone uses the app. The collector (coletor/memoria.ts) learns
  * every minute into D1, and `withCollected` joins its table to the proxy's: the newer entry wins,
  * and a bus it is following without a line gets a 4th field, the whole metres it has gone along
- * that line.
+ * that line, and a 5th, the direction (`Sentido`) it went them in, absent when that is unclear.
  *
  * Entries older than MEMORY_MAX_AGE_MS are dropped: a line seen in the morning still helps at
  * night, not the next day. Pure apart from the optional Workers Cache store below, which keeps
  * the table between requests and isolates of one Cloudflare data centre (free; entries can be
  * evicted at any time, and each data centre has its own copy).
  */
+import type { Sentido } from '../core/types.ts';
 import type { SlimBody } from './wire.ts';
 import { CORS_HEADERS, matchesEtag } from './proxy.ts';
 import { fnv1a } from './subset.ts';
@@ -39,23 +40,29 @@ export const FOLLOWED_MAX_AGE_MS = 5 * 60 * 1000;
 export interface CollectedMemory {
   /** The collector run that wrote it. */
   at: number;
-  m: Record<string, [routeId: string, pattern: string | null, seen: number, followedM?: number]>;
+  m: Record<
+    string,
+    [routeId: string, pattern: string | null, seen: number, followedM?: number, way?: Sentido]
+  >;
 }
 
-type BodyRow = [string, string | null, number, number?];
+type BodyRow = [string, string | null, number, number?, Sentido?];
 
 /** The proxy's body with the collector's table joined in. */
 export function withCollected(body: string, collected: CollectedMemory, nowMs: number): string {
   // SAFETY: `body` comes from `createLineMemory().body`.
   const out = JSON.parse(body) as { t: number; m: Record<string, BodyRow> };
   const following = nowMs - collected.at * 1000 <= FOLLOWED_MAX_AGE_MS;
-  for (const [id, [r, p, seen, followedM]] of Object.entries(collected.m)) {
+  for (const [id, [r, p, seen, followedM, way]] of Object.entries(collected.m)) {
     const ageMs = nowMs - seen * 1000;
     if (ageMs > MEMORY_MAX_AGE_MS) continue;
     const age = Math.max(0, Math.floor(ageMs / 60_000));
     let row = out.m[id];
     if (!row || age <= row[2]) row = out.m[id] = [r, p, age];
-    if (following && followedM !== undefined && row[0] === r) row[3] = followedM;
+    if (following && followedM !== undefined && row[0] === r) {
+      row[3] = followedM;
+      if (way) row[4] = way;
+    }
   }
   return JSON.stringify(out);
 }
