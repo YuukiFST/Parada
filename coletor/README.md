@@ -42,13 +42,11 @@ Os comandos locais foram testados com o Wrangler 4.171.0.
    `minutosDesdeAUltima` deve ficar em 0 ou 1, `linhasHoje` deve subir a cada minuto e `lacunas` lista os minutos sem dados.
    Para ver cada execução: `npx wrangler tail parada-coletor`.
 
-5. **Conferir a CPU:** no painel, **Workers & Pages > parada-coletor > Observability**.
-   O p99 das execuções do cron deve ficar abaixo de 8 ms; o limite é 10 ms ([limites](https://developers.cloudflare.com/workers/platform/limits/)).
-   Hoje não fica: o coletor publicado antes da memória de linhas já media p50 20 ms e p99 34 ms no fim da tarde, e p99 14 ms de madrugada (10 e 11/12/2026).
-   Nenhuma de cerca de 2.700 execuções tinha sido recusada.
-   Depois de publicar, compare com esses valores.
-   Olhe um período que inclua a noite, quando a fonte deixa de informar linha e o coletor segue a maior parte da frota.
-   Se passar, as posições continuam gravadas, porque vão para o banco antes do cálculo do ritmo, mas é preciso avisar quem cuida do código.
+5. **Conferir a CPU** nas duas partes, cada uma com um limite ("CPU", abaixo):
+   - O cron só chama o Durable Object: em **Workers & Pages > parada-coletor > Observability**, o p99 deve ficar abaixo de 8 ms; o limite é 10 ms ([limites](https://developers.cloudflare.com/workers/platform/limits/)).
+   - O Durable Object `Coleta` faz o trabalho do minuto: dezenas de ms, com limite de 30 s por chamada ([limites](https://developers.cloudflare.com/durable-objects/platform/limits/)).
+
+   Olhe um período que inclua a tarde, quando há mais ônibus, e a noite, quando a fonte deixa de informar linha.
 
 6. Ligar o `/api/ritmo`: já está feito no `wrangler.jsonc` da raiz (junto do Durable Object dos avisos, `docs/avisos.md`), com o id de `coletor/wrangler.jsonc`.
    O bloco é:
@@ -67,8 +65,10 @@ O ritmo leva a versão dos dados, e um ritmo feito para outra versão não vale 
 
 - **Parar a coleta:** troque por `"crons": []` em `coletor/wrangler.jsonc` e repita o passo 3 (apagar a linha não desliga o cron).
   Em 5 minutos `/api/ritmo` passa a responder `atrasado`.
-- **Versão anterior do código:** `npx wrangler rollback --name parada-coletor` ([rollback](https://developers.cloudflare.com/workers/configuration/versions-and-deployments/rollbacks/)).
+- **Versão anterior do código:** até a versão que criou o Durable Object, `npx wrangler rollback --name parada-coletor` ([rollback](https://developers.cloudflare.com/workers/configuration/versions-and-deployments/rollbacks/)).
   Os dados do banco não mudam.
+  O Cloudflare não volta para antes de uma migração de Durable Object: para isso, publique o código antigo com a migração `{ "tag": "coleta-v2", "deleted_classes": ["Coleta"] }` no `coletor/wrangler.jsonc`.
+  O objeto não guarda nada, então apagá-lo não perde dados.
 - **Desligar o `/api/ritmo` e a memória do coletor:** tire o `d1_databases` da raiz e faça push.
   `/api/memoria` volta a servir só o que o Worker principal viu.
 - **Guardar uma cópia antes de apagar:** `npx wrangler d1 export parada --remote --output=parada.sql`.
@@ -94,9 +94,30 @@ O ritmo leva a versão dos dados, e um ritmo feito para outra versão não vale 
   `/api/memoria` junta essa tabela à do Worker principal (vale a mais nova) e só manda os metros, como 4º campo, com o sentido seguido como 5º (sem ele quando os dois sentidos empatam), se a coleta tem menos de 5 min.
   O motor do app só dá a linha na primeira posição nesse sentido; no outro, o ônibus espera o movimento.
   A tabela é uma linha de `textos` e o estado do seguimento vai junto do estado das trilhas: sem migração, e sem linhas escritas a mais além de uma por minuto.
-- **Rede:** pronta no build (`scripts/coletor/rede.mjs`) e montada no escopo global, que também exercita o código (`aquecer.ts`).
+- **Rede:** pronta no build (`scripts/coletor/rede.mjs`) e montada no escopo global.
+- **CPU:** o cron só chama o Durable Object `Coleta`, que faz o minuto inteiro (próxima seção).
 - **Dois Workers, um banco:** o D1 é ligado aos dois.
   Um endpoint no coletor gastaria um segundo pedido por leitura e montaria a rede para responder.
+
+### CPU
+
+No plano gratuito um cron tem 10 ms de CPU, e o minuto não cabe neles.
+Com o trabalho no próprio cron, antes da memória de linhas, o Cloudflare mediu (10 e 11/12/2026):
+
+| Período                                                  | Execuções | p50     | p99     |
+| -------------------------------------------------------- | --------- | ------- | ------- |
+| Madrugada, sem ônibus com linha (nenhuma trilha a fazer) | 283       | 6,3 ms  | 14,4 ms |
+| Noite                                                    | 177       | 14,8 ms | 30,5 ms |
+| Tarde                                                    | 177       | 20,4 ms | 33,5 ms |
+
+Enxugar o cálculo das trilhas não bastaria: a madrugada passa dos 10 ms sem nenhuma.
+Nenhuma de cerca de 2.700 execuções foi recusada, mas a documentação diz que o Cloudflare encerra quem passa do limite de forma constante.
+
+Por isso o trabalho roda num Durable Object, que tem limite próprio por chamada.
+As páginas do Cloudflare se contradizem sobre esse limite no plano gratuito, então ele foi testado com um Worker temporário que gastava CPU de propósito (11/12/2026).
+Com a mesma carga, o cron foi encerrado com cerca de 2 s de CPU (`exceededCpu`) nas 4 tentativas, e o Durable Object terminou as dele depois de 5 a 6 s.
+O cron aceitou picos de até 1,6 s: hoje o Cloudflare tolera bem mais que 10 ms, mas não promete isso.
+O objeto só muda onde a conta roda: o estado continua no D1, e uma chamada repetida continua sem pedir de novo à fonte.
 
 ### Ônibus sem linha ficam fora do ritmo
 
@@ -110,36 +131,35 @@ As posições deles são gravadas, então o aprendizado em lote pode usá-las.
 
 Da gravação **a** de sábado, com 310 ônibus, com outros processos rodando.
 A CPU no Node e o início foram medidos num i7-9700F, com e sem a memória de linhas; o resto num Ryzen 5 5500, antes dela.
-Nenhum desta tabela foi medido no Cloudflare; as leituras de lá estão no passo 5.
+Nenhum desta tabela foi medido no Cloudflare; as leituras de lá estão em "CPU".
 
 | Medida                                                            | Valor                                                             |
 | ----------------------------------------------------------------- | ----------------------------------------------------------------- |
 | CPU por execução no workerd, aquecido, antes da memória de linhas | 4,1 a 5,2 ms (média de 460 execuções, com D1 simulado em memória) |
-| Execução inteira no Node, processo novo, sem aquecimento          | p50 13 ms, p99 32 ms (sem a memória de linhas: 11 e 25)           |
-| Execução inteira no Node, processo novo, com aquecimento          | p50 6,5 ms, p99 33 ms (sem a memória de linhas: 6,9 e 25)         |
+| Execução inteira no Node, processo novo                           | p50 13 ms, p99 32 ms (sem a memória de linhas: 11 e 25)           |
 | Execução inteira no Node, processo aquecido                       | p50 3,4 ms, p99 10 ms (sem a memória de linhas: 3,1 e 8)          |
 | Sem linha na fonte, 150 ônibus seguidos, processo aquecido        | p50 2,7 ms, p99 4,3 ms (sem a memória de linhas: 1,4 e 3,3)       |
-| Sem linha na fonte, processo novo, com aquecimento                | p50 4,7 ms, p99 6,7 ms (sem a memória de linhas: 3,7 e 26)        |
-| Início (escopo global)                                            | 150 ms (sem a memória de linhas: 125 ms)                          |
+| Início (escopo global)                                            | cerca de 70 ms                                                    |
 | Linha por minuto                                                  | 3,5 kB; 5,0 MB por dia; 176 MB em 35 dias                         |
 | `/api/ritmo`, gzip                                                | 435 B para uma linha (maior 959 B); 3,0 kB para dez               |
 
-Os p99 do Node trazem o ruído da máquina e o custo dos streams do Node, e **não provam o limite de 8 ms**.
+Os p99 do Node trazem o ruído da máquina e o custo dos streams do Node; no Cloudflare a CPU foi de 3 a 4 vezes maior.
 Sem linha na fonte, como à noite, o ritmo quase não tem o que fazer e o que a memória acrescenta é seguir os ônibus: cerca de 1 ms por minuto no p50.
-No Cloudflare o coletor já passa dos 10 ms sem a memória de linhas (passo 5); quanto ela acrescenta lá se lê depois de publicar.
 
-Com a frota crescendo, **a CPU quebra primeiro**: no Node, processo aquecido, o p50 vai a cerca de 6 ms com 620 ônibus e 10 ms com 930.
+Com a frota crescendo, a CPU no Node, processo aquecido, vai a um p50 de cerca de 6 ms com 620 ônibus e 10 ms com 930, longe dos 30 s do Durable Object.
 O banco aguentaria 930 ônibus com 243 MB; essa simulação repete as mesmas posições, que comprimem melhor, então uma frota real três vezes maior ficaria perto de 530 MB e pediria menos dias.
 
-| Limite grátis                     | Uso                                                                                                     | Folga                      |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------- | -------------------------- |
-| 10 ms de CPU por cron             | p99 34 ms no Cloudflare, sem a memória (passo 5)                                                        | nenhuma                    |
-| 1 s de início                     | até 0,2 s aqui                                                                                          | 5 vezes                    |
-| 100.000 linhas escritas por dia   | 11.520 (8 por minuto)                                                                                   | 8 vezes                    |
-| 5 milhões de linhas lidas por dia | menos de 20.000 do coletor; até 2 por pedido a `/api/ritmo`; 1 por isolate por minuto em `/api/memoria` | 20 vezes                   |
-| 500 MB por banco                  | 176 MB                                                                                                  | 2,8 vezes                  |
-| 5 crons por conta                 | 1                                                                                                       | 4                          |
-| 100.000 pedidos por dia           | 1.440 execuções, se contarem (a documentação não diz)                                                   | ver `docs/dados-moveis.md` |
+| Limite grátis                             | Uso                                                                                                             | Folga                      |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| 10 ms de CPU por cron                     | só a chamada ao Durable Object                                                                                  | conferir no passo 5        |
+| 30 s de CPU por chamada ao Durable Object | p99 de 34 ms no Cloudflare, sem a memória de linhas                                                             | centenas de vezes          |
+| 13.000 GB-s por dia de Durable Objects    | até 1.850, se cada minuto levasse 10 s                                                                          | 7 vezes                    |
+| 1 s de início                             | até 0,2 s aqui                                                                                                  | 5 vezes                    |
+| 100.000 linhas escritas por dia           | 11.520 (8 por minuto)                                                                                           | 8 vezes                    |
+| 5 milhões de linhas lidas por dia         | menos de 20.000 do coletor; até 2 por pedido a `/api/ritmo`; 1 por isolate por minuto em `/api/memoria`         | 20 vezes                   |
+| 500 MB por banco                          | 176 MB                                                                                                          | 2,8 vezes                  |
+| 5 crons por conta                         | 1                                                                                                               | 4                          |
+| 100.000 pedidos por dia                   | 1.440 execuções, se contarem (a documentação não diz), e 1.440 chamadas ao Durable Object, que têm cota própria | ver `docs/dados-moveis.md` |
 
 ## Conferir
 
