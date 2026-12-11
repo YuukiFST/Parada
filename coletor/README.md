@@ -10,7 +10,7 @@ O cron guarda ainda a memória de linhas, que o app lê em `/api/memoria`.
 
 Rode tudo na raiz do repositório, com `pnpm install` feito e a rede (`public/data/`) igual à publicada.
 O Wrangler não é dependência do projeto: o `npx` baixa a versão atual.
-Nada aqui foi executado na conta Cloudflare; os comandos locais foram testados com o Wrangler 4.171.0.
+Os comandos locais foram testados com o Wrangler 4.171.0.
 
 1. Entrar na conta e criar o banco:
 
@@ -42,8 +42,11 @@ Nada aqui foi executado na conta Cloudflare; os comandos locais foram testados c
    `minutosDesdeAUltima` deve ficar em 0 ou 1, `linhasHoje` deve subir a cada minuto e `lacunas` lista os minutos sem dados.
    Para ver cada execução: `npx wrangler tail parada-coletor`.
 
-5. **Conferir a CPU**, o número que falta: no painel, **Workers & Pages > parada-coletor > Observability**.
+5. **Conferir a CPU:** no painel, **Workers & Pages > parada-coletor > Observability**.
    O p99 das execuções do cron deve ficar abaixo de 8 ms; o limite é 10 ms ([limites](https://developers.cloudflare.com/workers/platform/limits/)).
+   Hoje não fica: o coletor publicado antes da memória de linhas já media p50 20 ms e p99 34 ms no fim da tarde, e p99 14 ms de madrugada (10 e 11/12/2026).
+   Nenhuma de cerca de 2.700 execuções tinha sido recusada.
+   Depois de publicar, compare com esses valores.
    Olhe um período que inclua a noite, quando a fonte deixa de informar linha e o coletor segue a maior parte da frota.
    Se passar, as posições continuam gravadas, porque vão para o banco antes do cálculo do ritmo, mas é preciso avisar quem cuida do código.
 
@@ -106,7 +109,7 @@ As posições deles são gravadas, então o aprendizado em lote pode usá-las.
 
 Da gravação **a** de sábado, com 310 ônibus, com outros processos rodando.
 A CPU no Node e o início foram medidos num i7-9700F, com e sem a memória de linhas; o resto num Ryzen 5 5500, antes dela.
-Nenhum foi medido no Cloudflare.
+Nenhum desta tabela foi medido no Cloudflare; as leituras de lá estão no passo 5.
 
 | Medida                                                            | Valor                                                             |
 | ----------------------------------------------------------------- | ----------------------------------------------------------------- |
@@ -122,14 +125,14 @@ Nenhum foi medido no Cloudflare.
 
 Os p99 do Node trazem o ruído da máquina e o custo dos streams do Node, e **não provam o limite de 8 ms**.
 Sem linha na fonte, como à noite, o ritmo quase não tem o que fazer e o que a memória acrescenta é seguir os ônibus: cerca de 1 ms por minuto no p50.
-Só o passo 5 responde isso.
+No Cloudflare o coletor já passa dos 10 ms sem a memória de linhas (passo 5); quanto ela acrescenta lá se lê depois de publicar.
 
 Com a frota crescendo, **a CPU quebra primeiro**: no Node, processo aquecido, o p50 vai a cerca de 6 ms com 620 ônibus e 10 ms com 930.
 O banco aguentaria 930 ônibus com 243 MB; essa simulação repete as mesmas posições, que comprimem melhor, então uma frota real três vezes maior ficaria perto de 530 MB e pediria menos dias.
 
 | Limite grátis                     | Uso                                                                                                     | Folga                      |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------- | -------------------------- |
-| 10 ms de CPU por cron             | 3 a 4 ms aquecido aqui                                                                                  | não provada                |
+| 10 ms de CPU por cron             | p99 34 ms no Cloudflare, sem a memória (passo 5)                                                        | nenhuma                    |
 | 1 s de início                     | até 0,2 s aqui                                                                                          | 5 vezes                    |
 | 100.000 linhas escritas por dia   | 11.520 (8 por minuto)                                                                                   | 8 vezes                    |
 | 5 milhões de linhas lidas por dia | menos de 20.000 do coletor; até 2 por pedido a `/api/ritmo`; 1 por isolate por minuto em `/api/memoria` | 20 vezes                   |
