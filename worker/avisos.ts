@@ -28,7 +28,7 @@ import {
 } from '../src/aviso/protocolo.ts';
 import { criarAssinador, enviarPush, type Assinador } from '../src/aviso/vapid.ts';
 import { UPSTREAM_URL } from '../src/realtime/proxy.ts';
-import { slimUpstream } from '../src/realtime/wire.ts';
+import { slimUpstream, type SlimBody } from '../src/realtime/wire.ts';
 
 // Minimal hand-written Workers types (no @cloudflare/workers-types dependency).
 interface Storage {
@@ -63,6 +63,7 @@ const REPETIR_MS = 4_000;
 /** The source refused us (403 or 429): stay away as the collector does. */
 const RECUSADO_MS = 10 * 60_000;
 const ERRO_MS = 30_000;
+const FROTA_LIMITE_MS = 8_000;
 const DISPAROS_MS = 10 * 60_000;
 /** A Worker call may make 50 subrequests; one is the fleet read. */
 export const PUSHES_POR_CICLO = 40;
@@ -91,6 +92,28 @@ const json = (body: unknown, status = 200): Response =>
     status,
     headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
   });
+
+/**
+ * One read of the fleet; null when the source did not answer in time or answered garbage.
+ * Not `AbortSignal.timeout`: its timer cannot be cancelled and keeps the alarm open, and billed,
+ * for the whole 8 s after the read is done.
+ */
+async function lerFrota(url: string): Promise<{ status: number; corpo: SlimBody | null } | null> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), FROTA_LIMITE_MS);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal });
+    if (!res.ok) {
+      await res.body?.cancel();
+      return { status: res.status, corpo: null };
+    }
+    return { status: res.status, corpo: slimUpstream(await res.json()) };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export class Avisos {
   private avisos: Record<string, Registro> = {};
@@ -274,20 +297,12 @@ export class Avisos {
 
     const esperando = ativos.filter((a) => !a.disparo);
     if (esperando.length > 0) {
-      let res: Response | null = null;
-      try {
-        res = await fetch(this.env.FROTA_URL ?? UPSTREAM_URL, {
-          signal: AbortSignal.timeout(8_000),
-        });
-      } catch {
-        proximo = ERRO_MS;
-      }
-      if (res && (res.status === 403 || res.status === 429)) proximo = RECUSADO_MS;
-      else if (res && !res.ok) proximo = ERRO_MS;
-      else if (res) {
-        const corpo = slimUpstream(await res.json().catch(() => null));
-        if (!corpo) proximo = ERRO_MS;
-        else if (corpo.updatedAt === this.ultimaAtualizacao) proximo = Math.min(REPETIR_MS, ciclo);
+      const lida = await lerFrota(this.env.FROTA_URL ?? UPSTREAM_URL);
+      if (lida?.status === 403 || lida?.status === 429) proximo = RECUSADO_MS;
+      else if (!lida?.corpo) proximo = ERRO_MS;
+      else {
+        const { corpo } = lida;
+        if (corpo.updatedAt === this.ultimaAtualizacao) proximo = Math.min(REPETIR_MS, ciclo);
         else {
           this.ultimaAtualizacao = corpo.updatedAt;
           const linhas = await this.ultimaLinha(agora);
