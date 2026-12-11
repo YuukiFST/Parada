@@ -258,6 +258,8 @@ const hereUrl = (): string => location.pathname + location.search;
 
 function go(to: Route, kind: Exclude<NavKind, 'pop'>): void {
   const replace = kind === 'replace';
+  // The rider went elsewhere before the network arrived: the link they opened no longer takes over.
+  pendingUrl = null;
   // A route's `q` seeds its field, then leaves the route (the field owns the text from here).
   let r = to;
   if ((r.view === 'lines' || r.view === 'stops') && r.q !== undefined) {

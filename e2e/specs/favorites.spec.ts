@@ -151,6 +151,23 @@ test('a tap on Favoritos shows the favourite lines, also when the app opened on 
   await expect(marked).toHaveCount(0);
 });
 
+// Same report: on slow data, a line link still waiting for the network took over the tapped tab and
+// put the rider back on the line (src/state/router.ts, `pendingUrl`).
+test('a tap on Favoritos before the lines load is not undone by the opened link', async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    localStorage.setItem('parada:favoritos', JSON.stringify({ lines: ['9101'], stops: [] })),
+  );
+  await openApp(page, 'linha=9102&lento=4');
+  await expect(panel(page).getByText('Carregando linhas…')).toBeVisible();
+  await tabBar(page).getByRole('link', { name: 'Favoritos', exact: true }).click();
+  await expect(panel(page).getByText('Carregando linhas…')).toBeVisible();
+  await networkReady(page);
+  await expect(favLines(page)).toHaveCount(1);
+  await expect(page).toHaveURL(/aba=favoritos/);
+});
+
 // Owner, 2026-12-11: recents belong in the tab where a line is searched for, not in Favoritos.
 test('recently opened lines show first in Linhas and never in Favoritos', async ({ page }) => {
   await page.addInitScript(() => {
