@@ -182,8 +182,8 @@ O `--check` usa as gravações do ajuste; ele pega mudança no motor, não prova
 
 ## Hora de sair
 
-"Como chegar" não diz a hora de sair a partir de um ônibus ao vivo, nem oferece aviso para ela.
-O aviso saiu em 2026-12-10 e o texto "Saia em 6 min", em 2026-12-11: o dono só aceita aviso ou previsão por tempo quando as gravações provam que acertam a hora.
+"Como chegar" não diz a hora de sair a partir de um ônibus ao vivo, com linha informada ou provável, nem oferece aviso para ela.
+O aviso saiu em 2026-12-10 e os textos "Saia em 6 min" e "Saia por volta de 23:31 · linha provável", em 2026-12-11: o dono só aceita aviso ou previsão por tempo quando as gravações provam que acertam a hora.
 
 Medido nas duas gravações de 2026-12-05 (45.076 previsões de 380 viagens, uma amostra por minuto), só com ônibus de linha informada.
 O aviso tocava quando o começo da faixa menos a caminhada ficava abaixo de 1 min; a espera é a hora em que o ônibus passou menos a hora em que o passageiro chegaria ao ponto.

@@ -1,7 +1,8 @@
 /**
  * The trip detail's leave line (docs/design/r4/LACUNAS-PONTOOS.md, 3.e item 2 and
  * scenario 7): at a fixed 23:40 with buses past the timetable, a same-night option exists, and the
- * detail never says "Saia em N min". Fake network and seeds as in trip-night.spec.ts.
+ * detail gives no time to leave from a bus on the road. Fake network and seeds as in
+ * trip-night.spec.ts.
  */
 import type { Page } from '@playwright/test';
 import { expandSheet, expect, networkReady, openApp, panel, test } from '../support/app.ts';
@@ -35,11 +36,14 @@ test('linha informada ao vivo: nem "Saia em N min", nem aviso de hora de sair', 
   await expect(panel(page).getByRole('button', { name: /avis/i })).toHaveCount(0);
 });
 
-test('linha provável: nunca "Saia em", nunca aviso', async ({ page }) => {
+// The same rule for a bus whose line is only inferred. Such a bus is offered only when the
+// timetable has none for the trip, so no planned time takes its place.
+test('linha provável: nenhuma hora de saída, nem aviso', async ({ page }) => {
   await openOption(page, 'frota=16&de=ponto:5035&para=ponto:5027', '306');
-  const line = panel(page).locator('.leave-line');
-  await expect(line).toHaveText(/^Saia por volta de \d\d:\d\d para pegar o 306 · linha provável$/);
-  await expect(panel(page)).not.toContainText('Saia em');
+  // The inferred-line bus is on screen, so a leave time would have what to rest on.
+  await expect(panel(page).locator('.steps .trip-approx')).toHaveCount(1);
+  await expect(panel(page)).not.toContainText(/Saia/);
+  await expect(panel(page).locator('.leave-line')).toHaveCount(0);
   await expect(panel(page).getByRole('button', { name: /avis/i })).toHaveCount(0);
   await expect(panel(page).locator('.trip-facts')).toContainText('linha provável');
   await expect(panel(page).locator('.steps .eta')).toHaveCount(0);

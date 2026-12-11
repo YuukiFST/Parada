@@ -171,7 +171,7 @@ export function TripDetail({
   const routed = (i: number) => paths.get(i)?.source === 'rota';
   const firstWalkS =
     it.legs[0]?.kind === 'walk' ? (routed(0) ? paths.get(0)!.durationS : it.legs[0].durationS) : 0;
-  const leave = leaveOf(it, live, firstWalkS, now);
+  const leave = leaveOf(it, live, firstWalkS);
 
   // ------------------------------------------------ map
   const drawKey = `${optionKey}|${[...paths.keys()].join(',')}`;
@@ -455,8 +455,8 @@ function factsText(live: LiveItinerary, lo: number, hi: number): string {
 // ---------------------------------------------------------------- leave time
 
 /**
- * "Saia às 23:15 para pegar o 103" with the `Planned` face, or "Saia por volta de 23:31 … · linha
- * provável". Nothing for a live bus, and no alert (`leave.ts`).
+ * "Saia às 23:15 para pegar o 103" with the `Planned` face. Nothing for a live bus, its line
+ * reported or inferred, and no alert (`leave.ts`).
  */
 function LeaveBlock({
   leave,
@@ -466,24 +466,13 @@ function LeaveBlock({
   /** "Acompanhar viagem". */
   extra: JSX.Element | null;
 }) {
-  const badge = <span translate={false}>{leave?.lineNumber}</span>;
   return (
     <div class="leave">
       {leave && (
         <p class="leave-line num">
-          {leave.kind === 'planned' ? (
-            <>
-              Saia {leave.tomorrow ? 'amanhã ' : ''}às <PlannedAt ms={leave.atMs} /> para pegar o{' '}
-              {badge}
-            </>
-          ) : (
-            <>
-              Saia por volta de {clockText(leave.atMs)} para pegar o {badge}
-            </>
-          )}{' '}
-          <span class="muted leave-tag">
-            · {leave.kind === 'planned' ? 'programado' : 'linha provável'}
-          </span>
+          Saia {leave.tomorrow ? 'amanhã ' : ''}às <PlannedAt ms={leave.atMs} /> para pegar o{' '}
+          <span translate={false}>{leave.lineNumber}</span>{' '}
+          <span class="muted leave-tag">· programado</span>
         </p>
       )}
       <div class="leave-actions">{extra}</div>
