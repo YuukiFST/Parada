@@ -111,9 +111,10 @@ test('removing a favourite from Favoritos offers undo', async ({ page }) => {
   await expect(favStops(page)).toHaveCount(0);
 });
 
-// Owner, 2026-12-11: "when I tap Favoritos, the favourites I have must appear". The app opens on
-// Favoritos with the sheet at rest, where the tap did nothing and only the title showed.
-test('a tap on Favoritos shows the favourite lines, also when the app opened on it', async ({
+// Owner, 2026-12-11: "when I tap Favoritos, the favourites I have must appear", then "when I open
+// the app it says Favoritos but does not show the buses already added". The app opened on
+// Favoritos with the sheet at rest, showing only the title and the hint, and the tap did nothing.
+test('the app opens on Favoritos with the favourite lines shown, and a tap keeps them', async ({
   page,
 }) => {
   await page.addInitScript(() =>
@@ -124,9 +125,7 @@ test('a tap on Favoritos shows the favourite lines, also when the app opened on 
   );
   await openApp(page);
   await networkReady(page);
-  await expect(favLines(page)).toHaveCount(4);
-  if (isPhone(page)) await expect(sheetHandle(page)).toHaveAttribute('aria-label', /recolhido/);
-  await openTab(page, 'Favoritos');
+  await expect(heading(page)).toHaveText('Favoritos');
   const nav = tabBar(page);
   const rowsShown = async () => {
     // On phones the sheet runs under the tab bar: a row counts only when it ends above it.
@@ -135,6 +134,13 @@ test('a tap on Favoritos shows the favourite lines, also when the app opened on 
     const boxes = await Promise.all(rows.map((r) => r.boundingBox()));
     return boxes.filter((b) => b && b.y + b.height <= floor).length;
   };
+  await expect.poll(rowsShown).toBe(4);
+  // Pulled down to rest, the tap on the tab already open brings the list back.
+  if (isPhone(page)) {
+    await sheetHandle(page).press('ArrowDown');
+    await expect(sheetHandle(page)).toHaveAttribute('aria-label', /recolhido|pela metade/);
+  }
+  await openTab(page, 'Favoritos');
   await expect.poll(rowsShown).toBe(4);
 
   // From an open line, its row is the marked one; from another tab, none is.
@@ -159,7 +165,7 @@ test('a tap on Favoritos before the lines load is not undone by the opened link'
   await page.addInitScript(() =>
     localStorage.setItem('parada:favoritos', JSON.stringify({ lines: ['9101'], stops: [] })),
   );
-  await openApp(page, 'linha=9102&lento=4');
+  await openApp(page, 'linha=9102&lento=2');
   await expect(panel(page).getByText('Carregando linhas…')).toBeVisible();
   await tabBar(page).getByRole('link', { name: 'Favoritos', exact: true }).click();
   await expect(panel(page).getByText('Carregando linhas…')).toBeVisible();

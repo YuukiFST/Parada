@@ -41,12 +41,12 @@ const DRAG_SLOP = 6;
 
 /**
  * The snap a view opens at (LACUNAS-PONTOOS.md 3.a and 3.b): long lists to browse (Linhas,
- * Ajustes, the endpoint chooser) at full; the line and vehicle views at peek from any entry, so the
+ * Ajustes, the endpoint chooser) and Favoritos, whose answer is its list (owner, 2026-12-11), at full; the line and vehicle views at peek from any entry, so the
  * map shows the line or the bus under its card; the stop at half, its answer being a list; other views lift a collapsed sheet
- * to half. The opening tab stays at peek, so the map shows the rider's lines.
+ * to half. A full sheet still ends under a short view's last row, so the map keeps the rest.
  */
 export function openingSnap(view: Route['view'], current: Snap): Snap {
-  if (view === 'lines' || view === 'settings' || view === 'choose') return 'full';
+  if (view === 'lines' || view === 'settings' || view === 'choose' || view === 'favs') return 'full';
   if (view === 'line' || view === 'vehicle') return 'peek';
   if (view === 'stop') return 'half';
   return current === 'peek' ? 'half' : current;
@@ -65,10 +65,11 @@ export function startSheetBehavior(): void {
   // A list opened by the URL or as the first visit's tab never starts at peek, where it showed
   // the field and no row: Linhas at half (rows, and the map with its controls; the first visit has
   // nothing on the map yet), at full with a shared query (`?aba=linhas&busca=…`); Ajustes and the
-  // chooser at full.
+  // chooser at full; Favoritos at full, so the app opens on the rider's list (owner, 2026-12-11: it
+  // showed only the title and the hint).
   const v0 = route.peek().view;
   if (v0 === 'lines') sheetSnap.value = queryOf('lines') ? 'full' : 'half';
-  else if (v0 === 'settings' || v0 === 'choose') sheetSnap.value = 'full';
+  else if (v0 === 'settings' || v0 === 'choose' || v0 === 'favs') sheetSnap.value = 'full';
   effect(() => {
     const v = route.value.view;
     const depth = navDepth();

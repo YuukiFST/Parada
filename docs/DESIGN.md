@@ -158,7 +158,7 @@ Tokens in `tokens.css` → "Panel content grid"; `node scripts/align-check.ts` m
   A line or bus view replaces the chip with the map card (`MapCard`): inset 8 px from the screen sides, its top where the chip's is.
   Bottom sheet inset 8 px from the sides with peek, half and full snaps, running under a floating five-tab bar (Linhas, Pontos, Ir para, Favoritos, Ajustes; docs/design/r4/LACUNAS-PONTOOS.md, 3.b).
   The tab of the open view is filled; a line, stop or bus keeps the tab it was opened from marked.
-  A fresh open lands on Favoritos when the rider has a favourite, else on Linhas, with the sheet at peek.
+  A fresh open lands on Favoritos when the rider has a favourite, with its list shown (owner, 2026-12-11), else on Linhas.
   Map controls stack at the trailing edge and ride on top of the sheet.
 - **Snaps end on content boundaries** (owner, 2026-12-06: at 360 px the peek cut the "Favoritos" title in half).
   A snap height never cuts a text line or a control: what lies below the fold is hidden whole behind it.
@@ -167,11 +167,11 @@ Tokens in `tokens.css` → "Panel content grid"; `node scripts/align-check.ts` m
   In the stop view half also reaches the end of the first live arrival row (`data-half-end`) when that fits under full, so a short phone opens on an arrival and not only on the header; with a destination (`para`) the destination's answer comes first and half keeps the plain rule.
   No snap is taller than the view's content (owner, 2026-12-06: "no wasted space"): a short list, a search with few results or an empty state ends the sheet under its last row, and the map and its controls take the rest.
   While a view loads or a text field has the focus the sheet keeps its height, so the field never moves under the keyboard.
-  Favoritos rests with its whole list shown when that fits under half (`data-peek-all`), else at its hint.
-  A tap on the Favoritos tab always opens the list at full (capped to its content), also when the app opened on it at rest; the line the rider came from is the selected row.
+  Favoritos opens at full, capped to its content, from a fresh open, a tab tap (also on the tab already open) or Back; the line the rider came from is the selected row.
+  Pulled down to peek it shows its whole list when that fits under half (`data-peek-all`), else ends at its hint.
   Notices above the view (offline, data saver) lengthen the peek, so they never push the view's header under the fold.
   The measure runs on every content change and reflow (`src/ui/Panel.tsx`, `measureSnaps`), and `e2e/specs/regression-dobra-recolhida.spec.ts` checks it at 320, 360 and 390 px wide.
-- **The snap a view opens at** (`openingSnap`, `src/ui/Panel.tsx`): Linhas, Ajustes and the endpoint chooser at full; the line and bus views at peek from any entry, so the map shows the line or the bus under its card; the stop at half; other views lift a collapsed sheet to half; the opening tab stays at peek.
+- **The snap a view opens at** (`openingSnap`, `src/ui/Panel.tsx`): Linhas, Ajustes and the endpoint chooser at full; the line and bus views at peek from any entry, so the map shows the line or the bus under its card; the stop at half; Favoritos at full, capped to its content (owner, 2026-12-11); other views lift a collapsed sheet to half.
   Back (and Forward) restores the snap the rider left that entry at; another direction or day type of the same view keeps the snap.
 - **Keyboard**: "/" focuses the open view's search field, Esc goes back (never from a tab's first entry, never while a field has text); Ajustes lists both on desktop only (`SHORTCUTS`, `src/ui/shortcuts.ts`).
 - **Desktop** (≥ 900 px): floating side panel 400 px wide, 12 px from three edges, with the same five tabs as a segmented row at its top.
