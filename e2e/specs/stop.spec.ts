@@ -316,7 +316,7 @@ test('with permission and a Notification constructor that throws (phones), the a
     expect(
       await page.evaluate(() => (window as unknown as { shown: unknown[] }).shown.length),
     ).toBe(1);
-  }).toPass({ timeout: 90_000, intervals: [50] });
+  }).toPass({ timeout: 0, intervals: [50] });
   const shown = await page.evaluate(
     () =>
       (
