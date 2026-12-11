@@ -198,13 +198,12 @@ export function passo(
     const naTrilha =
       p.lateralM <= CERCA_LATERAL_M &&
       (!provavel || v.b === null || diferencaGraus(v.b, p.rumo) <= RUMO_MAX_GRAUS);
-    const comSentido = cerca.d !== undefined && v.d != null;
-    // What `memoria` holds can no longer ring once at or past the target, so a read that cannot
-    // count (the line's other direction among them) is not remembered: the next good one is new.
-    if (!naTrilha || (comSentido && v.d !== cerca.d)) {
+    if (!naTrilha) {
       memoria.delete(v.i);
       continue;
     }
+    const comSentido = cerca.d !== undefined && v.d != null;
+    const outroSentido = comSentido && v.d !== cerca.d;
     // A jump shows no advance either: after a signal gap the bus is seen for the first time.
     if (prev && p.s - prev.s > AVANCO_MAX_M) prev = undefined;
     let cruzouEm: number;
@@ -213,13 +212,20 @@ export function passo(
       // Jitter keeps the old place, so a bus creeping over the target still crosses it.
       memoria.set(v.i, { s: Math.abs(avanco) < AVANCO_MIN_M ? prev.s : p.s, t: v.t });
       if (avanco < AVANCO_MIN_M) continue;
+      // The source gets the direction wrong at times, so an advance over the target counts under
+      // either label; at or past it, a bus labelled the other way is not kept as seen.
+      if (outroSentido && p.s >= cerca.alvoM) memoria.delete(v.i);
       if (prev.s >= cerca.alvoM || p.s < cerca.alvoM) continue;
       cruzouEm = prev.t + ((cerca.alvoM - prev.s) / avanco) * (v.t - prev.t);
     } else {
-      // A parked bus's heading is unreliable, so it decides only where there is no direction.
+      // One read shows no advance, so the direction keeps out the line's other one. A parked bus's
+      // heading is unreliable, so it decides only where there is no direction.
       const suspeita =
         recente - v.t > RESERVA_IDADE_MAX_S ||
+        outroSentido ||
         (!comSentido && v.b !== null && diferencaGraus(v.b, p.rumo) > RUMO_MAX_GRAUS);
+      // What `memoria` holds at or past the target can no longer ring, so a read that cannot count
+      // there is not remembered: the next good one is new.
       if (p.s >= cerca.alvoM && suspeita) {
         memoria.delete(v.i);
         continue;
@@ -307,7 +313,7 @@ export function construirCerca(
   alvoDistM: number,
   paradaDistM?: number,
 ): Cerca | null {
-  if (!(alvoDistM > 0) || alvoDistM > forma.lengthM) return null;
+  if (!(alvoDistM >= 0) || alvoDistM > forma.lengthM) return null;
   const de = Math.max(0, alvoDistM - CERCA_ANTES_M);
   const ate = Math.min(forma.lengthM, alvoDistM + CERCA_DEPOIS_M);
   const pontos: [number, number][] = [pontoEm(forma, de)];
@@ -321,7 +327,6 @@ export function construirCerca(
   const trecho = poucos.flatMap(([lng, lat]) => [round6(lng), round6(lat)]);
   const [alvoLng, alvoLat] = pontoEm(forma, alvoDistM);
   const alvoM = Math.round(projetar(trecho, alvoLat, alvoLng).s);
-  if (alvoM <= 0) return null;
   if (paradaDistM === undefined) return { linha, trecho, alvoM };
   // Measured along the path, not by projecting the stop: a path that comes back on itself would
   // project it onto the other pass.
@@ -358,7 +363,8 @@ export function cercaDaParada(
   paradaDistM: number,
 ): { cerca: Cerca; servidor: boolean } | null {
   const servidor = paradaDistM - ANTECEDENCIA_M >= SERVIDOR_ANTES_MIN_M;
-  const alvo = servidor ? paradaDistM - ANTECEDENCIA_M : Math.max(1, paradaDistM);
+  // At a first stop the target is the very start, where a bus standing there projects.
+  const alvo = servidor ? paradaDistM - ANTECEDENCIA_M : paradaDistM <= 1 ? 0 : paradaDistM;
   const cerca = construirCerca(linha, forma, alvo, paradaDistM);
   return cerca && { cerca, servidor };
 }
