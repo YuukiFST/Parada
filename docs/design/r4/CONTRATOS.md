@@ -127,10 +127,8 @@ Trip destinations are a different list: `recents` in `src/state/trip.ts`.
 
 ```ts
 export const ALERT_TTL_MS = 2 * 60 * 60_000;           // a "Me avise" alert at a stop
-export const ALERT_LEADS = [3, 5, 10] as const;  export type AlertLead = 3 | 5 | 10;
 export type NotifyPermission = 'default' | 'granted' | 'denied' | 'unsupported';
-export type AlertTrigger = 'ponto' | 'minutos';
-export interface StopAlert { id: string; stopId: string; lineId: string; trajetoId: string; trigger: AlertTrigger; triggerStopId?: string; leadMin: AlertLead; server?: boolean; createdAt: number; firedAt?: number }
+export interface StopAlert { id: string; stopId: string; lineId: string; trajetoId: string; trigger: 'chegada'; server?: boolean; createdAt: number; firedAt?: number }
 export const notifyPermission: Signal<NotifyPermission>;
 export const alerts: Signal<readonly StopAlert[]>;
 export const alertsAt: (stopId: string) => StopAlert[];
@@ -143,7 +141,7 @@ export function expireAlerts(now?: number): void;
 export function notify(title: string, body: string, opts?: { tag?: string; url?: string }): Promise<'notification' | 'vibrate' | 'screen'>;
 ```
 
-When to fire is the caller's decision: a "confiável" prediction fires, an "aproximada" one says it may vary, and a bus whose line was inferred fires worded "linha provável" only when no bus with a reported line is coming (owner's decision, 2026-12-09).
+A stop alert rings when a bus of the line gets to the stop, by the same rule with the app open or closed (`passo`, `src/aviso/cerca.ts`); a bus whose line was inferred rings it worded "linha provável" (owner's decision, 2026-12-09).
 With the app closed the server's fence fires instead (`docs/avisos.md`).
 
 ### Components

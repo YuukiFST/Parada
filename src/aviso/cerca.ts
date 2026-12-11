@@ -1,10 +1,13 @@
 /**
  * The fence of a server alert (docs/avisos.md): a stretch of the line's path and the distance along it
  * where the rider wants to be told. The device builds it (`construirCerca`); the Durable Object
- * (worker/avisos.ts) tests it against each fleet read (`passo`), without running the engine.
+ * (worker/avisos.ts) tests it against each fleet read (`passo`), without running the engine. With
+ * Parada open the device runs the same `passo` over the buses it receives (src/state/alertWatch.ts).
  *
  * A bus fires the alert when two consecutive reads of it are on the stretch, advancing, and the
- * second is at or past the target while the first was before it. A bus the feed gives the alert's
+ * second is at or past the target while the first was before it, or at once when the first read of it
+ * is already between the target and just past the rider's stop (`ateParadaM`) and it runs the
+ * alert's direction. A bus the feed gives the alert's
  * line always counts; a bus with no line counts only when the last line it reported today (the
  * collector's table, `TEXT.lines` in coletor/banco.ts) is the alert's and it keeps to the stretch, heading along it
  * ("linha provável", worded so by the app): without that table, any line's bus on a shared avenue
@@ -25,7 +28,14 @@ export const CERCA_DEPOIS_M = 350;
 const AVANCO_MIN_M = 5;
 /** One read cannot move a bus farther than 130 km/h over 16 s; more is a jump to another trip. */
 const AVANCO_MAX_M = 600;
-/** A bus without a line must head within this of the stretch's direction. */
+/** The reserve for a bus first seen near the stop goes on this far past it. */
+const RESERVA_DEPOIS_M = 50;
+/**
+ * A bus silent this long is only drawn where it was (DisplayState), so its position cannot fire the
+ * reserve: a bus parked near the stop since long ago would ring the alert as it is set.
+ */
+const RESERVA_IDADE_MAX_S = 180;
+/** A bus without a line, or seen once with no direction, must head within this of the stretch's. */
 const RUMO_MAX_GRAUS = 50;
 /** Memory of a bus not seen for this long is dropped. */
 const ESQUECER_S = 5 * 60;
@@ -37,6 +47,10 @@ export interface Cerca {
   trecho: number[];
   /** Metres along `trecho` where the alert fires. */
   alvoM: number;
+  /** Metres from `alvoM` on to the rider's stop; absent on fences set before it existed. */
+  ateParadaM?: number;
+  /** The feed's direction of the alert's trajeto (0 ida, 1 volta); absent where it has none. */
+  d?: 0 | 1;
 }
 
 /** What `passo` reads of a fleet row (a subset of `SlimVehicle`). */
@@ -47,6 +61,7 @@ export interface Leitura {
   b: number | null;
   t: number;
   r: string | null;
+  d?: 0 | 1 | null;
 }
 
 export interface Disparo {
@@ -68,7 +83,7 @@ const finite = (x: unknown): x is number => typeof x === 'number' && Number.isFi
 /** The request's `cerca`, or null when it is not one: the server trusts nothing from the device. */
 export function lerCerca(x: unknown): Cerca | null {
   if (!x || typeof x !== 'object') return null;
-  const { linha, trecho, alvoM } = x as Record<string, unknown>;
+  const { linha, trecho, alvoM, ateParadaM, d } = x as Record<string, unknown>;
   if (typeof linha !== 'string' || linha.length === 0 || linha.length > 64) return null;
   if (!Array.isArray(trecho) || trecho.length < 4 || trecho.length > CERCA_MAX_PONTOS * 2)
     return null;
@@ -79,7 +94,10 @@ export function lerCerca(x: unknown): Cerca | null {
   if (!finite(alvoM) || alvoM <= 0) return null;
   const t = trecho as number[];
   if (alvoM > comprimento(t) + 1) return null;
-  return { linha, trecho: t, alvoM };
+  if (ateParadaM === undefined) return { linha, trecho: t, alvoM };
+  if (!finite(ateParadaM) || ateParadaM < 0 || ateParadaM > CERCA_DEPOIS_M) return null;
+  if (d !== undefined && d !== 0 && d !== 1) return null;
+  return { linha, trecho: t, alvoM, ateParadaM, ...(d === undefined ? {} : { d }) };
 }
 
 /** Metres from the first to the last point of a flat stretch. */
@@ -174,7 +192,7 @@ export function passo(
   for (const v of leituras) {
     if ((v.r ?? ultimaLinha.get(v.i)) !== cerca.linha) continue;
     const p = projetar(cerca.trecho, v.a, v.o, local);
-    const prev = memoria.get(v.i);
+    let prev = memoria.get(v.i);
     if (prev && v.t <= prev.t) continue;
     const provavel = v.r === null;
     const naTrilha =
@@ -184,20 +202,50 @@ export function passo(
       memoria.delete(v.i);
       continue;
     }
-    memoria.set(v.i, { s: p.s, t: v.t });
-    if (!prev) continue;
-    const avanco = p.s - prev.s;
-    if (avanco < AVANCO_MIN_M || avanco > AVANCO_MAX_M) continue;
-    if (prev.s < cerca.alvoM && p.s >= cerca.alvoM) {
-      const cruzouEm = prev.t + ((cerca.alvoM - prev.s) / avanco) * (v.t - prev.t);
-      // A reported line wins over a bus that merely kept to the stretch.
+    const comSentido = cerca.d !== undefined && v.d != null;
+    const outroSentido = comSentido && v.d !== cerca.d;
+    // A jump shows no advance either: after a signal gap the bus is seen for the first time.
+    if (prev && p.s - prev.s > AVANCO_MAX_M) prev = undefined;
+    let cruzouEm: number;
+    if (prev) {
+      const avanco = p.s - prev.s;
+      // Jitter keeps the old place, so a bus creeping over the target still crosses it.
+      memoria.set(v.i, { s: Math.abs(avanco) < AVANCO_MIN_M ? prev.s : p.s, t: v.t });
+      if (avanco < AVANCO_MIN_M) continue;
+      // The source gets the direction wrong at times, so an advance over the target counts under
+      // either label; at or past it, a bus labelled the other way is not kept as seen.
+      if (outroSentido && p.s >= cerca.alvoM) memoria.delete(v.i);
+      if (prev.s >= cerca.alvoM || p.s < cerca.alvoM) continue;
+      cruzouEm = prev.t + ((cerca.alvoM - prev.s) / avanco) * (v.t - prev.t);
+    } else {
+      // One read shows no advance, so the direction keeps out the line's other one. A parked bus's
+      // heading is unreliable, so it decides only where there is no direction.
+      const suspeita =
+        recente - v.t > RESERVA_IDADE_MAX_S ||
+        outroSentido ||
+        (!comSentido && v.b !== null && diferencaGraus(v.b, p.rumo) > RUMO_MAX_GRAUS);
+      // What `memoria` holds at or past the target can no longer ring, so a read that cannot count
+      // there is not remembered: the next good one is new.
+      if (p.s >= cerca.alvoM && suspeita) {
+        memoria.delete(v.i);
+        continue;
+      }
+      memoria.set(v.i, { s: p.s, t: v.t });
       if (
-        !achado ||
-        (achado.provavel && !provavel) ||
-        (!achado.provavel === !provavel && cruzouEm < achado.cruzouEm)
+        cerca.ateParadaM === undefined ||
+        p.s < cerca.alvoM ||
+        p.s > cerca.alvoM + cerca.ateParadaM + RESERVA_DEPOIS_M
       )
-        achado = { veiculo: v.i, provavel, cruzouEm };
+        continue;
+      cruzouEm = v.t;
     }
+    // A reported line wins over a bus that merely kept to the stretch.
+    if (
+      !achado ||
+      (achado.provavel && !provavel) ||
+      (!achado.provavel === !provavel && cruzouEm < achado.cruzouEm)
+    )
+      achado = { veiculo: v.i, provavel, cruzouEm };
   }
   // Against the newest fix, not a clock: a read whose fixes are all old must not wipe the table.
   for (const [id, m] of memoria) if (recente - m.t > ESQUECER_S) memoria.delete(id);
@@ -211,6 +259,7 @@ export interface FormaTrajeto {
   shape: readonly number[];
   cumM: readonly number[];
   lengthM: number;
+  sentido?: string;
 }
 
 function pontoEm(f: FormaTrajeto, distM: number): [number, number] {
@@ -256,14 +305,15 @@ function simplificar(pontos: [number, number][], max: number): [number, number][
 /**
  * The fence for firing when a bus of `linha` reaches `alvoDistM` along the trajeto: a stretch from
  * `CERCA_ANTES_M` before it to `CERCA_DEPOIS_M` after, cut to the trajeto's ends. Null when the
- * target is not on the trajeto.
+ * target is not on the trajeto. `paradaDistM` is the rider's stop, for the reserve.
  */
 export function construirCerca(
   linha: string,
   forma: FormaTrajeto,
   alvoDistM: number,
+  paradaDistM?: number,
 ): Cerca | null {
-  if (!(alvoDistM > 0) || alvoDistM > forma.lengthM) return null;
+  if (!(alvoDistM >= 0) || alvoDistM > forma.lengthM) return null;
   const de = Math.max(0, alvoDistM - CERCA_ANTES_M);
   const ate = Math.min(forma.lengthM, alvoDistM + CERCA_DEPOIS_M);
   const pontos: [number, number][] = [pontoEm(forma, de)];
@@ -272,12 +322,17 @@ export function construirCerca(
     if (c > de && c < ate) pontos.push([forma.shape[2 * i]!, forma.shape[2 * i + 1]!]);
   }
   pontos.push(pontoEm(forma, ate));
-  if (pontos.length < 2 || alvoDistM - de < 50) return null;
+  if (pontos.length < 2) return null;
   const poucos = simplificar(pontos, CERCA_MAX_PONTOS);
   const trecho = poucos.flatMap(([lng, lat]) => [round6(lng), round6(lat)]);
   const [alvoLng, alvoLat] = pontoEm(forma, alvoDistM);
-  const alvoM = projetar(trecho, alvoLat, alvoLng).s;
-  return alvoM > 0 ? { linha, trecho, alvoM: Math.round(alvoM) } : null;
+  const alvoM = Math.round(projetar(trecho, alvoLat, alvoLng).s);
+  if (paradaDistM === undefined) return { linha, trecho, alvoM };
+  // Measured along the path, not by projecting the stop: a path that comes back on itself would
+  // project it onto the other pass.
+  const ateParadaM = Math.max(0, Math.min(CERCA_DEPOIS_M, Math.round(paradaDistM - alvoDistM)));
+  const d = forma.sentido === 'ida' ? 0 : forma.sentido === 'volta' ? 1 : undefined;
+  return { linha, trecho, alvoM, ateParadaM, ...(d === undefined ? {} : { d }) };
 }
 
 const round6 = (x: number): number => Math.round(x * 1e6) / 1e6;
@@ -291,43 +346,25 @@ export const LATENCIA_TIPICA_S = 45;
 /** Average speed of a bus in the plan's own terms: 18 km/h until something better is measured. */
 export const VELOCIDADE_PADRAO_MS = 5;
 
-/**
- * Where along the trajeto a bus will be `faltamMin` before it reaches the stop at `paradaDistM`.
- * `velocidadeMs` is the speed the bus is expected to keep (its distance to the stop over its ETA);
- * `idadeS` is how old its position is, so the alert fires that much earlier. Null when that is
- * before the trajeto starts.
- */
-export function alvoPorMinutos(
-  paradaDistM: number,
-  faltamMin: number,
-  velocidadeMs: number,
-  idadeS: number,
-): number | null {
-  const v = velocidadeMs > 0 ? velocidadeMs : VELOCIDADE_PADRAO_MS;
-  const alvo = paradaDistM - v * (faltamMin * 60 + Math.max(0, idadeS));
-  return alvo >= 100 ? alvo : null;
-}
+/** How far before the stop the alert aims, to make up for the age of the positions. */
+export const ANTECEDENCIA_M = LATENCIA_TIPICA_S * VELOCIDADE_PADRAO_MS;
+/** The server needs this much path before the target to see a bus advance onto it. */
+const SERVIDOR_ANTES_MIN_M = 50;
 
 /**
- * The stop of the trajeto to be told at by default: the one whose time to the rider's stop is nearest
- * `minAntes` minutes, never closer than 400 m. Without `segundosAte` the bus is taken to do 18 km/h.
- * Null when no stop of the trajeto is that far before it.
+ * The fence of "the bus of `linha` got to the stop at `paradaDistM`". `servidor` is false for a stop
+ * so near the start of the line that only the open app can tell. Such a fence aims at the stop
+ * itself: aiming before it would put the target at the terminal, where a bus standing short of the
+ * stop would count as arrived.
  */
-export function pontoSugerido<P extends { stopId: string; distM: number }>(
-  paradas: readonly P[],
+export function cercaDaParada(
+  linha: string,
+  forma: FormaTrajeto,
   paradaDistM: number,
-  minAntes: number,
-  segundosAte: (p: P) => number = (p) => (paradaDistM - p.distM) / VELOCIDADE_PADRAO_MS,
-): P | null {
-  let best: P | null = null;
-  let erro = Infinity;
-  for (const p of paradas) {
-    if (p.distM < 100 || p.distM > paradaDistM - 400) continue;
-    const e = Math.abs(segundosAte(p) - minAntes * 60);
-    if (e < erro) {
-      best = p;
-      erro = e;
-    }
-  }
-  return best;
+): { cerca: Cerca; servidor: boolean } | null {
+  const servidor = paradaDistM - ANTECEDENCIA_M >= SERVIDOR_ANTES_MIN_M;
+  // At a first stop the target is the very start, where a bus standing there projects.
+  const alvo = servidor ? paradaDistM - ANTECEDENCIA_M : paradaDistM <= 1 ? 0 : paradaDistM;
+  const cerca = construirCerca(linha, forma, alvo, paradaDistM);
+  return cerca && { cerca, servidor };
 }

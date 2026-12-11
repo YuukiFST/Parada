@@ -83,7 +83,7 @@ npx wrangler deploy -c coletor/wrangler.jsonc
 
 Depois, confira o estado e a CPU do coletor e só então ligue o banco no `wrangler.jsonc` da raiz.
 Para parar a coleta, use `"crons": []` em `coletor/wrangler.jsonc` e publique o coletor de novo.
-**Ao atualizar `public/data/`, publique também o coletor**: o app ignora um ritmo calculado com outra versão dos dados.
+**Ao atualizar `public/data/`, publique também o coletor**: um ritmo calculado com outra versão dos dados não vale (hoje nenhuma tela lê o ritmo).
 
 ## Alternativa: Cloudflare Pages
 

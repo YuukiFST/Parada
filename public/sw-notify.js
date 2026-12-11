@@ -24,6 +24,7 @@ self.addEventListener('notificationclick', (event) => {
 const AVISOS_CACHE = 'parada-avisos';
 const AVISOS_KEY = '/__avisos';
 const ICON = 'icons/icon-192-1d342980.png';
+const BADGE = 'icons/badge-96-49ff4bae.png';
 
 async function readSaved() {
   try {
@@ -70,6 +71,7 @@ async function showPush() {
     await self.registration.showNotification('Parada', {
       body: 'Um aviso seu pode ter chegado. Abra o Parada para ver os ônibus.',
       icon: ICON,
+      badge: BADGE,
       tag: 'parada-aviso-geral',
       data: { url: './' },
     });
@@ -80,6 +82,7 @@ async function showPush() {
       {
         body: probable && a.bodyProbable ? a.bodyProbable : a.body,
         icon: ICON,
+        badge: BADGE,
         tag: a.id,
         data: { url: a.url || './' },
       },

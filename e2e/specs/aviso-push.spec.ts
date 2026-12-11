@@ -20,13 +20,18 @@ interface Saved {
 
 const A: Saved = {
   id: 'alertaA',
-  title: 'O 205 está perto do seu ponto',
-  body: 'Passou em Rua Barão de Melgaço, 250. Ponto Rua Comandante Costa, 600.',
-  titleProbable: 'Linha provável: um ônibus está perto do seu ponto',
-  bodyProbable: 'Previsão aproximada. Passou em Rua Barão de Melgaço, 250.',
+  title: 'O 205 chegou em Rua Comandante Costa, 600',
+  body: 'Linha 205 para Centro.',
+  titleProbable: 'Linha provável: o 205 chegou em Rua Comandante Costa, 600',
+  bodyProbable: 'Linha 205 para Centro.',
   url: './?ponto=5026',
 };
-const B: Saved = { ...A, id: 'alertaB', title: 'O 306 está perto do seu ponto', url: './?ponto=1' };
+const B: Saved = {
+  ...A,
+  id: 'alertaB',
+  title: 'O 306 chegou em Rua Comandante Costa, 600',
+  url: './?ponto=1',
+};
 
 async function controlled(page: Page, context: BrowserContext): Promise<Worker> {
   await page.goto('/');
@@ -43,12 +48,19 @@ async function controlled(page: Page, context: BrowserContext): Promise<Worker> 
     const w = self as unknown as { __shown: unknown[] };
     w.__shown = [];
     self.registration.showNotification = (title, o) => {
-      w.__shown.push({ title, body: o?.body, tag: o?.tag, url: (o?.data as { url: string }).url });
+      const { body, tag, icon, badge, data } = o as NotificationOptions & { badge?: string };
+      w.__shown.push({ title, body, tag, url: (data as { url: string }).url, icon, badge });
       return Promise.resolve();
     };
   });
   return worker;
 }
+
+/** The app's logo and its bus badge, on every notification (owner, 2026-12-10). */
+const ART = {
+  icon: 'icons/icon-192-1d342980.png',
+  badge: expect.stringMatching(/^icons\/badge-96-[0-9a-f]{8}\.png$/) as string,
+};
 
 async function save(page: Page, list: Saved[]): Promise<void> {
   await page.evaluate(async (list) => {
@@ -91,7 +103,7 @@ test('a push shows the saved text of the alert the server says fired, and only t
   await push(worker);
   await expect
     .poll(() => shown(worker))
-    .toEqual([{ title: B.title, body: B.body, tag: 'alertaB', url: './?ponto=1' }]);
+    .toEqual([{ title: B.title, body: B.body, tag: 'alertaB', url: './?ponto=1', ...ART }]);
   // The shown alert is forgotten, the other still waits for its bus. The worker writes the list after
   // the notification is up, so the list is waited for and not read once.
   await expect
@@ -104,7 +116,7 @@ test('a push shows the saved text of the alert the server says fired, and only t
     .toEqual(['alertaA']);
 });
 
-test('a push for a bus whose line was only inferred shows "Linha provável" and "Previsão aproximada"', async ({
+test('a push for a bus whose line was only inferred shows "Linha provável"', async ({
   page,
   context,
 }) => {
@@ -115,8 +127,29 @@ test('a push for a bus whose line was only inferred shows "Linha provável" and 
   await expect
     .poll(() => shown(worker))
     .toEqual([
-      { title: A.titleProbable, body: A.bodyProbable, tag: 'alertaA', url: './?ponto=5026' },
+      {
+        title: A.titleProbable,
+        body: A.bodyProbable,
+        tag: 'alertaA',
+        url: './?ponto=5026',
+        ...ART,
+      },
     ]);
+});
+
+test('regression: the badge a notification names is a 96 px PNG the app serves', async ({
+  page,
+  context,
+}) => {
+  const worker = await controlled(page, context);
+  await serverSays(context, 503);
+  await push(worker);
+  await expect.poll(async () => (await shown(worker)).length).toBe(1);
+  const badge = ((await shown(worker)) as { badge: string }[])[0]!.badge;
+  const res = await page.request.get(`/${badge}`);
+  expect(res.headers()['content-type']).toBe('image/png');
+  const png = await res.body();
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([96, 96]);
 });
 
 test('regression: a push the server cannot explain still shows a notification', async ({
@@ -136,6 +169,7 @@ test('regression: a push the server cannot explain still shows a notification', 
         body: 'Um aviso seu pode ter chegado. Abra o Parada para ver os ônibus.',
         tag: 'parada-aviso-geral',
         url: './',
+        ...ART,
       },
     ]);
 });

@@ -13,7 +13,14 @@ import type { Cerca } from '../aviso/cerca';
 import type { Network } from '../core/types';
 import { fromBase64url } from '../aviso/vapid';
 import { savedText, type SavedText } from './avisoCerca';
-import { alerts, markFired, requestNotify, setServer, type StopAlert } from './notify';
+import {
+  alerts,
+  cancelledOnServer,
+  markFired,
+  requestNotify,
+  setServer,
+  type StopAlert,
+} from './notify';
 
 const API = `${import.meta.env.BASE_URL}api/aviso`;
 const CACHE = 'parada-avisos';
@@ -290,6 +297,7 @@ function syncWithServer(list: readonly StopAlert[]): void {
 export function startPush(): void {
   if (started) return;
   started = true;
+  for (const id of cancelledOnServer.splice(0)) void deleteOnServer(id);
   effect(() => {
     const list = alerts.value;
     untracked(() => syncWithServer(list));

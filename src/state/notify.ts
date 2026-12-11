@@ -9,9 +9,8 @@
  *   Without permission, `notify` falls back to vibration and an on-screen notice.
  * - Alerts are kept on the device (localStorage `parada:avisos`) for `ALERT_TTL_MS` and end when the
  *   bus arrives (the caller cancels them) or at the end of that time.
- *
- * When to fire is the caller's decision: an alert fires on a "confiável" prediction, says "pode
- * variar" on "aproximada" and says "linha provável" on a bus whose line the engine inferred.
+ * - A stop alert has one trigger: a bus of the line got to the stop (src/aviso/cerca.ts). One saved
+ *   by a build that offered minutes or an earlier stop is cancelled when read.
  */
 import { signal } from '@preact/signals';
 import { screenNotice } from './notice';
@@ -21,17 +20,7 @@ export { screenNotice, type ScreenNotice } from './notice';
 export const ALERTS_KEY = 'parada:avisos';
 /** An alert nobody cancelled ends after 2 h, as the server's does (src/aviso/protocolo.ts). */
 export const ALERT_TTL_MS = 2 * 60 * 60_000;
-/** "Avisar quando faltar" choices, in minutes; 5 is preselected. */
-export const ALERT_LEADS = [3, 5, 10] as const;
-export type AlertLead = (typeof ALERT_LEADS)[number];
-
 export type NotifyPermission = 'default' | 'granted' | 'denied' | 'unsupported';
-
-/**
- * When an alert fires: as the bus passes a stop of the line before the rider's (`ponto`, the
- * default) or when `leadMin` minutes are left (`minutos`).
- */
-export type AlertTrigger = 'ponto' | 'minutos';
 
 /** A "Me avise" alert: one (line, trajeto) group at one stop. */
 export interface StopAlert {
@@ -40,11 +29,7 @@ export interface StopAlert {
   stopId: string;
   lineId: string;
   trajetoId: string;
-  /** Minutes before arrival for `minutos`; kept on a `ponto` alert as the lead it replaces. */
-  leadMin: AlertLead;
-  trigger: AlertTrigger;
-  /** The stop of the trajeto, before `stopId`, where a `ponto` alert fires. */
-  triggerStopId?: string;
+  trigger: 'chegada';
   /** Registered on the server: it fires with Parada closed. */
   server?: boolean;
   /** Epoch ms; the alert ends at `createdAt + ALERT_TTL_MS`. */
@@ -70,28 +55,31 @@ function storage(): Storage | null {
   }
 }
 
+/** Ids of old-format alerts cancelled on read that the server may still hold (src/state/push.ts). */
+export const cancelledOnServer: string[] = [];
+
 function readAlerts(now: number): StopAlert[] {
   try {
     const raw = storage()?.getItem(ALERTS_KEY);
     const list: unknown = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(list)) return [];
-    return list
-      .filter(
-        (a): a is StopAlert =>
-          !!a &&
-          typeof a === 'object' &&
-          typeof (a as StopAlert).id === 'string' &&
-          typeof (a as StopAlert).stopId === 'string' &&
-          typeof (a as StopAlert).lineId === 'string' &&
-          typeof (a as StopAlert).trajetoId === 'string' &&
-          (ALERT_LEADS as readonly number[]).includes((a as StopAlert).leadMin) &&
-          typeof (a as StopAlert).createdAt === 'number' &&
-          now - (a as StopAlert).createdAt < ALERT_TTL_MS,
-      )
-      .map((a) => ({
-        ...a,
-        trigger: a.trigger === 'ponto' && a.triggerStopId ? 'ponto' : 'minutos',
-      }));
+    const saved = list.filter(
+      (a): a is StopAlert =>
+        !!a &&
+        typeof a === 'object' &&
+        typeof (a as StopAlert).id === 'string' &&
+        typeof (a as StopAlert).stopId === 'string' &&
+        typeof (a as StopAlert).lineId === 'string' &&
+        typeof (a as StopAlert).trajetoId === 'string' &&
+        typeof (a as StopAlert).createdAt === 'number' &&
+        now - (a as StopAlert).createdAt < ALERT_TTL_MS,
+    );
+    const current = saved.filter((a) => a.trigger === 'chegada');
+    if (current.length !== saved.length) {
+      for (const a of saved) if (a.trigger !== 'chegada' && a.server) cancelledOnServer.push(a.id);
+      storage()?.setItem(ALERTS_KEY, JSON.stringify(current));
+    }
+    return current;
   } catch {
     return [];
   }
@@ -157,6 +145,12 @@ export function expireAlerts(now = Date.now()): void {
   if (keep.length !== alerts.peek().length) save(keep);
 }
 
+/** The app's logo, and its bus alone in white for Android's one-colour status bar icon. */
+const NOTIFICATION_ICONS = {
+  icon: 'icons/icon-192-1d342980.png',
+  badge: 'icons/badge-96-49ff4bae.png',
+};
+
 /** How long `notify` waits for the service worker before it falls back. */
 const SW_READY_MS = 1000;
 
@@ -175,7 +169,7 @@ async function showFromServiceWorker(
     if (!reg) return false;
     await reg.showNotification(title, {
       body,
-      icon: 'icons/icon-192-1d342980.png',
+      ...NOTIFICATION_ICONS,
       ...(opts.tag ? { tag: opts.tag } : {}),
       data: { url: opts.url ?? './' },
     });
@@ -199,7 +193,11 @@ export async function notify(
   if (supported() && Notification.permission === 'granted') {
     if (await showFromServiceWorker(title, body, opts)) return 'notification';
     try {
-      new Notification(title, { body, ...(opts.tag ? { tag: opts.tag } : {}) });
+      new Notification(title, {
+        body,
+        ...NOTIFICATION_ICONS,
+        ...(opts.tag ? { tag: opts.tag } : {}),
+      });
       return 'notification';
     } catch {
       /* neither route worked: fall back */

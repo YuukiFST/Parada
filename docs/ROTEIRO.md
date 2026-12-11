@@ -120,7 +120,7 @@ Dali, estas são as perguntas de todo dia e o que elas custam hoje:
 | --- | --- | --- |
 | Quando passa o meu ônibus no meu ponto? | 1 toque no ponto e uma nova consulta; 2 toques se a lista não couber no painel recolhido | 0 toque |
 | Quando saio de casa para o trabalho? | 2 toques para a lista (Ir para, Trabalho), 3 para os horários do ônibus | 0 toque |
-| Me avise quando faltarem N min | 3 toques no mínimo (ponto, Me avise, Ativar aviso), até 5 com outra linha e outro prazo | 1 toque |
+| Me avise quando chegar | 3 toques (ponto, Me avise, Ativar aviso), 4 com outra linha | 1 toque |
 | Onde está o meu ônibus de volta? | 2 toques (linha, Volta) | 1 toque |
 
 ### T1. Cartão "Meu trajeto" na primeira tela
@@ -154,9 +154,9 @@ Dali, estas são as perguntas de todo dia e o que elas custam hoje:
 
 ### T3. Aviso do meu ônibus em um toque
 
-- **Ganho:** "Avise-me a 5 min" no próprio cartão.
-- **Como:** um botão no cartão chama `requestNotify`, `addAlert` e `startAlertWatch` com o ponto, a linha, o sentido e o último prazo usado (3, 5 ou 10 min), guardado no trajeto.
-  Tocar de novo cancela; mudar o prazo continua no formulário do ponto.
+- **Ganho:** "Me avise" no próprio cartão.
+- **Como:** um botão no cartão chama `requestNotify`, `addAlert` e `startAlertWatch` com o ponto, a linha e o sentido.
+  Tocar de novo cancela.
   Com mais de uma linha no cartão, o aviso vale para a primeira que chegar, e `StopAlert` passa a aceitar uma lista de trajetos.
 - **Custo:** S.
 - **Risco:** sem A3, o aviso só funciona com o Parada aberto e visível; o cartão precisa dizer isso.
@@ -494,16 +494,16 @@ O que uma PWA consegue hoje:
 
 ### A3. Web Push com cerca virtual
 
-> **Feito** (o aviso vale 2 horas, não 60 min, e vai por ponto ou por minutos): desenho, limites e medidas em `docs/avisos.md`. Falta provar em aparelhos reais.
+> **Feito** (o aviso vale 2 horas, não 60 min, e toca quando o ônibus chega no ponto escolhido): desenho, limites e medidas em `docs/avisos.md`. Falta provar em aparelhos reais.
 
 - **Ganho:** aviso com o celular no bolso.
   Segundo reportagens de 2023, o Moovit cobra por alertas de chegada.
 - **Como:** o servidor não roda o motor.
-  O aparelho calcula onde o ônibus estará quando faltarem N min, já descontado o atraso da fonte, e envia a cerca: linha, trajeto, até 20 coordenadas do trecho e a assinatura de push.
+  O aparelho calcula a cerca do ponto, já descontado o atraso da fonte, e a envia: linha, trajeto, até 20 coordenadas do trecho e a assinatura de push.
   Um Durable Object guarda o aviso por até 60 min e, só enquanto houver avisos, acorda a cada 16 s, lê a frota do cache e testa a cerca.
   Exige duas posições seguidas avançando, com linha informada.
   O push vai sem conteúdo, o que dispensa criptografia e pede só a assinatura VAPID; o service worker mostra o texto salvo no aparelho.
-  O texto diz "O 308 está perto do seu ponto", sem minutos.
+  O texto diz "O 308 chegou em [ponto]", sem minutos.
 - **Conta:** um objeto ativo o dia todo gasta cerca de 10.800 dos 13.000 GB-s gratuitos, e são 5.400 alarmes por dia.
 - **Custo:** L.
 - **Risco:** 10 ms de CPU por execução e 50 subpedidos limitam os envios por ciclo; testar com 1, 20 e 50 avisos.

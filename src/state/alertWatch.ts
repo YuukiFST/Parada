@@ -1,89 +1,66 @@
 /**
  * The app-wide check behind "Me avise" at a stop: it runs on the 1 Hz clock whatever screen is
- * open, so an alert set at a stop fires while the rider looks at another tab. The clock and the feed pause in a hidden tab, so alerts need Parada open and visible.
+ * open, so an alert set at a stop fires while the rider looks at another tab. The clock and the feed
+ * pause in a hidden tab, so alerts need Parada open and visible.
  *
  * The lines of stops with an unfired alert travel in the feed request (`watchLines`, never drawn on
  * the map), so their buses keep arriving on any screen. Loaded only once an alert exists.
  *
- * Firing rules (docs/design/r4/LACUNAS-PONTOOS.md 3.a): the soonest bus of the alert's group whose
- * position is not old; "confiável" fires, "aproximada" fires worded "Previsão aproximada", and a bus
- * whose line the engine inferred fires worded "linha provável" (the rider's decision, 2026-12-09,
- * reversing the old rule that it never fired) only when no bus with a reported line is coming; once
- * (`markFired`). "Faltar 5 min" means the early end of the range on screen ("5 a 9 min"), so the rider
- * is told before the bus can be there. A `ponto` alert fires as the bus gets to the stop it names.
+ * A stop alert fires by the server's own rule (`passo`, src/aviso/cerca.ts) over the reported fixes
+ * the phone receives, never over predicted positions, so both ways of telling the rider agree. A bus
+ * whose line the engine inferred counts, worded "linha provável" (the rider's decision, 2026-12-09);
+ * the inference stands where the server has the collector's last-line table. Once (`markFired`).
  */
 import { effect, untracked } from '@preact/signals';
 import type { Network } from '../core/types';
-import { clock, network, watchLines } from './app';
-import { earliestSec, etaRange } from './etaRange';
-import { hrefFor } from './router';
-import { NBSP, formatEtaRange } from './format';
-import { alerts, cancelAlert, expireAlerts, markFired, notify } from './notify';
-import { groupArrivals, type Bus } from './stopArrivals';
+import { passo, type Leitura, type Memoria } from '../aviso/cerca';
+import { clock, getEngine, network, watchLines } from './app';
+import { fenceFor, savedText } from './avisoCerca';
+import { alerts, cancelAlert, expireAlerts, markFired, notify, type StopAlert } from './notify';
+import { vehicleLine } from './vehicles';
 
-/** "5 a 9 min", or "2 min" where the screen shows one number. */
-function minutes({ a, trust }: Bus): string {
-  const r = etaRange(a.etaSec, trust);
-  const value = r ? formatEtaRange(r).value : String(Math.max(1, Math.floor(a.etaSec / 60)));
-  return `${value.replace(/ /g, NBSP)}${NBSP}min`;
+/** A fired alert stays on its stop this long, then goes. */
+const FIRED_MS = 10 * 60_000;
+
+/** What each alert's fence remembers between two ticks. */
+const memorias = new Map<string, Memoria>();
+
+function check(net: Network, a: StopAlert, now: number): void {
+  const fence = fenceFor(net, a);
+  const engine = getEngine();
+  if (!fence || !engine) return;
+  const leituras: Leitura[] = [];
+  const inferred = new Map<string, string>();
+  for (const v of engine.views(now)) {
+    const line = vehicleLine(net, v);
+    if (line.kind === 'inferred' && line.lineId) inferred.set(v.fix.id, line.lineId);
+    const { id, lat, lng, headingDeg, transmittedAt, lineId, sentido } = v.fix;
+    const d = sentido === 'ida' ? 0 : sentido === 'volta' ? 1 : null;
+    leituras.push({ i: id, a: lat, o: lng, b: headingDeg, t: transmittedAt / 1000, r: lineId, d });
+  }
+  let memoria = memorias.get(a.id);
+  if (!memoria) memorias.set(a.id, (memoria = new Map()));
+  // The phone's clock and not the newest fix: it receives few buses, and one long silent would
+  // otherwise count as fresh.
+  const hit = passo(fence.cerca, memoria, leituras, inferred, now / 1000);
+  const text = hit && savedText(net, a);
+  if (!hit || !text) return;
+  void notify(
+    hit.provavel ? text.titleProbable : text.title,
+    hit.provavel ? text.bodyProbable : text.body,
+    { tag: a.id, url: text.url },
+  );
+  markFired(a.id, now);
 }
-
-/** A bus this close to the stop of a `ponto` alert has passed it, as far as a 1 Hz clock can tell. */
-const PASSING_SEC = 45;
 
 function checkStopAlerts(net: Network, now: number): void {
   expireAlerts(now);
   for (const a of alerts.peek()) {
-    if (a.firedAt) {
-      // It fired on the early end of the range; past about twice that the bus has arrived.
-      const done = a.trigger === 'ponto' ? 10 * 60 : 2 * a.leadMin * 60 + 120;
-      if (now - a.firedAt > done * 1000) cancelAlert(a.id);
-      continue;
-    }
-    const stop = net.stopById.get(a.stopId);
-    const watched = a.trigger === 'ponto' ? net.stopById.get(a.triggerStopId ?? '') : stop;
-    if (!stop || !watched) continue;
-    const groups = groupArrivals(net, watched, now).filter(
-      (x) => x.trajetoId === a.trajetoId && x.lineId === a.lineId,
-    );
-    // A reported line first; a bus whose line the engine inferred only when none is reported.
-    const g = groups.find((x) => !x.probable) ?? groups[0];
-    // An old position may be wrong: it neither fires nor holds back the bus behind it.
-    const bus = g?.buses.find((b) => b.trust.level !== 'baixa');
-    if (!g || !bus) continue;
-    const url = hrefFor({ view: 'stop', stopId: a.stopId });
-    const where = `Ponto ${stop.nome}, linha ${g.numero} para ${g.headsign}.`;
-    const maybe = g.probable ? ' A linha deste ônibus não foi informada: é a linha provável.' : '';
-    if (a.trigger === 'ponto') {
-      if (bus.a.etaSec > PASSING_SEC) continue;
-      void notify(
-        g.probable
-          ? `Linha provável: o ${g.numero} está perto do seu ponto`
-          : `O ${g.numero} está perto do seu ponto`,
-        `Passou em ${watched.nome}. ${where}${maybe}`,
-        { tag: a.id, url },
-      );
-      markFired(a.id, now);
-      continue;
-    }
-    if (earliestSec(bus.a.etaSec, bus.trust) > a.leadMin * 60) continue;
-    if (bus.trust.level === 'alta' && !g.probable) {
-      void notify(
-        bus.a.etaSec < 60
-          ? `O ${g.numero} está chegando`
-          : `O ${g.numero} chega em ${minutes(bus)}`,
-        where,
-        { tag: a.id, url },
-      );
-    } else {
-      void notify(
-        g.probable ? `Linha provável: previsão aproximada` : 'Previsão aproximada',
-        `O ${g.numero} deve chegar em ${etaRange(bus.a.etaSec, bus.trust) ? '' : 'cerca de '}${minutes(bus)}. ${where}${maybe}`,
-        { tag: a.id, url },
-      );
-    }
-    markFired(a.id, now);
+    if (!a.firedAt) check(net, a, now);
+    else if (now - a.firedAt > FIRED_MS) cancelAlert(a.id);
   }
+  const waiting = new Set(alerts.peek().flatMap((a) => (a.firedAt ? [] : [a.id])));
+  for (const id of memorias.keys()) if (!waiting.has(id)) memorias.delete(id);
 }
 
 let started = false;

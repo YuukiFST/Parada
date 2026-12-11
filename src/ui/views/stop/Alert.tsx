@@ -2,8 +2,8 @@
  * Track 1C and ROTEIRO A3 and A5. "Me avise" at a stop (docs/design/r4/LACUNAS-PONTOOS.md, 3.a).
  *
  * - The notification permission is asked only inside "Ativar aviso" (`requestNotify`).
- * - An alert fires when the bus passes a stop of the line before this one ("Por ponto", the default)
- *   or at 3, 5 or 10 min, once (`markFired`); a bus with an inferred line fires worded "linha provável".
+ * - An alert fires when a bus of the chosen line and direction gets to this stop, once
+ *   (`markFired`); a bus with an inferred line fires worded "linha provável".
  * - With Parada open the check runs app-wide (src/state/alertWatch.ts); with it closed the server's push
  *   does it (src/state/push.ts, docs/avisos.md). One sentence under the form says which of the two this
  *   phone gets and why, and "Testar aviso" sends a real push.
@@ -11,29 +11,20 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { Network, Sentido, Stop } from '../../../core/types';
 import {
-  ALERT_LEADS,
   ALERT_TTL_MS,
   addAlert,
   alertsAt,
   cancelAlert,
   notifyPermission,
   requestNotify,
-  type AlertLead,
   type StopAlert,
 } from '../../../state/notify';
-import { NBSP } from '../../../state/format';
 import { formatClock, localTime } from '../../../state/time';
 import { byLineNumber } from '../../LineChips';
 import { DirTag, LineBadge } from '../../common';
 import { Svg, type P } from '../../icons';
 import { startAlertWatch } from '../../../state/alertWatch';
-import { fenceFor, upstreamStops } from '../../../state/avisoCerca';
-import { VELOCIDADE_PADRAO_MS } from '../../../aviso/cerca';
-import { createPaceReader, type PaceBody } from '../../../realtime/ritmo';
-import { online } from '../../../state/app';
-import type { AppNetwork } from '../../../state/deps';
-import { dayTypeAt, pacePriorFor } from '../../../state/pace';
-import { saverOn } from '../../../state/saver';
+import { fenceFor } from '../../../state/avisoCerca';
 import {
   checkPushSupport,
   pushSupport,
@@ -114,10 +105,6 @@ function AlertRow({ net, a, groups }: { net: Network; a: StopAlert; groups: Grou
       : reported
         ? 'Acompanhando o ônibus mais próximo'
         : 'Esperando um ônibus desta linha';
-  const when =
-    a.trigger === 'ponto'
-      ? `ao passar em ${net.stopById.get(a.triggerStopId ?? '')?.nome ?? 'um ponto antes'}`
-      : `${a.leadMin}${NBSP}min antes`;
   return (
     <li class="stop-alert">
       <span class="row-icon" aria-hidden="true">
@@ -129,7 +116,7 @@ function AlertRow({ net, a, groups }: { net: Network; a: StopAlert; groups: Grou
           <span translate={false}>
             {l.numero} para {t.headsign}
           </span>
-          , {when}
+          , quando chegar aqui
         </span>
         <span class="muted small">
           {status}
@@ -155,17 +142,17 @@ function AlertRow({ net, a, groups }: { net: Network; a: StopAlert; groups: Grou
 /** One sentence per case a phone may be in (ROTEIRO A5): what the alert does here, and what to do about it. */
 const SUPPORT_TEXT: Record<PushSupport, string> = {
   verificando: 'Vendo se este aparelho recebe aviso com o Parada fechado…',
-  ok: 'Avisa mesmo com o Parada fechado e a tela bloqueada, por até 2 horas. Para isso, o servidor do Parada guarda o trecho do aviso e o endereço de notificação deste aparelho até o aviso tocar ou vencer.',
+  ok: 'Toca quando o ônibus chega neste ponto, mesmo com o Parada fechado e a tela bloqueada, por até 2 horas. Para isso, o servidor do Parada guarda o trecho do aviso e o endereço de notificação deste aparelho até o aviso tocar ou vencer.',
   'ios-instalar':
-    'No iPhone, o aviso com o Parada fechado só chega com o Parada na Tela de Início: toque em Compartilhar e em Adicionar à Tela de Início. Até lá, o aviso funciona com o Parada aberto e visível.',
+    'No iPhone, o aviso com o Parada fechado só chega com o Parada na Tela de Início: toque em Compartilhar e em Adicionar à Tela de Início. Até lá, o aviso toca quando o ônibus chega neste ponto, com o Parada aberto e visível.',
   'ios-antigo':
-    'Este iPhone usa um iOS anterior ao 16.4 e não recebe aviso com o Parada fechado. O aviso funciona com o Parada aberto e visível.',
+    'Este iPhone usa um iOS anterior ao 16.4 e não recebe aviso com o Parada fechado. O aviso toca quando o ônibus chega neste ponto, com o Parada aberto e visível.',
   'sem-suporte':
-    'Este navegador não recebe aviso com o Parada fechado. O aviso funciona com o Parada aberto e visível.',
+    'Este navegador não recebe aviso com o Parada fechado. O aviso toca quando o ônibus chega neste ponto, com o Parada aberto e visível.',
   negada:
-    'As notificações do Parada estão bloqueadas neste aparelho. Libere-as nas configurações do navegador para receber o aviso com o Parada fechado; até lá, ele funciona com o Parada aberto e visível.',
+    'As notificações do Parada estão bloqueadas neste aparelho. Libere-as nas configurações do navegador para receber o aviso com o Parada fechado; até lá, ele toca quando o ônibus chega neste ponto, com o Parada aberto e visível.',
   servidor:
-    'O aviso com o Parada fechado não está disponível agora. O aviso funciona com o Parada aberto e visível.',
+    'O aviso com o Parada fechado não está disponível agora. O aviso toca quando o ônibus chega neste ponto, com o Parada aberto e visível.',
 };
 
 const TEST_TEXT: Record<TestState, string> = {
@@ -188,32 +175,14 @@ const REGISTER_NOTE: Record<Exclude<RegisterResult, 'ok'>, string> = {
   erro: ' Não conseguimos registrá-lo no servidor: ele só chega com o Parada aberto.',
 };
 
-/** The collector's measured pace, asked only with this form open and never under the saver. */
-const paces = createPaceReader({
-  url: `${import.meta.env.BASE_URL}api/ritmo`,
-  dataVersion: String(import.meta.env.VITE_DATA_VERSION ?? ''),
-  fetch: (url) => fetch(url),
-  now: () => Date.now(),
-  paused: () => saverOn.peek() || !online.peek() || document.hidden,
-});
-
-/** Seconds per metre of the trajeto in today's timetable; 18 km/h without one. */
-function timetablePace(net: AppNetwork, trajetoId: string): number {
-  const tripMin = net.tripMinByTrajeto;
-  const pace = tripMin && pacePriorFor(net, tripMin, dayTypeAt(Date.now())).get(trajetoId);
-  return pace || 1 / VELOCIDADE_PADRAO_MS;
-}
-
-type Choice = 'ponto' | AlertLead;
-
-/** The "Me avise" form: line and direction, when to be told, "Ativar aviso" and "Testar aviso". */
+/** The "Me avise" form: line and direction, "Ativar aviso" and "Testar aviso". */
 export function AlertForm({
   net,
   stop,
   groups,
   onDone,
 }: {
-  net: AppNetwork;
+  net: Network;
   stop: Stop;
   groups: Group[];
   onDone: (msg: string) => void;
@@ -221,21 +190,6 @@ export function AlertForm({
   const opts = optionsAt(net, stop, groups);
   const [pick, setPick] = useState<string>(() => opts[0]?.trajetoId ?? '');
   const chosen = opts.find((o) => o.trajetoId === pick) ?? opts[0];
-  const [pace, setPace] = useState<PaceBody | null>(null);
-  useEffect(() => {
-    if (chosen) void paces.read([chosen.lineId]).then(setPace);
-  }, [chosen?.lineId]);
-  const up = chosen
-    ? upstreamStops(net, chosen.trajetoId, stop.id, pace, timetablePace(net, chosen.trajetoId))
-    : null;
-  // "Por ponto" is the default (staged `aviso_gatilho_padrao`); a stop too near the start of the
-  // line has no stop before it to name, so 5 min (`aviso_faltar_min_padrao`) takes its place.
-  const [picked, setChoice] = useState<Choice | null>(null);
-  const choice: Choice = picked ?? (up?.suggested ? 'ponto' : 5);
-  const effective: Choice = choice === 'ponto' && !up?.suggested ? 5 : choice;
-  const [pointPick, setPointPick] = useState<string | null>(null);
-  const pointId =
-    pointPick && up?.stops.some((s) => s.stopId === pointPick) ? pointPick : (up?.suggested ?? '');
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     void checkPushSupport();
@@ -254,9 +208,7 @@ export function AlertForm({
       stopId: stop.id,
       lineId: chosen.lineId,
       trajetoId: chosen.trajetoId,
-      leadMin: effective === 'ponto' ? 5 : effective,
-      trigger: effective === 'ponto' ? 'ponto' : 'minutos',
-      ...(effective === 'ponto' ? { triggerStopId: pointId } : {}),
+      trigger: 'chegada',
     });
     startAlertWatch();
     startPush();
@@ -265,30 +217,22 @@ export function AlertForm({
       note =
         ' Sem permissão de notificação, o aviso vem com vibração e na tela, com o Parada aberto.';
     } else {
-      // The bus coming sets the pace: its distance over its ETA, for the soonest one not yet inside the lead.
-      const bus = groups
-        .find((g) => g.trajetoId === chosen.trajetoId && !g.probable)
-        ?.buses.find((b) => b.a.etaSec > (effective === 'ponto' ? 0 : effective * 60) + 90);
-      const cerca = fenceFor(net, alert, bus ? bus.a.distM / bus.a.etaSec : null);
-      if (!cerca) {
+      const fence = fenceFor(net, alert);
+      if (!fence?.servidor) {
         note = ' Este ponto fica perto do começo da linha: o aviso só chega com o Parada aberto.';
       } else {
-        const r = await registerOnServer(net, alert, cerca);
+        const r = await registerOnServer(net, alert, fence.cerca);
         note = r === 'ok' ? ' Vale por 2 horas, mesmo com o Parada fechado.' : REGISTER_NOTE[r];
       }
     }
     setBusy(false);
-    const when =
-      effective === 'ponto'
-        ? `ao passar em ${net.stopById.get(pointId)?.nome ?? 'um ponto antes'}`
-        : `${effective} minutos antes`;
-    onDone(`Aviso ativado: ${chosen.numero} para ${chosen.headsign}, ${when}.${note}`);
+    onDone(`Aviso ativado: ${chosen.numero} para ${chosen.headsign}, quando chegar aqui.${note}`);
   };
 
   return (
     <form id="stop-alert-form" class="stop-alert-form" onSubmit={(e) => void activate(e)}>
       <fieldset class="stop-fieldset">
-        <legend class="section-title">Linha e sentido</legend>
+        <legend class="section-title">Avisar quando chegar aqui</legend>
         <ul class="list">
           {opts.map((o) => (
             <li key={o.trajetoId}>
@@ -312,59 +256,12 @@ export function AlertForm({
           ))}
         </ul>
       </fieldset>
-      <fieldset class="stop-fieldset">
-        <legend class="section-title">Avisar</legend>
-        <div class="stop-seg" style={{ '--n': ALERT_LEADS.length + (up?.suggested ? 1 : 0) }}>
-          {up?.suggested && (
-            <label>
-              <input
-                type="radio"
-                name="stop-alert-lead"
-                value="ponto"
-                checked={effective === 'ponto'}
-                onChange={() => setChoice('ponto')}
-              />
-              Por ponto
-            </label>
-          )}
-          {ALERT_LEADS.map((m) => (
-            <label key={m}>
-              <input
-                type="radio"
-                name="stop-alert-lead"
-                value={m}
-                checked={effective === m}
-                onChange={() => setChoice(m)}
-              />
-              {m}
-              {NBSP}min
-            </label>
-          ))}
-        </div>
-        {effective === 'ponto' && up && (
-          <label class="stop-alert-point">
-            <span class="muted small">Avisar quando o ônibus passar em</span>
-            <select
-              name="stop-alert-point"
-              value={pointId}
-              onChange={(e) => setPointPick((e.currentTarget as HTMLSelectElement).value)}
-            >
-              {up.stops.map((s) => (
-                <option key={s.stopId} value={s.stopId}>
-                  {`~${s.min}${NBSP}min antes · ${s.nome}`}
-                  {s.stopId === up.suggested ? ' (sugerido)' : ''}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-      </fieldset>
       <button type="submit" class="btn stop-alert-go" disabled={busy}>
         Ativar aviso
       </button>
       <p class="hint" data-support={support}>
         {SUPPORT_TEXT[support]}
-        {' Ônibus com linha provável também disparam o aviso, escrito “linha provável”.'}
+        {' Ônibus com linha provável também tocam, com “linha provável” no aviso.'}
       </p>
       {support === 'ok' && (
         <div class="stop-alert-test">
