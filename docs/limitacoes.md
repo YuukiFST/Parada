@@ -29,7 +29,9 @@
 - **Feriados.** A fonte não informa a tabela especial: em feriado ela manda a do dia da semana.
   O app avisa do feriado, põe "~" nos horários e não marca a próxima saída.
   A lista (nacionais, Mato Grosso, Cuiabá e Várzea Grande) está em `src/data/holidays.ts`; pontos facultativos, como o Carnaval, não estão nela.
-- **Aviso com o Parada fechado.** Ele sai quando a fonte mostra o ônibus cruzando o ponto do aviso, então chega com o atraso dela (30 a 60 s) e a precisão da previsão: em 5 min, 76 % dos avisos ficam a até 2 min do tempo certo (`pnpm eval:cerca`).
+- **Aviso com o Parada fechado.** Ele toca quando a fonte mostra o ônibus chegando no ponto escolhido, então depende do atraso dela (30 a 60 s).
+  Nas gravações de `fixtures/live/`, 98 % dos avisos ficam a até 1 min de o ônibus passar no ponto e 99 % a até 2 min; pontos a menos de 1,5 km do começo da linha não foram medidos (`pnpm eval:cerca`).
+  Pontos a menos de 275 m do começo da linha só avisam com o Parada aberto.
   Um ônibus sem linha informada só dispara como "linha provável".
   Só vale por 2 horas, e no iPhone só com o Parada na Tela de Início (`docs/avisos.md`).
 - **Fonte não documentada.** Posições, linhas e horários vêm de um endereço da MTU sem documentação pública nem garantia.

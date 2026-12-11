@@ -121,7 +121,7 @@ const STATES: {
   {
     name: 'a phone that can',
     phone: {},
-    text: /^Avisa mesmo com o Parada fechado e a tela bloqueada, por até 2 horas\./,
+    text: /^Toca quando o ônibus chega neste ponto, mesmo com o Parada fechado e a tela bloqueada, por até 2 horas\./,
     testButton: true,
   },
   {
