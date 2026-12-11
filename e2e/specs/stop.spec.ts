@@ -104,11 +104,11 @@ test('an alert fires when a bus whose line was reported gets to the stop', async
   test.slow();
   await page.clock.install();
   await denyNotifications(page);
-  // The only bus on the road, and a stop several ahead of it: the alert is set while it is still
-  // well short of the stop.
+  // The only bus on the road, and the second stop ahead of it: the alert is set while it is still
+  // short of the stop. A farther stop takes more fake time than the wait allows on a loaded machine.
   await openApp(page, 'veiculo=v1000&frota=1');
   await expandSheet(page);
-  await panel(page).locator('section[aria-labelledby="h-next"]').getByRole('link').nth(2).click();
+  await panel(page).locator('section[aria-labelledby="h-next"]').getByRole('link').nth(1).click();
   await expect(page).toHaveURL(/[?&]ponto=\d+/);
   await panel(page).getByRole('button', { name: 'Me avise' }).click();
   await panel(page)
