@@ -258,8 +258,9 @@ const hereUrl = (): string => location.pathname + location.search;
 
 function go(to: Route, kind: Exclude<NavKind, 'pop'>): void {
   const replace = kind === 'replace';
-  // The rider went elsewhere before the network arrived: the link they opened no longer takes over.
-  pendingUrl = null;
+  // The rider opened something else before the network arrived: the link they opened no longer
+  // takes over. A view's own replace (a field, a normalised URL) never cancels it.
+  if (kind === 'push') pendingUrl = null;
   // A route's `q` seeds its field, then leaves the route (the field owns the text from here).
   let r = to;
   if ((r.view === 'lines' || r.view === 'stops') && r.q !== undefined) {
@@ -334,6 +335,8 @@ export function openTab(t: Tab): void {
   const field = fieldOf(next);
   // Already there, unless a link still waiting for the network would take the screen next.
   if (atRoot && !pendingUrl && !peekQuery(field)) return;
+  // A tab tap is the rider leaving, also while a link still waits for the network.
+  pendingUrl = null;
   if (field) setQuery(field, '');
   navigate(next, { replace: isTabRoot(cur) });
 }
