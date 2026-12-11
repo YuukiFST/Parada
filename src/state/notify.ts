@@ -78,6 +78,12 @@ function readAlerts(now: number): StopAlert[] {
     if (current.length !== saved.length) {
       for (const a of saved) if (a.trigger !== 'chegada' && a.server) cancelledOnServer.push(a.id);
       storage()?.setItem(ALERTS_KEY, JSON.stringify(current));
+      // Never end an alert without telling the rider (an older copy of Parada saved it).
+      screenNotice.value = {
+        title: 'Aviso cancelado',
+        body: 'Uma versão anterior do Parada salvou este aviso e ele não vale mais. Crie-o de novo em "Me avise".',
+        at: now,
+      };
     }
     return current;
   } catch {
