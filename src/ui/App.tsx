@@ -25,7 +25,7 @@ import { ageAgo } from '../state/format';
 import { holidayOf, holidayText } from '../data/holidays';
 import { formatYmd } from '../state/time';
 import { MARK, markOnce } from '../state/marks';
-import { isWide, mapVisible, reducedMotion, sendMapCommand } from '../state/layout';
+import { isWide, mapVisible, reducedMotion, sendMapCommand, sheetSnap } from '../state/layout';
 import { screenNotice } from '../state/notice';
 import { locStatus, requestLocation } from '../state/location';
 import {
@@ -706,6 +706,8 @@ export function NavBar() {
             if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
             e.preventDefault();
             openTab(t.tab);
+            // The tap asks for the list, also when the app opened on it with the sheet at rest.
+            if (t.tab === 'favs') sheetSnap.value = 'full';
           }}
         >
           {t.icon(current === t.tab)}

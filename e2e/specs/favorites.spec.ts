@@ -1,11 +1,22 @@
 /**
  * Favoritos and saved places as a rider uses them (docs/design/r4/LACUNAS-PONTOOS.md, #26, 3.b):
  * the empty tab teaches how to add a favourite and offers the two fastest ways in; a starred line
- * and stop persist and open the app on Favoritos; a removal offers undo; recently opened lines and
- * stops are one tap away; Casa set through its own chooser is a one-tap destination in Ir para and
- * is removed from Ajustes.
+ * and stop persist and open the app on Favoritos; a tap on the tab shows the list; a removal offers
+ * undo; recently opened lines are in Linhas, not here; Casa set through its own chooser is a one-tap
+ * destination in Ir para and is removed from Ajustes.
  */
-import { expect, heading, networkReady, openApp, openTab, panel, test } from '../support/app.ts';
+import {
+  expect,
+  heading,
+  isPhone,
+  networkReady,
+  openApp,
+  openTab,
+  panel,
+  sheetHandle,
+  tabBar,
+  test,
+} from '../support/app.ts';
 
 const favLines = (page: Parameters<typeof panel>[0]) =>
   panel(page).getByRole('list', { name: 'Linhas favoritas' }).getByRole('link');
@@ -100,29 +111,68 @@ test('removing a favourite from Favoritos offers undo', async ({ page }) => {
   await expect(favStops(page)).toHaveCount(0);
 });
 
-test('recently opened lines and stops are one tap away and can be cleared', async ({ page }) => {
+// Owner, 2026-12-11: "when I tap Favoritos, the favourites I have must appear". The app opens on
+// Favoritos with the sheet at rest, where the tap did nothing and only the title showed.
+test('a tap on Favoritos shows the favourite lines, also when the app opened on it', async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      'parada:favoritos',
+      JSON.stringify({ lines: ['9100', '9101', '9102', '9103'], stops: ['5003'] }),
+    ),
+  );
+  await openApp(page);
+  await networkReady(page);
+  await expect(favLines(page)).toHaveCount(4);
+  if (isPhone(page)) await expect(sheetHandle(page)).toHaveAttribute('aria-label', /recolhido/);
+  await openTab(page, 'Favoritos');
+  const nav = tabBar(page);
+  const rowsShown = async () => {
+    // On phones the sheet runs under the tab bar: a row counts only when it ends above it.
+    const floor = isPhone(page) ? (await nav.boundingBox())!.y : page.viewportSize()!.height;
+    const rows = await favLines(page).all();
+    const boxes = await Promise.all(rows.map((r) => r.boundingBox()));
+    return boxes.filter((b) => b && b.y + b.height <= floor).length;
+  };
+  await expect.poll(rowsShown).toBe(4);
+
+  // From an open line, its row is the marked one; from another tab, none is.
+  await favLines(page).filter({ hasText: 'Coxipó / Centro' }).click();
+  await expect(page).toHaveURL(/linha=9102/);
+  await openTab(page, 'Favoritos');
+  const marked = panel(page)
+    .getByRole('list', { name: 'Linhas favoritas' })
+    .locator('a[aria-current="true"]');
+  await expect(marked.locator('.badge')).toHaveText(['306']);
+  await openTab(page, 'Ajustes');
+  await openTab(page, 'Favoritos');
+  await expect(favLines(page)).toHaveCount(4);
+  await expect(marked).toHaveCount(0);
+});
+
+// Owner, 2026-12-11: recents belong in the tab where a line is searched for, not in Favoritos.
+test('recently opened lines show first in Linhas and never in Favoritos', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('parada:favoritos', JSON.stringify({ lines: ['9101'], stops: [] }));
+  });
   await openApp(page, 'linha=9102');
   await networkReady(page);
   await expect(page.getByText('Coxipó / Centro').first()).toBeVisible();
-  await openApp(page, 'ponto=5003');
-  await networkReady(page);
-  const stopName = (await heading(page).textContent())!.trim();
-
   await openTab(page, 'Favoritos');
-  const recent = panel(page).getByRole('list', { name: 'Vistos por último' }).getByRole('link');
-  await expect(recent).toHaveCount(2);
-  await expect(recent.nth(0).locator('.badge')).toHaveText('306');
-  await expect(recent.nth(1)).toContainText(stopName);
-  await recent.nth(0).click();
-  await expect(page).toHaveURL(/linha=9102/);
-  await page.goBack();
-  await expect(panel(page).getByRole('heading', { level: 2, name: 'Favoritos' })).toBeVisible();
+  await expect(favLines(page)).toHaveCount(1);
+  await expect(panel(page).getByText('Coxipó / Centro')).toHaveCount(0);
 
-  await panel(page).getByRole('button', { name: 'Limpar vistos por último' }).click();
-  await expect(panel(page).getByRole('list', { name: 'Vistos por último' })).toHaveCount(0);
-  await page.reload();
-  await networkReady(page);
-  await expect(panel(page).getByRole('list', { name: 'Vistos por último' })).toHaveCount(0);
+  await openTab(page, 'Linhas');
+  await expect(panel(page).getByRole('heading', { level: 3 })).toHaveText([
+    'Recentes',
+    'Favoritas',
+    /^Todas as linhas/,
+  ]);
+  const recent = panel(page).getByRole('region', { name: 'Recentes' }).getByRole('link');
+  await expect(recent).toHaveCount(1);
+  await recent.click();
+  await expect(page).toHaveURL(/linha=9102/);
 });
 
 test('Casa set from Ir para is a one-tap destination and is removed in Ajustes', async ({

@@ -168,6 +168,7 @@ Tokens in `tokens.css` → "Panel content grid"; `node scripts/align-check.ts` m
   No snap is taller than the view's content (owner, 2026-12-06: "no wasted space"): a short list, a search with few results or an empty state ends the sheet under its last row, and the map and its controls take the rest.
   While a view loads or a text field has the focus the sheet keeps its height, so the field never moves under the keyboard.
   Favoritos rests with its whole list shown when that fits under half (`data-peek-all`), else at its hint.
+  A tap on the Favoritos tab always opens the list at full (capped to its content), also when the app opened on it at rest; the line the rider came from is the selected row.
   Notices above the view (offline, data saver) lengthen the peek, so they never push the view's header under the fold.
   The measure runs on every content change and reflow (`src/ui/Panel.tsx`, `measureSnaps`), and `e2e/specs/regression-dobra-recolhida.spec.ts` checks it at 320, 360 and 390 px wide.
 - **The snap a view opens at** (`openingSnap`, `src/ui/Panel.tsx`): Linhas, Ajustes and the endpoint chooser at full; the line and bus views at peek from any entry, so the map shows the line or the bus under its card; the stop at half; other views lift a collapsed sheet to half; the opening tab stays at peek.

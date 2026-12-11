@@ -1,7 +1,8 @@
 /**
  * Favoritos tab (track 1F; docs/design/r4/LACUNAS-PONTOOS.md, #26 and 3.b): favourite lines (with
- * their live count, since they are already polled), favourite stops, then the lines and stops
- * opened recently. Every row is one tap from its view; removing a favourite here offers undo.
+ * their live count, since they are already polled), "Seu ponto", then the favourite stops. Every
+ * row is one tap from its view; removing a favourite here offers undo. What was opened recently
+ * lives where it is searched for: "Recentes" in Linhas, "Consultados" in Pontos.
  */
 import '../styles/settings.css';
 import { useEffect, useState } from 'preact/hooks';
@@ -21,7 +22,7 @@ import {
   trackedCount,
 } from '../../state/app';
 import { duplicatedNumbers, lineDirections, lineName } from '../../state/lines';
-import { clearRecents, recentViews } from '../../state/recents';
+import { openLine } from '../../state/recents';
 import { countLine, countTexts } from '../../state/vehicles';
 import { groupArrivals } from '../../state/stopArrivals';
 import { nearestStops, userPos } from '../../state/location';
@@ -54,42 +55,35 @@ function LiveMeta({ lineId }: { lineId: string }) {
   );
 }
 
-function FavLineRow({
-  line,
-  live,
-  onUnstar,
-}: {
-  line: Line;
-  live: boolean;
-  onUnstar?: (id: string) => void;
-}) {
+function FavLineRow({ line, onUnstar }: { line: Line; onUnstar: (id: string) => void }) {
   const net = network.value;
-  const fav = favorites.value.lines.includes(line.id);
   // Same number, same name upstream (409, 706, A07): the directions tell them apart.
   const dirs = net && duplicatedNumbers(net).has(line.numero) ? lineDirections(net, line) : '';
   return (
     <li class="stop-row has-star">
-      <RouteLink class="row" to={{ view: 'line', lineId: line.id }}>
+      <RouteLink
+        class="row"
+        to={{ view: 'line', lineId: line.id }}
+        aria-current={openLine.value === line.id ? 'true' : undefined}
+      >
         <LineBadge numero={line.numero} />
         <span class="row-main">
           <span translate={false}>{lineName(line)}</span>
-          {(dirs || live) && (
-            <span class="meta muted small">
-              {dirs && <span translate={false}>{dirs}</span>}
-              {live && <LiveMeta lineId={line.id} />}
-            </span>
-          )}
+          <span class="meta muted small">
+            {dirs && <span translate={false}>{dirs}</span>}
+            <LiveMeta lineId={line.id} />
+          </span>
         </span>
         <span class="row-end stop-row-end">
           <span class="stop-row-star-space" aria-hidden="true" />
         </span>
       </RouteLink>
       <FavButton
-        on={fav}
+        on
         what={`a linha ${line.numero}`}
         onToggle={() => {
           toggleFavLine(line.id);
-          if (fav) onUnstar?.(line.id);
+          onUnstar(line.id);
         }}
       />
     </li>
@@ -198,7 +192,6 @@ function EmptyFavs() {
 export function FavsView() {
   const net = network.value;
   const fav = favorites.value;
-  const rec = recentViews.value;
   const [removed, setRemoved] = useUndo();
   if (!net)
     return (
@@ -209,16 +202,6 @@ export function FavsView() {
     );
   const lines = fav.lines.map((id) => net.lineById.get(id)).filter((l) => !!l);
   const stops = fav.stops.map((id) => net.stopById.get(id)).filter((s) => !!s);
-  const recLines = rec.linhas
-    .filter((id) => !fav.lines.includes(id))
-    .map((id) => net.lineById.get(id))
-    .filter((l) => !!l)
-    .slice(0, 5);
-  const recStops = rec.pontos
-    .filter((id) => !fav.stops.includes(id))
-    .map((id) => net.stopById.get(id))
-    .filter((s) => !!s)
-    .slice(0, 5);
   const none = !lines.length && !stops.length;
   const unstarLine = (id: string) =>
     setRemoved({ kind: 'line', id, name: `Linha ${net.lineById.get(id)?.numero ?? ''}` });
@@ -255,9 +238,6 @@ export function FavsView() {
         )}
       </div>
       {none && <EmptyFavs />}
-      {stops.length > 0 && (
-        <SeuPonto net={net} stop={yourStop(net, fav.stops)!} favLines={fav.lines} />
-      )}
       {lines.length > 0 && (
         <section aria-labelledby="favs-linhas">
           <h3 class="section-title" id="favs-linhas">
@@ -265,10 +245,13 @@ export function FavsView() {
           </h3>
           <ul class="list" aria-label="Linhas favoritas">
             {lines.map((l) => (
-              <FavLineRow key={l.id} line={l} live onUnstar={unstarLine} />
+              <FavLineRow key={l.id} line={l} onUnstar={unstarLine} />
             ))}
           </ul>
         </section>
+      )}
+      {stops.length > 0 && (
+        <SeuPonto net={net} stop={yourStop(net, fav.stops)!} favLines={fav.lines} />
       )}
       {stops.length > 0 && (
         <section aria-labelledby="favs-pontos">
@@ -278,34 +261,6 @@ export function FavsView() {
           <ul class="list" aria-label="Pontos favoritos">
             {stops.map((s) => (
               <StopRow key={s.id} stop={s} onUnstar={unstarStop} />
-            ))}
-          </ul>
-        </section>
-      )}
-      {(recLines.length > 0 || recStops.length > 0) && (
-        <section aria-labelledby="favs-recentes">
-          <div class="settings-head">
-            <h3 class="section-title" id="favs-recentes">
-              Vistos por último
-            </h3>
-            <button
-              type="button"
-              class="link-btn settings-clear"
-              aria-label="Limpar vistos por último"
-              onClick={() => {
-                clearRecents('linhas');
-                clearRecents('pontos');
-              }}
-            >
-              Limpar
-            </button>
-          </div>
-          <ul class="list" aria-label="Vistos por último">
-            {recLines.map((l) => (
-              <FavLineRow key={`l${l.id}`} line={l} live={false} />
-            ))}
-            {recStops.map((s) => (
-              <StopRow key={`s${s.id}`} stop={s} />
             ))}
           </ul>
         </section>
