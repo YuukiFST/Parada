@@ -142,17 +142,17 @@ function AlertRow({ net, a, groups }: { net: Network; a: StopAlert; groups: Grou
 /** One sentence per case a phone may be in (ROTEIRO A5): what the alert does here, and what to do about it. */
 const SUPPORT_TEXT: Record<PushSupport, string> = {
   verificando: 'Vendo se este aparelho recebe aviso com o Parada fechado…',
-  ok: 'Avisa mesmo com o Parada fechado e a tela bloqueada, por até 2 horas. Para isso, o servidor do Parada guarda o trecho do aviso e o endereço de notificação deste aparelho até o aviso tocar ou vencer.',
+  ok: 'Toca quando o ônibus chega neste ponto, mesmo com o Parada fechado e a tela bloqueada, por até 2 horas. Para isso, o servidor do Parada guarda o trecho do aviso e o endereço de notificação deste aparelho até o aviso tocar ou vencer.',
   'ios-instalar':
-    'No iPhone, o aviso com o Parada fechado só chega com o Parada na Tela de Início: toque em Compartilhar e em Adicionar à Tela de Início. Até lá, o aviso funciona com o Parada aberto e visível.',
+    'No iPhone, o aviso com o Parada fechado só chega com o Parada na Tela de Início: toque em Compartilhar e em Adicionar à Tela de Início. Até lá, o aviso toca quando o ônibus chega neste ponto, com o Parada aberto e visível.',
   'ios-antigo':
-    'Este iPhone usa um iOS anterior ao 16.4 e não recebe aviso com o Parada fechado. O aviso funciona com o Parada aberto e visível.',
+    'Este iPhone usa um iOS anterior ao 16.4 e não recebe aviso com o Parada fechado. O aviso toca quando o ônibus chega neste ponto, com o Parada aberto e visível.',
   'sem-suporte':
-    'Este navegador não recebe aviso com o Parada fechado. O aviso funciona com o Parada aberto e visível.',
+    'Este navegador não recebe aviso com o Parada fechado. O aviso toca quando o ônibus chega neste ponto, com o Parada aberto e visível.',
   negada:
-    'As notificações do Parada estão bloqueadas neste aparelho. Libere-as nas configurações do navegador para receber o aviso com o Parada fechado; até lá, ele funciona com o Parada aberto e visível.',
+    'As notificações do Parada estão bloqueadas neste aparelho. Libere-as nas configurações do navegador para receber o aviso com o Parada fechado; até lá, ele toca quando o ônibus chega neste ponto, com o Parada aberto e visível.',
   servidor:
-    'O aviso com o Parada fechado não está disponível agora. O aviso funciona com o Parada aberto e visível.',
+    'O aviso com o Parada fechado não está disponível agora. O aviso toca quando o ônibus chega neste ponto, com o Parada aberto e visível.',
 };
 
 const TEST_TEXT: Record<TestState, string> = {
@@ -232,7 +232,7 @@ export function AlertForm({
   return (
     <form id="stop-alert-form" class="stop-alert-form" onSubmit={(e) => void activate(e)}>
       <fieldset class="stop-fieldset">
-        <legend class="section-title">Linha e sentido</legend>
+        <legend class="section-title">Avisar quando chegar aqui</legend>
         <ul class="list">
           {opts.map((o) => (
             <li key={o.trajetoId}>
@@ -261,7 +261,7 @@ export function AlertForm({
       </button>
       <p class="hint" data-support={support}>
         {SUPPORT_TEXT[support]}
-        {' Ônibus com linha provável também disparam o aviso, escrito “linha provável”.'}
+        {' Ônibus com linha provável também tocam, com “linha provável” no aviso.'}
       </p>
       {support === 'ok' && (
         <div class="stop-alert-test">

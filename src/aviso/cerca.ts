@@ -192,34 +192,43 @@ export function passo(
   for (const v of leituras) {
     if ((v.r ?? ultimaLinha.get(v.i)) !== cerca.linha) continue;
     const p = projetar(cerca.trecho, v.a, v.o, local);
-    const prev = memoria.get(v.i);
+    let prev = memoria.get(v.i);
     if (prev && v.t <= prev.t) continue;
     const provavel = v.r === null;
     const naTrilha =
       p.lateralM <= CERCA_LATERAL_M &&
       (!provavel || v.b === null || diferencaGraus(v.b, p.rumo) <= RUMO_MAX_GRAUS);
-    if (!naTrilha) {
+    const comSentido = cerca.d !== undefined && v.d != null;
+    // What `memoria` holds can no longer ring once at or past the target, so a read that cannot
+    // count (the line's other direction among them) is not remembered: the next good one is new.
+    if (!naTrilha || (comSentido && v.d !== cerca.d)) {
       memoria.delete(v.i);
       continue;
     }
-    memoria.set(v.i, { s: p.s, t: v.t });
+    // A jump shows no advance either: after a signal gap the bus is seen for the first time.
+    if (prev && p.s - prev.s > AVANCO_MAX_M) prev = undefined;
     let cruzouEm: number;
     if (prev) {
       const avanco = p.s - prev.s;
-      if (avanco < AVANCO_MIN_M || avanco > AVANCO_MAX_M) continue;
+      // Jitter keeps the old place, so a bus creeping over the target still crosses it.
+      memoria.set(v.i, { s: Math.abs(avanco) < AVANCO_MIN_M ? prev.s : p.s, t: v.t });
+      if (avanco < AVANCO_MIN_M) continue;
       if (prev.s >= cerca.alvoM || p.s < cerca.alvoM) continue;
       cruzouEm = prev.t + ((cerca.alvoM - prev.s) / avanco) * (v.t - prev.t);
     } else {
-      // One read shows no advance, so the feed's direction is what keeps out the line's other one.
       // A parked bus's heading is unreliable, so it decides only where there is no direction.
+      const suspeita =
+        recente - v.t > RESERVA_IDADE_MAX_S ||
+        (!comSentido && v.b !== null && diferencaGraus(v.b, p.rumo) > RUMO_MAX_GRAUS);
+      if (p.s >= cerca.alvoM && suspeita) {
+        memoria.delete(v.i);
+        continue;
+      }
+      memoria.set(v.i, { s: p.s, t: v.t });
       if (
         cerca.ateParadaM === undefined ||
         p.s < cerca.alvoM ||
-        p.s > cerca.alvoM + cerca.ateParadaM + RESERVA_DEPOIS_M ||
-        recente - v.t > RESERVA_IDADE_MAX_S ||
-        (cerca.d !== undefined && v.d != null
-          ? v.d !== cerca.d
-          : v.b !== null && diferencaGraus(v.b, p.rumo) > RUMO_MAX_GRAUS)
+        p.s > cerca.alvoM + cerca.ateParadaM + RESERVA_DEPOIS_M
       )
         continue;
       cruzouEm = v.t;
@@ -339,14 +348,17 @@ const SERVIDOR_ANTES_MIN_M = 50;
 
 /**
  * The fence of "the bus of `linha` got to the stop at `paradaDistM`". `servidor` is false for a stop
- * so near the start of the line that only the open app can tell.
+ * so near the start of the line that only the open app can tell. Such a fence aims at the stop
+ * itself: aiming before it would put the target at the terminal, where a bus standing short of the
+ * stop would count as arrived.
  */
 export function cercaDaParada(
   linha: string,
   forma: FormaTrajeto,
   paradaDistM: number,
 ): { cerca: Cerca; servidor: boolean } | null {
-  const alvo = Math.max(1, paradaDistM - ANTECEDENCIA_M);
+  const servidor = paradaDistM - ANTECEDENCIA_M >= SERVIDOR_ANTES_MIN_M;
+  const alvo = servidor ? paradaDistM - ANTECEDENCIA_M : Math.max(1, paradaDistM);
   const cerca = construirCerca(linha, forma, alvo, paradaDistM);
-  return cerca && { cerca, servidor: alvo >= SERVIDOR_ANTES_MIN_M };
+  return cerca && { cerca, servidor };
 }

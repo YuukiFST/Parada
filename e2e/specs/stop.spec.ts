@@ -13,6 +13,7 @@ import {
   panel,
   sheetHandle,
   test,
+  expandSheet,
   toldWhenTheBusArrives,
 } from '../support/app.ts';
 
@@ -103,17 +104,24 @@ test('an alert fires when a bus whose line was reported gets to the stop', async
   test.slow();
   await page.clock.install();
   await denyNotifications(page);
-  await stopAheadOf(page, 'v1000', 40);
+  // The only bus on the road, and a stop several ahead of it: the alert is set while it is still
+  // well short of the stop.
+  await openApp(page, 'veiculo=v1000&frota=1');
+  await expandSheet(page);
+  await panel(page).locator('section[aria-labelledby="h-next"]').getByRole('link').nth(4).click();
+  await expect(page).toHaveURL(/[?&]ponto=\d+/);
   await panel(page).getByRole('button', { name: 'Me avise' }).click();
   await panel(page)
     .getByRole('radio', { name: /^101 para .* Ida$/ })
     .check();
   await panel(page).getByRole('button', { name: 'Ativar aviso' }).click();
+  const row = panel(page).getByRole('list', { name: 'Avisos neste ponto' });
+  await page.clock.runFor(5_000);
+  await expect(row).not.toContainText('Avisado');
+  await expect(page.getByText(/O 101 chegou em/)).toHaveCount(0);
   // No permission: the screen notice (and vibration) carry it.
   await toldWhenTheBusArrives(page, notice(page), /O 101 chegou em .+ Linha 101 para /);
-  await expect(panel(page).getByRole('list', { name: 'Avisos neste ponto' })).toContainText(
-    /Avisado às \d\d:\d\d/,
-  );
+  await expect(row).toContainText(/Avisado às \d\d:\d\d/);
 });
 
 test('an alert set at a stop fires while the rider is on another tab', async ({ page }) => {
@@ -318,7 +326,7 @@ test('with permission and a Notification constructor that throws (phones), the a
       ).shown[0]!,
   );
   expect(shown.title).toMatch(/^O 101 chegou em /);
-  // Every notification carries the app's logo and the bus badge (captain, 2026-12-10).
+  // Every notification carries the app's logo and the bus badge (owner, 2026-12-10).
   expect(shown.icon).toBe('icons/icon-192-1d342980.png');
   expect(shown.badge).toMatch(/^icons\/badge-96-[0-9a-f]{8}\.png$/);
   expect(shown.data.url).toContain(`ponto=${stopId}`);

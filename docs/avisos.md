@@ -9,11 +9,12 @@ Não há aviso por minutos: contra a chegada real, os de 3, 5 e 10 min acertavam
 1. **No aparelho.** Ao ativar o aviso, o app pede a permissão de notificação, assina o push do navegador com a chave pública do servidor e calcula uma **cerca**: o trecho da linha (até 20 pontos, 900 m antes do alvo e 350 m depois), a distância `alvoM` ao longo dele em que o aviso deve sair, a distância `ateParadaM` do alvo ao ponto e o sentido `d`.
    O alvo fica 225 m antes do ponto: 45 s de atraso típico da fonte (`LATENCIA_TIPICA_S`) a 18 km/h.
    Com o Parada aberto, o aparelho roda a mesma regra sobre os ônibus que recebe (`src/state/alertWatch.ts`); a linha que o motor inferiu entra como a tabela de última linha do servidor.
-   Num ponto a menos de 275 m do começo da linha não há trecho antes do alvo para o servidor vigiar, e o aviso só funciona com o Parada aberto.
+   Num ponto a menos de 275 m do começo da linha não há trecho antes do alvo para o servidor vigiar: o aviso só funciona com o Parada aberto, e o alvo é o próprio ponto, para um ônibus parado no terminal antes dele não tocar o aviso.
 2. **No servidor.** `POST /api/aviso` guarda só o endereço da assinatura e a cerca, por até 2 horas.
    Um Durable Object (`worker/avisos.ts`, classe `Avisos`) acorda a cada 16 s **somente enquanto houver aviso**, lê a frota na fonte e dispara quando um ônibus, em duas leituras seguidas, avança e cruza o alvo.
    Dispara também, na hora, quando a primeira leitura de um ônibus já o mostra entre o alvo e 50 m depois do ponto (a reserva): é o ônibus que sai de um terminal ou volta de uma falha de sinal.
    A reserva exige o sentido do aviso e uma posição de até 180 s; sem sentido informado, exige o rumo.
+   Uma leitura no outro sentido, ou recusada pela reserva por idade ou rumo, não conta como já vista: a próxima boa passa pela reserva, assim como a que salta mais de 600 m.
    Conta o ônibus de linha informada.
    Sem linha, ele só conta se a última linha que informou no dia for a do aviso (o coletor guarda essa tabela no D1), a até 50 m do trecho e a até 50° do sentido dele, e o aviso sai como "provável".
    Sem o banco ou sem a tabela, ônibus sem linha não conta.
@@ -52,10 +53,11 @@ Há um teste a cada 20 s por assinatura.
 
 ## Medido
 
-`pnpm eval:cerca --check` repete as gravações de `fixtures/live/` contra a cerca e falha com menos de 98 % disparados ou 90 % a até 1 min:
+`pnpm eval:cerca --check` repete as gravações de `fixtures/live/` contra a cerca e falha com menos de 98 % disparados ou 90 % a até 1 min.
+Pontos a menos de 1,5 km do começo da linha ficam de fora, porque a gravação não acompanha o ônibus até eles:
 
-- chegada: 520 casos, 99 % disparam, 98 % a até 1 min e 99 % a até 2 min de o ônibus passar no ponto, mediana de 15 s depois, com o ônibus 68 m além do ponto (10 a 90 %: 70 m antes a 302 m depois);
-- outro sentido: em 3 dos 520, um ônibus que a fonte punha no outro trajeto da linha dispararia o aviso;
+- chegada: 520 casos, 100 % disparam, 98 % a até 1 min e 99 % a até 2 min de o ônibus passar no ponto, mediana de 15 s depois, com o ônibus 68 m além do ponto (10 a 90 %: 68 m antes a 302 m depois);
+- outro sentido: em nenhum dos 520 um ônibus que a fonte punha no outro trajeto da linha dispararia o aviso;
 - "provável", com as linhas das gravações escondidas: 516 avisos, 214 disparam, nenhum por ônibus de outra linha.
   As gravações são curtas e quase não têm troca de linha no terminal, então esse zero não vale para o dia inteiro.
 

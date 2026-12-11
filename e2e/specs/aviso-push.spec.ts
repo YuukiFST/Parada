@@ -56,7 +56,7 @@ async function controlled(page: Page, context: BrowserContext): Promise<Worker> 
   return worker;
 }
 
-/** The app's logo and its bus badge, on every notification (captain, 2026-12-10). */
+/** The app's logo and its bus badge, on every notification (owner, 2026-12-10). */
 const ART = {
   icon: 'icons/icon-192-1d342980.png',
   badge: expect.stringMatching(/^icons\/badge-96-[0-9a-f]{8}\.png$/) as string,

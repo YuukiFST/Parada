@@ -193,7 +193,7 @@ test('regression: an alert set at a stop sends a fence aimed just before that st
   await phone(page);
   const srv = await server(page);
   await openForm(page, `ponto=${STOP_5026}&frota=120`);
-  // The form is a line and a button: no minutes to pick and no earlier stop (captain, 2026-12-10).
+  // The form is a line and a button: no minutes to pick and no earlier stop (owner, 2026-12-10).
   await expect(panel(page).getByRole('radio', { name: /min|Por ponto/ })).toHaveCount(0);
   await expect(panel(page).getByRole('combobox')).toHaveCount(0);
   await panel(page).getByRole('button', { name: 'Ativar aviso' }).click();
