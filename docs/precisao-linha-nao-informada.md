@@ -276,7 +276,7 @@ All rules are in `src/engine/infer.ts`, constants in `src/engine/params.ts`.
   Entries older than 18 h are dropped, so a morning line still helps at night but not the next day.
   The engine uses it as a prior (14 at night, 8 by day).
 - **Line memory (engine).** By day, an unlabelled bus takes the line it reported in this service day (it starts at 03:00) once a candidate of that line has travelled 200 m on its shape, counted since the feed last reported a line for the bus, without a miss or re-anchor and weighs no less than "no trajeto" (`INFER_MEM_ASSIGN_M`), replacing no line or another one.
-  A `/api/memoria` row may carry a fourth number, the metres the collector saw the bus follow that line; from 200 m the bus takes it at its next fix on a shape of that line. The count ends at the first scored fix off every shape of that line, as the collector's own count does.
+  A `/api/memoria` row may carry a fourth number, the metres the collector saw the bus follow that line; from 200 m the bus takes it at its next fix on a shape of that line in the direction the collector followed, served as a fifth value; in the other direction, or without one (both directions tie), it waits for its own movement. The count ends at the first scored fix off every shape of that line, as the collector's own count does.
   Counting the distance driven while the line was still reported recovers more buses but raised the replay's 10-minute arrival error from 234 s to 250 s, so it does not count.
   The night rules are unchanged: there the remembered line accepted this way raised wrong lines past the ratchet.
   On `fixtures/live/2026-12-10-dia` with half the lines hidden (`linha.ts --only=half`): same line 38.6 % without the rule and 76.9 % with it, wrong 0.9 % and 0.6 % (`engine.infer_day_*`).
@@ -284,8 +284,9 @@ All rules are in `src/engine/infer.ts`, constants in `src/engine/params.ts`.
   Limits: each data centre has its own copy, a data centre that served no `/api/vehicles` refresh yet serves an empty table, the copy can be evicted at any time, and two isolates writing at once race (each re-reads and merges before its put, so the loser loses at most one refresh).
   Writes are throttled to one every 30 s when a bus changed line and one every 5 min otherwise.
   In `pnpm dev` and `pnpm preview` the table lives in the Vite process (`src/realtime/devProxy.ts`).
-  No KV, D1, Durable Object or paid product is used, and no dependency was added.
-- **Client fetch.** `src/realtime/feed.ts` fetches the memory once when a live poll starts and again after 1 h (5 min after a failure), only when a listener is set, never with "Economia de dados", never while hidden or offline (it rides on `poll()`).
+  The collector Worker also learns it every minute into D1, with no rider connected; `/api/memoria` joins both tables (newer entry wins).
+  No KV, Durable Object or paid product is used, and no dependency was added.
+- **Client fetch.** `src/realtime/feed.ts` fetches the memory when a live poll starts, again after 1 h (5 min after a failure) and with the next vehicles request after a line, stop or bus is opened at least 5 min after the last memory request, only when a listener is set, never with "Economia de dados", never while hidden or offline.
   The response carries `Cache-Control: public, max-age=300` and an ETag (304 when unchanged); the service worker has no route for it, so it is never kept beyond that lifetime.
   Whether Cloudflare's CDN stores a Pages Function response without a Cache Rule was not verified; the browser cache and the 304 hold either way.
 - **Quiet-period gating.** The stronger rules apply only while fewer than 10 % of recent fixes carry a feed line (decay 10 min, at least 20 fixes), which is the night situation; by day the engine behaves as before, plus the timetable, the reduced travel for a remembered line and the same-day acceptance above.
@@ -301,7 +302,8 @@ All rules are in `src/engine/infer.ts`, constants in `src/engine/params.ts`.
 ### Data cost
 
 `/api/memoria` after the two daytime recordings: 181 buses, 4905 B raw, 1228 B gzip, 969 B brotli.
-It is fetched at most once per session and hour, and not at all with "Economia de dados".
+It is fetched once per session and hour, plus on opening a view at most every 5 min, and not at all with "Economia de dados".
+With the collector's table joined in (`coletor/README.md`) the answer holds every bus the feed labelled that day, about 1.1 kB gzip for 168 buses after 45 recorded minutes and about 4.7 kB if all 426 buses of that recording were remembered; precision wins over data.
 The `/api/vehicles` response is unchanged: 0 B added per poll.
 `pnpm perf --check --only data --rounds 1` (313 s): every scenario is within tolerance except `cold_nofav` (+7 requests, +17.7 kB), a cold load with no favourites where the feed makes no live request; it comes from the static assets of the UI work in progress, not from this change, since without a listener the feed never requests the memory.
 Once the wiring below lands, the data ratchet should show about 1.2 kB more on the scenarios that poll.

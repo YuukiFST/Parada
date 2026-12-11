@@ -19,7 +19,7 @@
   // every 16 s while any waits. SQLite-backed, the kind the free plan allows.
   "durable_objects": { "bindings": [{ "name": "AVISOS", "class_name": "Avisos" }] },
   "migrations": [{ "tag": "avisos-v1", "new_sqlite_classes": ["Avisos"] }],
-  // The collector's database, read by /api/ritmo (coletor/README.md, step 6); the id is the one in coletor/wrangler.jsonc.
+  // The collector's database, read by /api/ritmo and /api/memoria (coletor/README.md, step 6); the id is the one in coletor/wrangler.jsonc.
   "d1_databases": [
     {
       "binding": "BANCO",

@@ -17,10 +17,11 @@
  *   "no new update" (no body, no bytes for the vehicles).
  * - Data saver (`setSaver`): at most one request per `SAVER_INTERVAL_MS`, still placed just after
  *   an upstream update. Ages stay those of the fixes, so nothing looks fresher than it is.
- * - Line memory (`onLineMemory`): with a listener, `memoryUrl` (GET /api/memoria, about 1.2 KB
- *   gzip) is fetched alongside the first vehicles request that has something to show, then at most
- *   once per `MEMORY_REFRESH_MS`; never under data saver, while idle or offline. The body goes to
- *   the listener as text (the engine's `importLineMemory`).
+ * - Line memory (`onLineMemory`): with a listener, `memoryUrl` (GET /api/memoria, 1 to 5 KB
+ *   gzip) is fetched alongside the first vehicles request that has something to show, then once per
+ *   `MEMORY_REFRESH_MS`, or sooner when a line, stop or bus is opened (`refreshLineMemory`), at
+ *   most once per `MEMORY_OPEN_MS`, then with the next vehicles request; never under data saver, while paused or offline. The body goes
+ *   to the listener as text (the engine's `importLineMemory`).
  */
 import type { Feed, FeedHandlers } from '../core/contracts';
 import type { FeedStatus, VehicleFix } from '../core/types';
@@ -57,6 +58,8 @@ export const SAVER_INTERVAL_MS = 60_000;
 export const MEMORY_REFRESH_MS = 3600_000;
 /** …and retried after this long when the request failed. */
 export const MEMORY_RETRY_MS = 300_000;
+/** Opening a line, stop or bus fetches it again when the last request is at least this old. */
+export const MEMORY_OPEN_MS = 300_000;
 /** A subset change waits this long for the next one (a route change sets several signals). */
 export const SUBSET_SETTLE_MS = 150;
 const MIN_PERIOD_MS = 5000;
@@ -203,6 +206,8 @@ export interface SubsetFeed extends Feed {
   setSaver(on: boolean): void;
   /** Listener for the line memory body (see MEMORY_REFRESH_MS); null stops fetching it. */
   onLineMemory(fn: ((json: string) => void) | null): void;
+  /** A line, stop or bus was opened: see MEMORY_OPEN_MS. */
+  refreshLineMemory(): void;
 }
 
 export function createFeedWith(deps: FeedDeps, handlers: FeedHandlers): SubsetFeed {
@@ -227,6 +232,7 @@ export function createFeedWith(deps: FeedDeps, handlers: FeedHandlers): SubsetFe
   let lastRequestAt: number | null = null;
   let memoryFn: ((json: string) => void) | null = null;
   let memoryDueAt = 0; // device ms
+  let memoryAskedAt = -Infinity;
   let memoryBusy = false;
   const idle = () => query === '';
 
@@ -411,11 +417,12 @@ export function createFeedWith(deps: FeedDeps, handlers: FeedHandlers): SubsetFe
     schedule(backoffDelay());
   }
 
-  /** Once per session (and hour), next to a vehicles request: never per poll. */
+  /** Next to a vehicles request or on opening a view, when due: never per poll. */
   function fetchMemory(): void {
     const url = deps.memoryUrl;
     if (!memoryFn || !url || saver || memoryBusy || deps.now() < memoryDueAt) return;
     memoryBusy = true;
+    memoryAskedAt = deps.now();
     const ctrl = new AbortController();
     const killer = deps.setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
     void deps
@@ -551,6 +558,12 @@ export function createFeedWith(deps: FeedDeps, handlers: FeedHandlers): SubsetFe
     },
     onLineMemory(fn) {
       memoryFn = fn;
+    },
+    refreshLineMemory() {
+      if (deps.now() - memoryAskedAt < MEMORY_OPEN_MS) return;
+      // It goes with the next vehicles request, which opening a view brings: sent ahead of it, an
+      // answer of 429 would have the guard hold the positions back too (src/state/realtimeDeps.ts).
+      memoryDueAt = 0;
     },
     setSaver(on) {
       if (closed || saver === on) return;

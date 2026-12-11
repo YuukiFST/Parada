@@ -4,12 +4,13 @@ Passos 3 e 5 de `docs/aprendizado.md`.
 A cada minuto, um cron lê a fonte uma vez, grava as posições novas no D1 e recalcula quanto os últimos ônibus levaram em cada trecho de rua na última meia hora.
 Guarda também a última linha que cada ônibus informou no dia, que o aviso com o Parada fechado usa (`docs/avisos.md`).
 O app lê esse ritmo em `/api/ritmo`, no Worker principal; hoje nenhuma tela do app o pede.
+O cron guarda ainda a memória de linhas, que o app lê em `/api/memoria`.
 
 ## Colocar no ar
 
 Rode tudo na raiz do repositório, com `pnpm install` feito e a rede (`public/data/`) igual à publicada.
 O Wrangler não é dependência do projeto: o `npx` baixa a versão atual.
-Nada aqui foi executado na conta Cloudflare; os comandos locais foram testados com o Wrangler 4.171.0.
+Os comandos locais foram testados com o Wrangler 4.171.0.
 
 1. Entrar na conta e criar o banco:
 
@@ -41,8 +42,12 @@ Nada aqui foi executado na conta Cloudflare; os comandos locais foram testados c
    `minutosDesdeAUltima` deve ficar em 0 ou 1, `linhasHoje` deve subir a cada minuto e `lacunas` lista os minutos sem dados.
    Para ver cada execução: `npx wrangler tail parada-coletor`.
 
-5. **Conferir a CPU**, o número que falta: no painel, **Workers & Pages > parada-coletor > Observability**.
+5. **Conferir a CPU:** no painel, **Workers & Pages > parada-coletor > Observability**.
    O p99 das execuções do cron deve ficar abaixo de 8 ms; o limite é 10 ms ([limites](https://developers.cloudflare.com/workers/platform/limits/)).
+   Hoje não fica: o coletor publicado antes da memória de linhas já media p50 20 ms e p99 34 ms no fim da tarde, e p99 14 ms de madrugada (10 e 11/12/2026).
+   Nenhuma de cerca de 2.700 execuções tinha sido recusada.
+   Depois de publicar, compare com esses valores.
+   Olhe um período que inclua a noite, quando a fonte deixa de informar linha e o coletor segue a maior parte da frota.
    Se passar, as posições continuam gravadas, porque vão para o banco antes do cálculo do ritmo, mas é preciso avisar quem cuida do código.
 
 6. Ligar o `/api/ritmo`: já está feito no `wrangler.jsonc` da raiz (junto do Durable Object dos avisos, `docs/avisos.md`), com o id de `coletor/wrangler.jsonc`.
@@ -53,7 +58,7 @@ Nada aqui foi executado na conta Cloudflare; os comandos locais foram testados c
    ```
 
    Não deixe `database_id` de fora: o Wrangler criaria outro banco ([configuração](https://developers.cloudflare.com/workers/wrangler/configuration/)).
-   Sem o bloco, `/api/ritmo` responde `{"ritmo":null,"motivo":"sem-banco"}` e o resto do app não muda.
+   Sem o bloco, `/api/ritmo` responde `{"ritmo":null,"motivo":"sem-banco"}` e `/api/memoria` serve só o que o próprio Worker principal viu.
 
 **Sempre que `public/data/` mudar**, repita o passo 3.
 O ritmo leva a versão dos dados, e um ritmo feito para outra versão não vale (hoje nenhuma tela lê o ritmo).
@@ -64,7 +69,8 @@ O ritmo leva a versão dos dados, e um ritmo feito para outra versão não vale 
   Em 5 minutos `/api/ritmo` passa a responder `atrasado`.
 - **Versão anterior do código:** `npx wrangler rollback --name parada-coletor` ([rollback](https://developers.cloudflare.com/workers/configuration/versions-and-deployments/rollbacks/)).
   Os dados do banco não mudam.
-- **Desligar o `/api/ritmo`:** tire o `d1_databases` da raiz e faça push.
+- **Desligar o `/api/ritmo` e a memória do coletor:** tire o `d1_databases` da raiz e faça push.
+  `/api/memoria` volta a servir só o que o Worker principal viu.
 - **Guardar uma cópia antes de apagar:** `npx wrangler d1 export parada --remote --output=parada.sql`.
 - **Apagar:** `npx wrangler d1 delete parada` apaga o banco, sem volta.
   Cuidado com `npx wrangler delete`: a documentação diz que apaga o Worker "and all associated Cloudflare developer platform resources", sem dizer se isso inclui o banco.
@@ -82,6 +88,12 @@ O ritmo leva a versão dos dados, e um ritmo feito para outra versão não vale 
 - **Ritmo:** calculado no cron, minuto a minuto (`trilhas.ts`), com o estado guardado no D1.
   O encaixe no trajeto é o do motor, e os tempos e descartes são os de `scripts/eval/aprendizado/`.
   Refazer a meia hora a cada leitura custaria dezenas de ms.
+- **Memória de linhas (`memoria.ts`):** a última linha que a fonte informou para cada carro, com o letreiro e a hora, por até 18 h.
+  Um carro que passa a vir sem linha, no mesmo dia de serviço, é seguido no trajeto dela com o encaixe do motor: contam os metros para a frente a até 60 m do trajeto.
+  Sair do trajeto, vir com outra linha ou calar por mais de 10 min zera a conta.
+  `/api/memoria` junta essa tabela à do Worker principal (vale a mais nova) e só manda os metros, como 4º campo, com o sentido seguido como 5º (sem ele quando os dois sentidos empatam), se a coleta tem menos de 5 min.
+  O motor do app só dá a linha na primeira posição nesse sentido; no outro, o ônibus espera o movimento.
+  A tabela é uma linha de `textos` e o estado do seguimento vai junto do estado das trilhas: sem migração, e sem linhas escritas a mais além de uma por minuto.
 - **Rede:** pronta no build (`scripts/coletor/rede.mjs`) e montada no escopo global, que também exercita o código (`aquecer.ts`).
 - **Dois Workers, um banco:** o D1 é ligado aos dois.
   Um endpoint no coletor gastaria um segundo pedido por leitura e montaria a rede para responder.
@@ -96,35 +108,38 @@ As posições deles são gravadas, então o aprendizado em lote pode usá-las.
 
 ## Medidas
 
-Números desta máquina (Ryzen 5 5500, com outros processos rodando), da gravação **a** de sábado, com 310 ônibus.
-Nenhum foi medido no Cloudflare.
+Da gravação **a** de sábado, com 310 ônibus, com outros processos rodando.
+A CPU no Node e o início foram medidos num i7-9700F, com e sem a memória de linhas; o resto num Ryzen 5 5500, antes dela.
+Nenhum desta tabela foi medido no Cloudflare; as leituras de lá estão no passo 5.
 
-| Medida                                                   | Valor                                                             |
-| -------------------------------------------------------- | ----------------------------------------------------------------- |
-| CPU por execução no workerd, código aquecido             | 4,1 a 5,2 ms (média de 460 execuções, com D1 simulado em memória) |
-| Só o nosso código, processo novo, sem aquecimento        | 26 ms (mediana de 15)                                             |
-| Só o nosso código, processo novo, com aquecimento        | 5,2 ms (mediana de 15)                                            |
-| Execução inteira no Node, processo novo, com aquecimento | p50 8 a 9 ms, p99 15 a 32 ms                                      |
-| Execução inteira no Node, processo aquecido              | p50 4 a 7 ms, p99 18 a 25 ms                                      |
-| Início (escopo global)                                   | 140 a 195 ms                                                      |
-| Linha por minuto                                         | 3,5 kB; 5,0 MB por dia; 176 MB em 35 dias                         |
-| `/api/ritmo`, gzip                                       | 435 B para uma linha (maior 959 B); 3,0 kB para dez               |
+| Medida                                                            | Valor                                                             |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------- |
+| CPU por execução no workerd, aquecido, antes da memória de linhas | 4,1 a 5,2 ms (média de 460 execuções, com D1 simulado em memória) |
+| Execução inteira no Node, processo novo, sem aquecimento          | p50 13 ms, p99 32 ms (sem a memória de linhas: 11 e 25)           |
+| Execução inteira no Node, processo novo, com aquecimento          | p50 6,5 ms, p99 33 ms (sem a memória de linhas: 6,9 e 25)         |
+| Execução inteira no Node, processo aquecido                       | p50 3,4 ms, p99 10 ms (sem a memória de linhas: 3,1 e 8)          |
+| Sem linha na fonte, 150 ônibus seguidos, processo aquecido        | p50 2,7 ms, p99 4,3 ms (sem a memória de linhas: 1,4 e 3,3)       |
+| Sem linha na fonte, processo novo, com aquecimento                | p50 4,7 ms, p99 6,7 ms (sem a memória de linhas: 3,7 e 26)        |
+| Início (escopo global)                                            | 150 ms (sem a memória de linhas: 125 ms)                          |
+| Linha por minuto                                                  | 3,5 kB; 5,0 MB por dia; 176 MB em 35 dias                         |
+| `/api/ritmo`, gzip                                                | 435 B para uma linha (maior 959 B); 3,0 kB para dez               |
 
 Os p99 do Node trazem o ruído da máquina e o custo dos streams do Node, e **não provam o limite de 8 ms**.
-Só o passo 5 responde isso.
+Sem linha na fonte, como à noite, o ritmo quase não tem o que fazer e o que a memória acrescenta é seguir os ônibus: cerca de 1 ms por minuto no p50.
+No Cloudflare o coletor já passa dos 10 ms sem a memória de linhas (passo 5); quanto ela acrescenta lá se lê depois de publicar.
 
-Com a frota crescendo, **a CPU quebra primeiro**: no Node, processo aquecido, o p50 vai a cerca de 8 a 10 ms com 620 ônibus e 10 a 12 ms com 930.
+Com a frota crescendo, **a CPU quebra primeiro**: no Node, processo aquecido, o p50 vai a cerca de 6 ms com 620 ônibus e 10 ms com 930.
 O banco aguentaria 930 ônibus com 243 MB; essa simulação repete as mesmas posições, que comprimem melhor, então uma frota real três vezes maior ficaria perto de 530 MB e pediria menos dias.
 
-| Limite grátis                     | Uso                                                         | Folga                      |
-| --------------------------------- | ----------------------------------------------------------- | -------------------------- |
-| 10 ms de CPU por cron             | cerca de 5 ms aqui                                          | não provada                |
-| 1 s de início                     | até 0,2 s aqui                                              | 5 vezes                    |
-| 100.000 linhas escritas por dia   | 8.640 (6 por minuto)                                        | 11 vezes                   |
-| 5 milhões de linhas lidas por dia | menos de 20.000 do coletor; até 2 por pedido a `/api/ritmo` | 20 vezes                   |
-| 500 MB por banco                  | 176 MB                                                      | 2,8 vezes                  |
-| 5 crons por conta                 | 1                                                           | 4                          |
-| 100.000 pedidos por dia           | 1.440 execuções, se contarem (a documentação não diz)       | ver `docs/dados-moveis.md` |
+| Limite grátis                     | Uso                                                                                                     | Folga                      |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------- | -------------------------- |
+| 10 ms de CPU por cron             | p99 34 ms no Cloudflare, sem a memória (passo 5)                                                        | nenhuma                    |
+| 1 s de início                     | até 0,2 s aqui                                                                                          | 5 vezes                    |
+| 100.000 linhas escritas por dia   | 11.520 (8 por minuto)                                                                                   | 8 vezes                    |
+| 5 milhões de linhas lidas por dia | menos de 20.000 do coletor; até 2 por pedido a `/api/ritmo`; 1 por isolate por minuto em `/api/memoria` | 20 vezes                   |
+| 500 MB por banco                  | 176 MB                                                                                                  | 2,8 vezes                  |
+| 5 crons por conta                 | 1                                                                                                       | 4                          |
+| 100.000 pedidos por dia           | 1.440 execuções, se contarem (a documentação não diz)                                                   | ver `docs/dados-moveis.md` |
 
 ## Conferir
 

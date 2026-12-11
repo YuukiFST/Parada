@@ -345,8 +345,8 @@ function startRealtime(n: AppNetwork, { createEngine, createFeed }: RealtimeDeps
   // Only what the screen shows travels (src/state/interest.ts); nothing to show, no request.
   const f = feed;
   // Line memory and timetable as inference evidence (docs/precisao-linha-nao-informada.md): the
-  // feed fetches the memory at most once per session and hour, never with "Economia de dados";
-  // the timetable only once a view has loaded it.
+  // feed fetches the memory hourly and on opening a line, stop or bus (5 min at least between
+  // requests), never with "Economia de dados"; the timetable only once a view has loaded it.
   f.onLineMemory?.((json) => eng.importLineMemory?.(json));
   effect(() => {
     const s = schedules.value;
@@ -364,6 +364,10 @@ function startRealtime(n: AppNetwork, { createEngine, createFeed }: RealtimeDeps
   });
   effect(() => f.setSaver?.(saverOn.value));
   if (pageHidden.peek()) f.pause();
+  effect(() => {
+    const { view } = route.value;
+    if (view === 'line' || view === 'stop' || view === 'vehicle') f.refreshLineMemory?.();
+  });
 }
 
 export function startApp(): void {
