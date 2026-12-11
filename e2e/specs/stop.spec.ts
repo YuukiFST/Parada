@@ -108,7 +108,7 @@ test('an alert fires when a bus whose line was reported gets to the stop', async
   // well short of the stop.
   await openApp(page, 'veiculo=v1000&frota=1');
   await expandSheet(page);
-  await panel(page).locator('section[aria-labelledby="h-next"]').getByRole('link').nth(4).click();
+  await panel(page).locator('section[aria-labelledby="h-next"]').getByRole('link').nth(2).click();
   await expect(page).toHaveURL(/[?&]ponto=\d+/);
   await panel(page).getByRole('button', { name: 'Me avise' }).click();
   await panel(page)

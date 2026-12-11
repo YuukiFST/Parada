@@ -3,7 +3,7 @@
 Passos 3 e 5 de `docs/aprendizado.md`.
 A cada minuto, um cron lê a fonte uma vez, grava as posições novas no D1 e recalcula quanto os últimos ônibus levaram em cada trecho de rua na última meia hora.
 Guarda também a última linha que cada ônibus informou no dia, que o aviso com o Parada fechado usa (`docs/avisos.md`).
-O app lê esse ritmo em `/api/ritmo`, no Worker principal; hoje o formulário "Me avise" o usa para os minutos de cada ponto.
+O app lê esse ritmo em `/api/ritmo`, no Worker principal; hoje nenhuma tela do app o pede.
 
 ## Colocar no ar
 
