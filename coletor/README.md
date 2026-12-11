@@ -56,7 +56,7 @@ Nada aqui foi executado na conta Cloudflare; os comandos locais foram testados c
    Sem o bloco, `/api/ritmo` responde `{"ritmo":null,"motivo":"sem-banco"}` e o resto do app não muda.
 
 **Sempre que `public/data/` mudar**, repita o passo 3.
-O ritmo leva a versão dos dados, e o app ignora um ritmo feito para outra versão.
+O ritmo leva a versão dos dados, e um ritmo feito para outra versão não vale (hoje nenhuma tela lê o ritmo).
 
 ## Voltar atrás
 
