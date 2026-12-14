@@ -17,6 +17,7 @@ import {
   userHeading,
   userPos,
 } from '../../state/location';
+import { mapCommand } from '../../state/layout';
 import { route } from '../../state/router';
 import { pickMode } from '../../state/trip';
 import * as ml from '../../map/maplibre';
@@ -122,6 +123,10 @@ export function attachLocation(map: ml.Map, dur: (ms: number) => number): () => 
     const o = e.originalEvent;
     if (o && o.type !== 'resize') follow = false;
   });
+  // A mouse wheel's zoom and the zoom buttons start their move with no originalEvent: still the rider's.
+  on('wheel', () => {
+    follow = false;
+  });
   marker.on('dragstart', () => {
     dragging = true;
     follow = false;
@@ -134,6 +139,7 @@ export function attachLocation(map: ml.Map, dur: (ms: number) => number): () => 
   });
 
   let lastRequest = locateRequest.peek();
+  let lastCommand = mapCommand.peek()?.n ?? 0;
   let refiningNow = locRefining.peek();
   // The position last framed for this request: hearing it again moves nothing.
   let framed: typeof userPos.value = null;
@@ -146,6 +152,12 @@ export function attachLocation(map: ml.Map, dur: (ms: number) => number): () => 
         follow = true;
         framed = null;
       }
+    }),
+    effect(() => {
+      const c = mapCommand.value;
+      if (!c || c.n === lastCommand) return;
+      lastCommand = c.n;
+      if (c.kind === 'zoomIn' || c.kind === 'zoomOut') follow = false;
     }),
     effect(() => {
       const heard = fixesHeard.value;
