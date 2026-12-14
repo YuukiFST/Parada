@@ -339,27 +339,38 @@ export function mountMap(container: HTMLElement): () => void {
     const add = (layer: ml.LayerSpecification) => {
       if (!map.getLayer(layer.id)) map.addLayer(layer);
     };
-    // Bairro names (bairros.ts): first of Parada's layers, so the route, stops and buses draw over
-    // them and a name never covers a bus or the line. Most important first where two collide.
-    add({
-      id: L.bairros,
-      type: 'symbol',
-      source: SRC.bairros,
-      layout: {
-        'text-field': ['get', 'nome'],
-        'text-font': ['Noto Sans Regular'],
-        'text-size': ['interpolate', ['linear'], ['zoom'], 11, 11.5, 13, 13, 16, 14],
-        'text-max-width': 8,
-        'text-padding': 6,
-        'symbol-sort-key': ['get', 'k'],
-      },
-      paint: {
-        'text-color': p.place,
-        'text-halo-color': p.halo,
-        'text-halo-width': 1.6,
-        'text-halo-blur': 0.5,
-      },
-    });
+    // Bairro names (bairros.ts): under the basemap's road and town names, which are placed first
+    // and keep their room (avenues and highways stay named), and under all of Parada's layers, so
+    // the route, stops and buses draw over them and a name never covers a bus or the line. Most
+    // important first where two collide.
+    const roadNames = map
+      .getStyle()
+      .layers.find(
+        (l) => (l as { 'source-layer'?: string })['source-layer'] === 'transportation_name',
+      );
+    if (!map.getLayer(L.bairros))
+      map.addLayer(
+        {
+          id: L.bairros,
+          type: 'symbol',
+          source: SRC.bairros,
+          layout: {
+            'text-field': ['get', 'nome'],
+            'text-font': ['Noto Sans Regular'],
+            'text-size': ['interpolate', ['linear'], ['zoom'], 11, 11.5, 13, 13, 16, 14],
+            'text-max-width': 8,
+            'text-padding': 6,
+            'symbol-sort-key': ['get', 'k'],
+          },
+          paint: {
+            'text-color': p.place,
+            'text-halo-color': p.halo,
+            'text-halo-width': 1.6,
+            'text-halo-blur': 0.5,
+          },
+        },
+        roadNames?.id,
+      );
     const routeWidth = ROUTE_WIDTH;
     add({
       id: L.routeCasing,
