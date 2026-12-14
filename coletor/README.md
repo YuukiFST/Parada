@@ -119,6 +119,11 @@ Com a mesma carga, o cron foi encerrado com cerca de 2 s de CPU (`exceededCpu`) 
 O cron aceitou picos de até 1,6 s: hoje o Cloudflare tolera bem mais que 10 ms, mas não promete isso.
 O objeto só muda onde a conta roda: o estado continua no D1, e uma chamada repetida continua sem pedir de novo à fonte.
 
+Publicado assim, em 3.796 execuções (11 a 14/12/2026), o cron teve CPU p50 0,5 ms e p99 1,1 ms, e o objeto p50 13 ms e p99 34 ms, sem erros.
+A CPU mudou de lugar, sem diminuir.
+O objeto ficava ativo 8 s a cada minuto, mesmo com a resposta em menos de 1 s, porque o prazo de 8 s do pedido à fonte seguia armado.
+Isso custava 1.484 GB-s por dia da cota grátis de Durable Objects, que o objeto dos avisos também usa; agora o prazo é desarmado assim que o pedido termina.
+
 ### Ônibus sem linha ficam fora do ritmo
 
 A regra estrita (12 posições, 3.000 m, nenhum caminho rival discordando) foi construída minuto a minuto e medida.
@@ -153,7 +158,7 @@ O banco aguentaria 930 ônibus com 243 MB; essa simulação repete as mesmas pos
 | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------- | -------------------------- |
 | 10 ms de CPU por cron                     | só a chamada ao Durable Object                                                                                  | conferir no passo 5        |
 | 30 s de CPU por chamada ao Durable Object | p99 de 34 ms no Cloudflare, sem a memória de linhas                                                             | centenas de vezes          |
-| 13.000 GB-s por dia de Durable Objects    | até 1.850, se cada minuto levasse 10 s                                                                          | 7 vezes                    |
+| 13.000 GB-s por dia de Durable Objects    | 1.484 com o prazo armado; a medir depois de publicar o conserto                                                 | 8 vezes ou mais            |
 | 1 s de início                             | até 0,2 s aqui                                                                                                  | 5 vezes                    |
 | 100.000 linhas escritas por dia           | 11.520 (8 por minuto)                                                                                           | 8 vezes                    |
 | 5 milhões de linhas lidas por dia         | menos de 20.000 do coletor; até 2 por pedido a `/api/ritmo`; 1 por isolate por minuto em `/api/memoria`         | 20 vezes                   |
