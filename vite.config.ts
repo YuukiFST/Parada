@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import preact from '@preact/preset-vite';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -77,6 +79,44 @@ const LOCATION_CHUNKS = [
  */
 const INSTALL_ICONS = ['icons/icon-*.png', 'icons/apple-touch-icon.png'];
 
+/**
+ * Puts public/sw-notify.js (notification taps and pushes) inside the generated sw.js. Loaded through
+ * workbox's importScripts it was a second script the browser checked on every update check, that
+ * is on every open: one more request and about 700 B on each warm open (.perf data.warm_nofav).
+ * Inside sw.js it costs nothing until sw.js itself changes. Runs after vite-plugin-pwa writes sw.js.
+ */
+function inlineSwNotify(): Plugin {
+  let outDir = '';
+  return {
+    name: 'parada:inline-sw-notify',
+    apply: 'build',
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    closeBundle: {
+      sequential: true,
+      order: 'post',
+      handler() {
+        const swPath = resolve(outDir, 'sw.js');
+        let sw: string;
+        try {
+          sw = readFileSync(swPath, 'utf8');
+        } catch {
+          return; // no service worker in this build (ssr or PWA disabled)
+        }
+        const notify = readFileSync(new URL('./public/sw-notify.js', import.meta.url), 'utf8');
+        // Before the source map comment, so the map still lines up with workbox's lines.
+        const at = sw.indexOf('\n//# sourceMappingURL=');
+        const cut = at === -1 ? sw.length : at;
+        const block = `\n(() => {\n${notify}\n})();`;
+        writeFileSync(swPath, sw.slice(0, cut) + block + sw.slice(cut));
+        // Nothing loads the copy Vite took from public/ any more.
+        rmSync(resolve(outDir, 'sw-notify.js'), { force: true });
+      },
+    },
+  };
+}
+
 export default defineConfig({
   base,
   plugins: [
@@ -120,7 +160,7 @@ export default defineConfig({
           ...TRIP_CHUNKS,
           ...LOCATION_CHUNKS,
           ...INSTALL_ICONS,
-          // importScripts below already stores it with the worker; precaching it downloaded it twice.
+          // Inlined into sw.js (inlineSwNotify), never fetched on its own.
           'sw-notify.js',
           // Fetched when a notification is first shown, like the install icon beside it.
           'icons/badge-*.png',
@@ -133,8 +173,6 @@ export default defineConfig({
         // The plugin sets this only with injectRegister 'auto'. Without it a new version waited
         // until every Parada tab was closed; src/state/swUpdate.ts reloads the page it takes over.
         skipWaiting: true,
-        // The tap on a system notification opens its page (public/sw-notify.js).
-        importScripts: ['sw-notify.js'],
         runtimeCaching: [
           {
             // The lazy trip chunks: hashed names, so immutable once fetched (planning works offline).
@@ -227,6 +265,8 @@ export default defineConfig({
         ],
       },
     }),
+    // The tap on a system notification opens its page, and a push shows its alert (public/sw-notify.js).
+    inlineSwNotify(),
   ],
   // /api/vehicles through the same slimming proxy as the Cloudflare Function (src/realtime).
   server: { proxy: vehiclesDevProxy() },
