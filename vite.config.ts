@@ -32,6 +32,8 @@ function dataVersion(files = ['network.json', 'schedules.json']): string {
 process.env.VITE_DATA_VERSION ??= dataVersion();
 // The places index of "Como chegar" has its own version: fetched on the first search, once per change.
 process.env.VITE_PLACES_VERSION ??= dataVersion(['places.json']);
+// The map's neighbourhood names (scripts/bairros.ts): fetched once per change, skipped in "Economia de dados".
+process.env.VITE_BAIRROS_VERSION ??= dataVersion(['bairros.json']);
 
 /** "0.0.0 (ff1712a)": package.json's version and the short commit, shown in Ajustes → "Versão". */
 function appVersion(): string {

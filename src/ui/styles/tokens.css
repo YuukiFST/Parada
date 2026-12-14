@@ -69,11 +69,17 @@
   --blue-400: #5c9dff;
   --blue-600: #1d5fd6;
   --blue-700: #1a56c4;
+  --blue-800: #1448b8;
+  --blue-300: #7ab0ff;
   --blue-950: #182844;
+  /* The rider's own dot: a vivid system blue, set apart from the IDA route's blue in each theme. */
+  --azure-500: #0a7cff;
+  --azure-400: #2f86ff;
   --orange-50: #fdeee3;
   --orange-400: #ff9a45;
   --orange-600: #d35400;
   --orange-700: #a84300;
+  --orange-300: #ffa654;
   --orange-950: #3a2412;
   --green-400: #3ccf7f;
   --green-700: #1b7f45;
@@ -217,11 +223,19 @@
   --map-casing: var(--gray-0);
   --map-halo: var(--gray-0);
   --map-text: var(--gray-ink);
+  --map-place: var(--gray-600);
   --map-selected: var(--gray-ink);
   --map-stop-fill: var(--gray-0);
   --map-stop-stroke: var(--gray-600);
   --map-glass: var(--gray-0);
-  --map-user: var(--gray-ink);
+  --map-user: var(--azure-500);
+  --map-user-ring: var(--gray-0);
+  /* The open line's route and ridden legs: a stronger shade of the direction than the panel's, so
+     the line holds 7.1:1 (IDA) and 5.4:1 (VOLTA) on the light map, 8.8:1 and 10:1 on the dark one
+     (docs/DESIGN.md, "Map"). */
+  --map-route-ida: var(--blue-800);
+  --map-route-volta: var(--orange-700);
+  --map-route-unico: var(--gray-700);
 
   /* Elevation by material level; translucent, multi-layer. */
   --shadow-menu:
@@ -275,11 +289,16 @@
     --map-casing: var(--gray-1000);
     --map-halo: var(--gray-1000);
     --map-text: var(--gray-100);
+    --map-place: var(--gray-350);
     --map-selected: var(--gray-100);
     --map-stop-fill: var(--gray-900);
     --map-stop-stroke: var(--gray-400);
     --map-glass: var(--gray-1000);
-    --map-user: var(--gray-100);
+    --map-user: var(--azure-400);
+    --map-user-ring: var(--gray-0);
+    --map-route-ida: var(--blue-300);
+    --map-route-volta: var(--orange-300);
+    --map-route-unico: var(--gray-300);
     --shadow-menu: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 10px 28px rgba(0, 0, 0, 0.55);
     --shadow-fullscreen: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 -6px 28px rgba(0, 0, 0, 0.5);
     --theme-color: #1c1e21;
@@ -327,11 +346,16 @@
   --map-casing: var(--gray-1000);
   --map-halo: var(--gray-1000);
   --map-text: var(--gray-100);
+  --map-place: var(--gray-350);
   --map-selected: var(--gray-100);
   --map-stop-fill: var(--gray-900);
   --map-stop-stroke: var(--gray-400);
   --map-glass: var(--gray-1000);
-  --map-user: var(--gray-100);
+  --map-user: var(--azure-400);
+  --map-user-ring: var(--gray-0);
+  --map-route-ida: var(--blue-300);
+  --map-route-volta: var(--orange-300);
+  --map-route-unico: var(--gray-300);
   --shadow-menu: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 10px 28px rgba(0, 0, 0, 0.55);
   --shadow-fullscreen: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 -6px 28px rgba(0, 0, 0, 0.5);
   --theme-color: #1c1e21;
