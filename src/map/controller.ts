@@ -1012,9 +1012,15 @@ export function mountMap(container: HTMLElement): () => void {
     showBairros();
   });
 
-  // Bairro names: fetched once the map has a style, unless "Economia de dados" is on. While
-  // they are drawn, the basemap's own few neighbourhood names are hidden, so none shows twice.
+  // Bairro names: fetched once the first buses are drawn (or after 3 s, when there are none to
+  // show), unless "Economia de dados" is on: positions come before names. While they are drawn,
+  // the basemap's own few neighbourhood names are hidden, so none shows twice.
   let bairros: unknown = null;
+  let fleetDrawn: () => void = () => {};
+  const namesMayLoad = new Promise<void>((go) => {
+    fleetDrawn = go;
+    setTimeout(go, 3000);
+  });
   function showBairros(): void {
     if (!styleReady) return;
     const on = !!bairros && !saverOn.peek();
@@ -1026,7 +1032,7 @@ export function mountMap(container: HTMLElement): () => void {
   disposers.push(
     effect(() => {
       if (saverOn.value || bairros) return showBairros();
-      loadBairros().then(
+      void namesMayLoad.then(loadBairros).then(
         (fc) => {
           if (disposed) return;
           bairros = fc;
@@ -1063,6 +1069,7 @@ export function mountMap(container: HTMLElement): () => void {
       if (!map.isSourceLoaded(SRC.veh)) return;
       map.off('render', onRender);
       markOnce(MARK.vehicles);
+      fleetDrawn();
     };
     src.setData(fc as never).then(
       () => {
