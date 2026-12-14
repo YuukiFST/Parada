@@ -86,6 +86,7 @@ const L = {
   route: 'parada-route-line',
   routeDone: 'parada-route-done',
   routeArrows: 'parada-route-arrows',
+  routeKeepOut: 'parada-route-keep-out',
   routeStops: 'parada-route-stops',
   routeEnds: 'parada-route-ends',
   stops: 'parada-stops',
@@ -148,6 +149,8 @@ const FLEET_LABEL_ZOOM = 14;
 /** Below this zoom buses use the small drawing (no windows or roof boxes). */
 const SMALL_ZOOM = 12;
 const CHEVRON = 'parada-chevron';
+/** A clear square laid along the open route: place names below it are placed clear of the route. */
+const KEEP_OUT = 'parada-keep-out';
 const SELECTED = 'parada-bus-open';
 const BEAM = 'parada-beam';
 /** The camera's flight to a chosen bus, the ring around it and a new direction's route. */
@@ -320,6 +323,8 @@ export function mountMap(container: HTMLElement): () => void {
         }
     image(RING, drawRing(p, pr));
     image(CHEVRON, drawChevron(p.casing, pr));
+    const side = Math.round(14 * pr);
+    image(KEEP_OUT, new ImageData(side, side));
     image(FLAG, drawFlag(p.selected, p.casing, pr));
     // Blue light by day (white would not show on the light map), warm white by night.
     const night = getComputedStyle(document.documentElement).colorScheme.includes('dark');
@@ -343,6 +348,9 @@ export function mountMap(container: HTMLElement): () => void {
         'text-size': ['interpolate', ['linear'], ['zoom'], 11, 11.5, 13, 13, 16, 14],
         'text-max-width': 8,
         'text-padding': 6,
+        // A name the route would cut moves beside it rather than disappear.
+        'text-variable-anchor': ['center', 'top', 'bottom', 'left', 'right'],
+        'text-radial-offset': 0.9,
         'symbol-sort-key': ['get', 'k'],
       },
       paint: {
@@ -406,6 +414,23 @@ export function mountMap(container: HTMLElement): () => void {
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
       },
+    });
+    // The route keeps place names off itself (brief of 2026-12-14: names never cover the route):
+    // clear squares every 12 px along it, always placed and claiming their room, so the bairro
+    // and basemap names under them land beside the line instead of being cut by it.
+    add({
+      id: L.routeKeepOut,
+      type: 'symbol',
+      source: SRC.route,
+      filter: ['==', ['get', 'active'], 1],
+      layout: {
+        'symbol-placement': 'line',
+        'symbol-spacing': 12,
+        'icon-image': KEEP_OUT,
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': false,
+      },
+      paint: { 'icon-opacity': 0 },
     });
     // Every stop from STOPS_ZOOM (Ajustes "Pontos no mapa"); terminals bigger and from zoom 11,
     // whatever the switch says (owner: "terminals always").
