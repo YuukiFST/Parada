@@ -213,19 +213,9 @@ legend.settings-label {
 .link-btn.settings-undo-btn {
   margin: 0 0 0 auto;
 }
-.settings-head {
-  display: flex;
-  align-items: center;
-  margin-top: var(--space-4);
-}
-.settings-head > .section-title {
-  flex: 1;
-  margin: 0 0 0 var(--pad-x);
-}
-.link-btn.settings-clear {
-  margin: calc((var(--lh-heading-16) - var(--hit)) / 2) var(--pad-x)
-    calc((var(--lh-heading-16) - var(--hit)) / 2 + var(--space-1)) var(--space-2);
-  font-size: var(--size-label-14);
+/* The line the rider had open when they came here (src/state/recents.ts, `openLine`). */
+.stop-row > .row[aria-current] {
+  background: var(--color-bg-selected);
 }
 
 /* ---------------------------------------------------------------- Ir para */

@@ -1,6 +1,6 @@
 /**
  * Linhas tab (track 1D; docs/design/r4/CONTRATOS.md, LACUNAS-PONTOOS.md 3.c): the field on top;
- * with nothing typed, "Favoritas", "Recentes" and every line in natural order; while typing, the
+ * with nothing typed, "Recentes", "Favoritas" and every line in natural order; while typing, the
  * matching lines (and buses by fleet number) one tap away.
  *
  * Data: the network (already in), the timetable (`ensureSchedules`, once per content version) and,
@@ -115,18 +115,6 @@ function Browse() {
     .slice(0, RECENTS_SHOWN);
   return (
     <>
-      {favs.length > 0 && (
-        <section aria-labelledby="h-lines-fav">
-          <h3 id="h-lines-fav" class="section-title">
-            Favoritas
-          </h3>
-          <ul class="list">
-            {favs.map((l) => (
-              <LineItem key={l.id} line={l} live />
-            ))}
-          </ul>
-        </section>
-      )}
       {recents.length > 0 && (
         <section aria-labelledby="h-lines-recent">
           <div class="lines-head">
@@ -145,6 +133,18 @@ function Browse() {
           <ul class="list">
             {recents.map((l) => (
               <LineItem key={l.id} line={l} />
+            ))}
+          </ul>
+        </section>
+      )}
+      {favs.length > 0 && (
+        <section aria-labelledby="h-lines-fav">
+          <h3 id="h-lines-fav" class="section-title">
+            Favoritas
+          </h3>
+          <ul class="list">
+            {favs.map((l) => (
+              <LineItem key={l.id} line={l} live />
             ))}
           </ul>
         </section>

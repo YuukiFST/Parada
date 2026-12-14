@@ -33,8 +33,8 @@ test('a short view never leaves a blank sheet: Favoritos with 0, 1 and 2 favouri
     const row = panel(page).getByRole('list', { name: 'Linhas favoritas' }).getByRole('link');
     await page.goto('/?fake=1&aba=favoritos');
     await expect(row).toHaveCount(lines.length);
-    // At rest the whole list shows, not only the heading.
-    if (lines.length) await expect(sheetHandle(page)).toHaveAttribute('aria-label', /recolhido/);
+    // The whole list shows, not only the heading, and the sheet ends under its last row.
+    if (lines.length) await expect(row.last()).toBeInViewport();
     await expect.poll(() => blankUnder(page), what).toBeLessThanOrEqual(24);
     expect(await blankUnder(page), what).toBeGreaterThanOrEqual(0);
     // Coming from a tab at full height, as the owner did.

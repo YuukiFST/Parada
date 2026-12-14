@@ -81,6 +81,9 @@ export function pruneRecents(net: Network): void {
     save({ v: 1, linhas, pontos });
 }
 
+/** The line the rider had open when they went to Favoritos, marked in its list; else null. */
+export const openLine = signal<string | null>(null);
+
 let started = false;
 /**
  * Records every line and stop view opened, once the network says the id exists. Started by the
@@ -99,6 +102,8 @@ export function startRecents(): void {
   });
   effect(() => {
     const r = route.value;
+    if (r.view === 'line') openLine.value = r.lineId;
+    else if (r.view !== 'favs') openLine.value = null;
     const net = network.value;
     if (!net) return;
     if (r.view === 'line' && net.lineById.has(r.lineId)) pushRecent('linhas', r.lineId);
