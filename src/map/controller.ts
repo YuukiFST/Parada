@@ -302,6 +302,9 @@ export function mountMap(container: HTMLElement): () => void {
           type: 'geojson',
           data: emptyFC() as never,
           lineMetrics: id === SRC.route,
+          // Bairro names are points: tiles cut at zoom 12 serve every closer zoom, so a zoom
+          // past 12 lays no name out again.
+          ...(id === SRC.bairros ? { maxzoom: 12 } : {}),
         });
     }
     const pr = spriteRatio();
@@ -348,9 +351,6 @@ export function mountMap(container: HTMLElement): () => void {
         'text-size': ['interpolate', ['linear'], ['zoom'], 11, 11.5, 13, 13, 16, 14],
         'text-max-width': 8,
         'text-padding': 6,
-        // A name the route would cut moves beside it rather than disappear.
-        'text-variable-anchor': ['center', 'top', 'bottom', 'left', 'right'],
-        'text-radial-offset': 0.9,
         'symbol-sort-key': ['get', 'k'],
       },
       paint: {
