@@ -54,9 +54,15 @@ interface Control {
 type Answer = { body: SlimBody } | { failure: string; waitMin: number };
 
 async function ask(deps: CollectorDeps): Promise<Answer> {
+  // Cleared below: a pending timer keeps the Durable Object running, and billed, until it fires.
+  const abort = new AbortController();
+  const timer = setTimeout(
+    () => abort.abort(new DOMException('fonte lenta', 'TimeoutError')),
+    TIMEOUT_MS,
+  );
   try {
     const res = await deps.fetch(deps.source, {
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: abort.signal,
       headers: { Accept: 'application/json' },
     });
     if (!res.ok) {
@@ -72,6 +78,8 @@ async function ask(deps: CollectorDeps): Promise<Answer> {
     return body ? { body } : { failure: 'resposta ilegível', waitMin: 0 };
   } catch (e) {
     return { failure: e instanceof Error ? e.name : 'erro', waitMin: 0 };
+  } finally {
+    clearTimeout(timer);
   }
 }
 
