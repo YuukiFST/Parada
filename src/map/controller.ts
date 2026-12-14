@@ -29,10 +29,12 @@ import {
 import { adjusting, locPhase, userPos } from '../state/location';
 import { MARK, markOnce } from '../state/marks';
 import { otherDirection, stopsOnMap } from '../state/prefs';
+import { saverOn } from '../state/saver';
 import { navigate, route, type Route } from '../state/router';
 import { mapBridge, pressedAt, tripDraw, tripFrame, type TripDraw } from '../state/trip';
 import { mapStyleUrl } from '../state/theme';
-import { muteStyle } from './basemap';
+import { BASEMAP_AREA_NAMES, muteStyle } from './basemap';
+import { loadBairros } from './bairros';
 import {
   BUS_FILLS,
   BUS_SHAPES,
@@ -67,6 +69,7 @@ import { DIR_KEYS, readPalette, type MapPalette } from './palette';
 const STREET_NAMES_ZOOM = 14;
 
 const SRC = {
+  bairros: 'parada-bairros',
   veh: 'parada-veh',
   stops: 'parada-stops',
   route: 'parada-route',
@@ -77,11 +80,13 @@ const SRC = {
   tripPts: 'parada-trip-pts',
 };
 const L = {
+  bairros: 'parada-bairros',
   routeOther: 'parada-route-other',
   routeCasing: 'parada-route-casing',
   route: 'parada-route-line',
   routeDone: 'parada-route-done',
   routeArrows: 'parada-route-arrows',
+  routeKeepOut: 'parada-route-keep-out',
   routeStops: 'parada-route-stops',
   routeEnds: 'parada-route-ends',
   stops: 'parada-stops',
@@ -144,6 +149,8 @@ const FLEET_LABEL_ZOOM = 14;
 /** Below this zoom buses use the small drawing (no windows or roof boxes). */
 const SMALL_ZOOM = 12;
 const CHEVRON = 'parada-chevron';
+/** A clear square laid along the open route: place names below it are placed clear of the route. */
+const KEEP_OUT = 'parada-keep-out';
 const SELECTED = 'parada-bus-open';
 const BEAM = 'parada-beam';
 /** The camera's flight to a chosen bus, the ring around it and a new direction's route. */
@@ -209,17 +216,48 @@ function drawFlag(ink: string, casing: string, ratio: number): ImageData {
   return g.getImageData(0, 0, size, size);
 }
 
-/** A colour per direction key, for paint expressions. */
-const byDir = (p: MapPalette, key: 'dir' | 'c'): ml.ExpressionSpecification => [
+/** A colour per direction key, for paint expressions: the bus hues, or the route's deeper ones. */
+const byDir = (
+  p: MapPalette,
+  key: 'dir' | 'c',
+  set: 'dir' | 'route' = 'dir',
+): ml.ExpressionSpecification => [
   'match',
   ['get', key],
   'ida',
-  p.dir.ida,
+  p[set].ida,
   'volta',
-  p.dir.volta,
+  p[set].volta,
   'none',
-  p.dir.none,
-  p.dir.unico,
+  p[set].none,
+  p[set].unico,
+];
+
+/**
+ * The open line's route (and a trip's ridden legs): 6 px at zoom 13, the width of a main avenue
+ * there, so it reads over the street names and beside a bus. The casing adds 1.75 px each side.
+ */
+const ROUTE_WIDTH: ml.ExpressionSpecification = [
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  11,
+  4.5,
+  13,
+  6,
+  16,
+  8.5,
+];
+const ROUTE_CASING_WIDTH: ml.ExpressionSpecification = [
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  11,
+  8,
+  13,
+  9.5,
+  16,
+  12,
 ];
 
 /** Sprite density: at least 2× so a bus stays crisp when MapLibre scales it up. */
@@ -264,6 +302,9 @@ export function mountMap(container: HTMLElement): () => void {
           type: 'geojson',
           data: emptyFC() as never,
           lineMetrics: id === SRC.route,
+          // Bairro names are points: tiles cut at zoom 12 serve every closer zoom, so a zoom
+          // past 12 lays no name out again.
+          ...(id === SRC.bairros ? { maxzoom: 12 } : {}),
         });
     }
     const pr = spriteRatio();
@@ -285,6 +326,8 @@ export function mountMap(container: HTMLElement): () => void {
         }
     image(RING, drawRing(p, pr));
     image(CHEVRON, drawChevron(p.casing, pr));
+    const side = Math.round(14 * pr);
+    image(KEEP_OUT, new ImageData(side, side));
     image(FLAG, drawFlag(p.selected, p.casing, pr));
     // Blue light by day (white would not show on the light map), warm white by night.
     const night = getComputedStyle(document.documentElement).colorScheme.includes('dark');
@@ -296,15 +339,39 @@ export function mountMap(container: HTMLElement): () => void {
     const add = (layer: ml.LayerSpecification) => {
       if (!map.getLayer(layer.id)) map.addLayer(layer);
     };
-    const routeWidth: ml.ExpressionSpecification = [
-      'interpolate',
-      ['linear'],
-      ['zoom'],
-      11,
-      3.5,
-      16,
-      7,
-    ];
+    // Bairro names (bairros.ts): under the basemap's road and town names, which are placed first
+    // and keep their room (avenues and highways stay named), and under all of Parada's layers, so
+    // the route, stops and buses draw over them and a name never covers a bus or the line. Most
+    // important first where two collide.
+    const roadNames = map
+      .getStyle()
+      .layers.find(
+        (l) => (l as { 'source-layer'?: string })['source-layer'] === 'transportation_name',
+      );
+    if (!map.getLayer(L.bairros))
+      map.addLayer(
+        {
+          id: L.bairros,
+          type: 'symbol',
+          source: SRC.bairros,
+          layout: {
+            'text-field': ['get', 'nome'],
+            'text-font': ['Noto Sans Regular'],
+            'text-size': ['interpolate', ['linear'], ['zoom'], 11, 11.5, 13, 13, 16, 14],
+            'text-max-width': 8,
+            'text-padding': 6,
+            'symbol-sort-key': ['get', 'k'],
+          },
+          paint: {
+            'text-color': p.place,
+            'text-halo-color': p.halo,
+            'text-halo-width': 1.6,
+            'text-halo-blur': 0.5,
+          },
+        },
+        roadNames?.id,
+      );
+    const routeWidth = ROUTE_WIDTH;
     add({
       id: L.routeCasing,
       type: 'line',
@@ -313,7 +380,7 @@ export function mountMap(container: HTMLElement): () => void {
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
         'line-color': p.casing,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 6.5, 16, 11],
+        'line-width': ROUTE_CASING_WIDTH,
       },
     });
     // The other direction (owner, 2026-12-05): only the selected one is emphasised, so the
@@ -340,7 +407,7 @@ export function mountMap(container: HTMLElement): () => void {
       source: SRC.route,
       filter: ['==', ['get', 'active'], 1],
       layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': byDir(p, 'dir'), 'line-width': routeWidth },
+      paint: { 'line-color': byDir(p, 'dir', 'route'), 'line-width': routeWidth },
     });
     // Travel direction along the selected line: the second cue beside colour.
     add({
@@ -358,6 +425,23 @@ export function mountMap(container: HTMLElement): () => void {
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
       },
+    });
+    // The route keeps place names off itself (brief of 2026-12-14: names never cover the route):
+    // clear squares every 12 px along it, always placed and claiming their room, so the bairro
+    // and basemap names under them land beside the line instead of being cut by it.
+    add({
+      id: L.routeKeepOut,
+      type: 'symbol',
+      source: SRC.route,
+      filter: ['==', ['get', 'active'], 1],
+      layout: {
+        'symbol-placement': 'line',
+        'symbol-spacing': 12,
+        'icon-image': KEEP_OUT,
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': false,
+      },
+      paint: { 'icon-opacity': 0 },
     });
     // Every stop from STOPS_ZOOM (Ajustes "Pontos no mapa"); terminals bigger and from zoom 11,
     // whatever the switch says (owner: "terminals always").
@@ -403,7 +487,7 @@ export function mountMap(container: HTMLElement): () => void {
       paint: {
         'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2.5, 16, 6],
         'circle-color': p.casing,
-        'circle-stroke-color': byDir(p, 'dir'),
+        'circle-stroke-color': byDir(p, 'dir', 'route'),
         'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 12, 1.5, 16, 2.5],
       },
     });
@@ -416,7 +500,7 @@ export function mountMap(container: HTMLElement): () => void {
       paint: {
         'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 4, 16, 9.6],
         'circle-color': p.casing,
-        'circle-stroke-color': byDir(p, 'dir'),
+        'circle-stroke-color': byDir(p, 'dir', 'route'),
         'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 10, 2.5, 16, 4],
       },
     });
@@ -486,7 +570,7 @@ export function mountMap(container: HTMLElement): () => void {
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
         'line-color': p.casing,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 6.5, 16, 11],
+        'line-width': ROUTE_CASING_WIDTH,
       },
     });
     add({
@@ -495,7 +579,7 @@ export function mountMap(container: HTMLElement): () => void {
       source: SRC.trip,
       filter: isK('ride'),
       layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': byDir(p, 'dir'), 'line-width': routeWidth },
+      paint: { 'line-color': byDir(p, 'dir', 'route'), 'line-width': routeWidth },
     });
     add({
       id: L.tripArrows,
@@ -522,7 +606,7 @@ export function mountMap(container: HTMLElement): () => void {
       paint: {
         'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 2.5, 16, 6],
         'circle-color': p.casing,
-        'circle-stroke-color': byDir(p, 'dir'),
+        'circle-stroke-color': byDir(p, 'dir', 'route'),
         'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 11, 1.5, 16, 2.5],
       },
     });
@@ -535,7 +619,7 @@ export function mountMap(container: HTMLElement): () => void {
       paint: {
         'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 4, 16, 9.6],
         'circle-color': p.casing,
-        'circle-stroke-color': byDir(p, 'dir'),
+        'circle-stroke-color': byDir(p, 'dir', 'route'),
         'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 11, 3, 16, 4.5],
       },
     });
@@ -598,8 +682,9 @@ export function mountMap(container: HTMLElement): () => void {
     });
     const sel = (on: unknown, off: unknown): ml.ExpressionSpecification =>
       ['case', ['==', ['get', 'sel'], 1], on, off] as ml.ExpressionSpecification;
-    // Ordinary buses are 34 px long from zoom 13 and a little smaller far out; the open line's
-    // other direction stays small. The open bus grows to 64 px as you zoom in.
+    // Ordinary buses are BUS_LEN (42 px) long at zoom 13, 34 px at zoom 11 and 48 px at 16; the
+    // open line's other direction stays as small as before (19 to 27 px). The open bus has its own
+    // image; its off-route ring is sized here.
     const sized = (on: number, off: number, dim: number): ml.ExpressionSpecification =>
       sel(on, ['case', ['==', ['get', 'dim'], 1], dim, off]);
     const busSize: ml.ExpressionSpecification = [
@@ -607,11 +692,11 @@ export function mountMap(container: HTMLElement): () => void {
       ['linear'],
       ['zoom'],
       10,
-      sized(1.2, 0.65, 0.55),
+      sized(0.97, 0.7, 0.45),
       13,
-      sized(1.6, 1, 0.7),
+      sized(1.3, 1, 0.57),
       16,
-      sized(1.9, 1.15, 0.8),
+      sized(1.54, 1.15, 0.65),
     ];
     // Off its trajeto: a dashed ring under the bus, sized with it (no fade, no colour of its own).
     add({
@@ -681,11 +766,11 @@ export function mountMap(container: HTMLElement): () => void {
           ['linear'],
           ['zoom'],
           10,
-          ['literal', [0, 1.1]],
+          ['literal', [0, 1.4]],
           13,
-          ['literal', [0, 1.65]],
+          ['literal', [0, 2]],
           16,
-          ['literal', [0, 1.85]],
+          ['literal', [0, 2.25]],
         ],
         'text-padding': 3,
         'symbol-sort-key': ['get', 'lp'],
@@ -718,7 +803,7 @@ export function mountMap(container: HTMLElement): () => void {
       ['linear'],
       ['zoom'],
       11,
-      0.6,
+      0.7,
       14,
       1,
     ];
@@ -735,7 +820,7 @@ export function mountMap(container: HTMLElement): () => void {
         paint: {
           'line-color': p.casing,
           'line-opacity': 0.6,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3.5, 16, 7],
+          'line-width': ROUTE_WIDTH,
         },
       },
       L.routeArrows,
@@ -904,7 +989,7 @@ export function mountMap(container: HTMLElement): () => void {
       if (kept && lineId) kept.tId = tId;
       if (r.view === 'line' && lineId && tId) {
         if (palette && shownRoute[0] === lineId && shownRoute[1] !== tId)
-          trace(palette.dir[dirKey(net.trajetoById.get(tId)?.sentido)], palette.casing);
+          trace(palette.route[dirKey(net.trajetoById.get(tId)?.sentido)], palette.casing);
         shownRoute = [lineId, tId];
       }
       put(SRC.route, routeFC(net, lineId ?? kept!.lineId, tId));
@@ -935,7 +1020,39 @@ export function mountMap(container: HTMLElement): () => void {
     addLayers();
     styleReady = true;
     syncStatic();
+    showBairros();
   });
+
+  // Bairro names: fetched once the first buses are drawn (or after 3 s, when there are none to
+  // show), unless "Economia de dados" is on: positions come before names. While they are drawn,
+  // the basemap's own few neighbourhood names are hidden, so none shows twice.
+  let bairros: unknown = null;
+  let fleetDrawn: () => void = () => {};
+  const namesMayLoad = new Promise<void>((go) => {
+    fleetDrawn = go;
+    setTimeout(go, 3000);
+  });
+  function showBairros(): void {
+    if (!styleReady) return;
+    const on = !!bairros && !saverOn.peek();
+    put(SRC.bairros, on ? bairros : emptyFC());
+    for (const l of map.getStyle().layers)
+      if (BASEMAP_AREA_NAMES.test(l.id) && l.type === 'symbol')
+        map.setLayoutProperty(l.id, 'visibility', on ? 'none' : 'visible');
+  }
+  disposers.push(
+    effect(() => {
+      if (saverOn.value || bairros) return showBairros();
+      void namesMayLoad.then(loadBairros).then(
+        (fc) => {
+          if (disposed) return;
+          bairros = fc;
+          showBairros();
+        },
+        () => {}, // the basemap's own names stay; turning the saver on and off retries
+      );
+    }),
+  );
 
   // ------------------------------------------------------------ vehicles render loop
 
@@ -963,6 +1080,7 @@ export function mountMap(container: HTMLElement): () => void {
       if (!map.isSourceLoaded(SRC.veh)) return;
       map.off('render', onRender);
       markOnce(MARK.vehicles);
+      fleetDrawn();
     };
     src.setData(fc as never).then(
       () => {

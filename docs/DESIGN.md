@@ -54,6 +54,14 @@ Measured (WCAG 2, sRGB luminance):
 - Second cues: the words "Ida", "Volta", "Circular"; an icon per direction; chevrons along the selected route; a shape cue on the bus sprite (owned by the map, `src/map/busIcon.ts`).
 
 Rules: a direction's hue appears only where that direction appears.
+
+The open line's route on the map takes a stronger shade of its direction (owner, 2026-12-14: "uma cor com mais contraste"), so it stands out from the basemap and its names:
+
+| Role | Light | Dark | Contrast on the map (light / dark ground) |
+| --- | --- | --- | --- |
+| `--map-route-ida` | `#1448b8` | `#7ab0ff` | 7.1:1 / 8.8:1 |
+| `--map-route-volta` | `#a84300` | `#ffa654` | 5.4:1 / 10:1 |
+| `--map-route-unico` | `#3d4450` | `#c9ced4` | circular lines |
 On the home map, with nothing selected, buses with a line draw in ink; direction hues appear only on the selected line, stop or bus.
 Status hues stay at least 15° of OKLCH hue away from both directions: live green (h 152) and warning amber (h 65); the offline dot is grey with the "Sem conexão" label, not red.
 
@@ -200,14 +208,16 @@ Tokens in `tokens.css` → "Panel content grid"; `node scripts/align-check.ts` m
 ## Map
 
 - Basemap: the OpenFreeMap style is muted at load (`src/map/basemap.ts`): every `*-color` paint value keeps its luma and alpha and 12 % of its saturation.
-- Selected route: casing in `--map-casing` under the direction colour, with white chevrons from zoom 12.
+- Selected route: casing in `--map-casing` under the route colour (`--map-route-*`), with white chevrons from zoom 12; the line is 4.5, 6 and 8.5 px wide at zoom 11, 13 and 16, its casing 8, 9.5 and 12 px.
   Only the selected direction is emphasised (owner, 2026-12-05): the other direction draws as a thin neutral line, `--dir-none` at 55 %, 1.5 → 2.5 px (zoom 11 / 16), with no casing, chevrons or offset.
   Its buses are small neutral markers with no label (`inOtherDirection`, engine trajeto); tapping one switches the line view to that direction, and the "Em operação" list shows the selected direction only. A bus whose direction is not confirmed, and every bus of a circular line, is drawn as before.
 - Place names: `name:pt`, else the local name.
+  Town, bairro and road names are darker (light) or lighter (dark) than the basemap's own, with a 1.6 px halo, at 11.5 to 14 px (`readableLabel`, `src/map/basemap.ts`); on the dark map the trunk and primary roads also show their number (MT-040).
+  The basemap's tiles name almost no bairro of Cuiabá or Várzea Grande, so Parada draws its own: `public/data/bairros.json` (508 names from `places.json`, about 6 KB gzipped, downloaded once per version), fetched after the first buses are drawn, drawn under the basemap's road names (avenues and highways keep their room) and under the route and the buses, and placed clear of the open route (`parada-route-keep-out`): a name the route would cross is left out, not cut. Never with "Economia de dados", where the basemap's few names stay.
 - Home map: buses with a line in ink, buses without one grey; direction hues only on the selected line's buses, the selected bus and the buses serving the selected stop.
 - Bus labels, 12 px: on the home map the line number ("~" prefix when inferred) from zoom 12.5 where it does not collide, "Carro N" for buses with no line from 14. With a line selected every bus on screen is that line, so none is labelled; the selected bus carries its fleet number on its roof.
 - Route stops: white fill, direction-colour ring. Selected stop: `--map-selected` dot with a casing ring and a soft halo.
-- My location: ink dot with casing ring and a soft ink halo (not blue: blue is IDA).
+- My location: a vivid blue dot, `--map-user` (`#0a7cff` light, `#2f86ff` dark), 22 px with a 3 px white ring and a soft blue halo (owner, 2026-12-14: "azul e não branco"); it is a different blue from the IDA route and never carries a chevron.
 
 ## Bus marker
 
@@ -215,7 +225,7 @@ Tokens in `tokens.css` → "Panel content grid"; `node scripts/align-check.ts` m
 The rules it follows:
 
 - It reads as a city bus seen from above (owner, 2026-12-07): a long body lit across the roof, windscreen, side windows, roof boxes, head and brake lamps; never a car, arrow or pin.
-- Ordinary buses are 34 px long from zoom 13 (22 px at zoom 10), the open line's other direction smaller; the small drawing (no windows or roof boxes) below zoom 12.
+- Ordinary buses are 42 px long at zoom 13, 34 px at zoom 11 and 48 px at 16 (owner, 2026-12-14: "Ônibus maior"); the open line's other direction stays 19 to 27 px; the small drawing (no windows or roof boxes) below zoom 12.
 - The open bus is 64 px long from zoom 14 with its fleet number on the roof, redrawn on a heading change of 3° or more. Seen moving, it casts a beam ahead; stopped, its brake lamps light.
 - IDA and VOLTA differ by a shape cue that survives greyscale at the smallest drawn size, not by colour alone.
 - Heading unknown or `uncertain`: a non-directional token, the same glass at both ends.

@@ -22,8 +22,11 @@ export type BusFill = 'f' | 'p' | 's';
 export const BUS_SHAPES: readonly BusShape[] = ['h', 'n'];
 export const BUS_FILLS: readonly BusFill[] = ['f', 'p', 's'];
 
-/** Bus length in an ordinary marker image, in logical pixels (`icon-size` 1). */
-const BUS_LEN = 34;
+/**
+ * Bus length in an ordinary marker image, in logical pixels (`icon-size` 1): 42 px, up from 34 on
+ * the owner's ask (2026-12-14) for a bigger bus that reads at a glance outdoors.
+ */
+const BUS_LEN = 42;
 /** Length of the open bus at `icon-size` 1. */
 const SEL_LEN = 64;
 /** Logical size of the open bus's image: its no-signal ring fits. */
@@ -199,14 +202,14 @@ function silentRing(g: CanvasRenderingContext2D, radius: number, p: MapPalette):
 export function drawBus(p: MapPalette, spec: BusIconSpec, pr: number): ImageData {
   const silent = spec.fill === 's';
   // Only a silent bus carries a ring, so only its image pays for the room.
-  const wide = silent ? 48 : 22;
-  const tall = silent ? 48 : 40;
+  const wide = silent ? 58 : 27;
+  const tall = silent ? 58 : 48;
   const w = Math.round(wide * pr);
   const h = Math.round(tall * pr);
   const g = surface(w, h);
   g.scale(pr, pr);
   g.translate(wide / 2, tall / 2);
-  if (silent) silentRing(g, 22, p);
+  if (silent) silentRing(g, 27, p);
   paintBody(g, BUS_LEN, {
     p,
     color: spec.color,
@@ -301,7 +304,7 @@ export function drawBeam(color: string, pr: number): ImageData {
 }
 
 /** Logical size of the off-route ring: it encloses a bus in any rotation. */
-const RING_BOX = 52;
+const RING_BOX = 64;
 
 /** Dashed ring drawn under a bus reported away from its trajeto. */
 export function drawRing(p: MapPalette, pr: number): ImageData {

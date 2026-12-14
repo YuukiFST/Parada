@@ -5,9 +5,13 @@ export const DIR_KEYS: readonly DirKey[] = ['ida', 'volta', 'unico', 'none'];
 
 export interface MapPalette {
   dir: Record<DirKey, string>;
+  /** The open line's route and ridden legs: `--map-route-*`, a deeper shade of `dir`. */
+  route: Record<DirKey, string>;
   casing: string;
   halo: string;
   text: string;
+  /** Bairro names on the map: `--map-place`, else the map ink. */
+  place: string;
   /** Selected-stop target; `--map-selected` when the tokens define it, else the map text ink. */
   selected: string;
   stopFill: string;
@@ -29,9 +33,16 @@ export function readPalette(root: Element = document.documentElement): MapPalett
       unico: v('--dir-unico'),
       none: v('--dir-none'),
     },
+    route: {
+      ida: cs.getPropertyValue('--map-route-ida').trim() || v('--dir-ida'),
+      volta: cs.getPropertyValue('--map-route-volta').trim() || v('--dir-volta'),
+      unico: cs.getPropertyValue('--map-route-unico').trim() || v('--dir-unico'),
+      none: v('--dir-none'),
+    },
     casing: v('--map-casing'),
     halo: v('--map-halo'),
     text: v('--map-text'),
+    place: cs.getPropertyValue('--map-place').trim() || v('--map-text'),
     selected: cs.getPropertyValue('--map-selected').trim() || v('--map-text'),
     stopFill: v('--map-stop-fill'),
     stopStroke: v('--map-stop-stroke'),
