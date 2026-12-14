@@ -122,7 +122,7 @@ const contrast = (a: number[], b: number[]) => {
 };
 
 for (const colorScheme of ['light', 'dark'] as const) {
-  test(`regression (${colorScheme}): a bus of the open line is drawn at least 40 px long at zoom 13`, async ({
+  test(`regression (${colorScheme}): a bus of the open line is drawn 42 px long at zoom 13`, async ({
     page,
   }) => {
     await page.emulateMedia({ colorScheme });
@@ -151,7 +151,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     for (const a of lit)
       for (const b of lit) longest = Math.max(longest, Math.hypot(a[0] - b[0], a[1] - b[1]));
     // 42 px long (busIcon.ts BUS_LEN); the sprite measures 45 px corner to corner. The 34 px bus
-    // it replaced measured 37.
+    // it replaced measured 36.
     expect(longest).toBeGreaterThanOrEqual(42);
   });
 

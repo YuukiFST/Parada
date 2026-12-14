@@ -234,7 +234,17 @@ const byDir = (
  * The open line's route (and a trip's ridden legs): 6 px at zoom 13, the width of a main avenue
  * there, so it reads over the street names and beside a bus. The casing adds 1.75 px each side.
  */
-const ROUTE_WIDTH: ml.ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 11, 4.5, 13, 6, 16, 8.5];
+const ROUTE_WIDTH: ml.ExpressionSpecification = [
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  11,
+  4.5,
+  13,
+  6,
+  16,
+  8.5,
+];
 const ROUTE_CASING_WIDTH: ml.ExpressionSpecification = [
   'interpolate',
   ['linear'],

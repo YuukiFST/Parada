@@ -117,7 +117,8 @@ function casingColor(style: StyleLike): string | null {
  * The basemap's neighbourhood and village name layers (OpenFreeMap positron and dark). The map
  * hides them while it draws its own bairro names (bairros.ts), so no name shows twice.
  */
-export const BASEMAP_AREA_NAMES = /^(label_other|label_village|place_other|place_suburb|place_village)$/;
+export const BASEMAP_AREA_NAMES =
+  /^(label_other|label_village|place_other|place_suburb|place_village)$/;
 
 /** Place names in Portuguese where OpenStreetMap has them, else the local name (never English). */
 export const PT_NAME = ['coalesce', ['get', 'name:pt'], ['get', 'name']];
@@ -230,31 +231,28 @@ export function muteStyle<S extends StyleLike>(style: S): S {
   const names = style.layers?.find((l) => l['source-layer'] === 'transportation_name');
   const shields = style.layers?.some((l) => /shield/.test(l.id ?? ''));
   const layers = style.layers?.map((layer) => {
-      const named = showsName(layer.layout?.['text-field']);
-      if (!layer.paint && !named) return layer;
-      const out = { ...layer };
-      // Names keep their own case: the dark style shouts them in capitals (r2 audit, F8).
-      if (named) out.layout = { ...layer.layout, 'text-field': PT_NAME, 'text-transform': 'none' };
-      // An airport never draws darker than a road casing: the dark style paints runways as black
-      // bars, the darkest thing on a map that should recede (r2 audit, F8).
-      const roadFill = darkMap && /^(highway|road|bridge|tunnel)(?!.*casing)/.test(layer.id ?? '');
-      const aeroway = /^aeroway-(?!.*casing)/.test(layer.id ?? '');
-      if (layer.paint) {
-        const paint: Record<string, unknown> = {};
-        for (const [k, v] of Object.entries(layer.paint)) {
-          const dark =
-            aeroway &&
-            casingLuma !== null &&
-            typeof v === 'string' &&
-            (luma(v) ?? 255) < casingLuma;
-          paint[k] = !k.endsWith('-color')
-            ? v
-            : muteValue(dark ? casing : v, roadFill && k === 'line-color' ? ROAD_LIFT : 0);
-        }
-        out.paint = paint;
+    const named = showsName(layer.layout?.['text-field']);
+    if (!layer.paint && !named) return layer;
+    const out = { ...layer };
+    // Names keep their own case: the dark style shouts them in capitals (r2 audit, F8).
+    if (named) out.layout = { ...layer.layout, 'text-field': PT_NAME, 'text-transform': 'none' };
+    // An airport never draws darker than a road casing: the dark style paints runways as black
+    // bars, the darkest thing on a map that should recede (r2 audit, F8).
+    const roadFill = darkMap && /^(highway|road|bridge|tunnel)(?!.*casing)/.test(layer.id ?? '');
+    const aeroway = /^aeroway-(?!.*casing)/.test(layer.id ?? '');
+    if (layer.paint) {
+      const paint: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(layer.paint)) {
+        const dark =
+          aeroway && casingLuma !== null && typeof v === 'string' && (luma(v) ?? 255) < casingLuma;
+        paint[k] = !k.endsWith('-color')
+          ? v
+          : muteValue(dark ? casing : v, roadFill && k === 'line-color' ? ROAD_LIFT : 0);
       }
-      return labelled(out) ? readableLabel(out, darkMap) : out;
-    });
+      out.paint = paint;
+    }
+    return labelled(out) ? readableLabel(out, darkMap) : out;
+  });
   if (layers && darkMap && !shields && names?.source) {
     // After the last street-name layer, so highway numbers sit with the other road labels.
     let at = layers.length - 1;
