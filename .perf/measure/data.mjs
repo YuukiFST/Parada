@@ -119,18 +119,24 @@ async function prime(context, baseUrl, sc) {
   });
   await page.reload();
   await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 30_000 });
-  // The network lands in a runtime cache once the controlled page asked for it.
-  await page.waitForFunction(
-    async () => {
-      for (const name of await caches.keys()) {
-        const c = await caches.open(name);
-        if ((await c.keys()).some((r) => r.url.includes('network.json'))) return true;
-      }
-      return false;
-    },
-    null,
-    { timeout: 30_000, polling: 250 },
-  );
+  // The network lands in a runtime cache once the controlled page asked for it, and so do the
+  // bairro names the map fetches after its first buses (never with "Economia de dados"): a rider
+  // who opened the app once has both.
+  // This Playwright build does not await an async waitForFunction predicate (a Promise is truthy,
+  // so it passed at once): poll the caches from Node instead.
+  const files = sc.saver ? ['network.json'] : ['network.json', 'bairros.json'];
+  const until = Date.now() + 30_000;
+  for (;;) {
+    const cached = await page.evaluate(async (want) => {
+      const urls = [];
+      for (const name of await caches.keys())
+        for (const r of await (await caches.open(name)).keys()) urls.push(r.url);
+      return want.every((f) => urls.some((u) => u.includes(f)));
+    }, files);
+    if (cached) break;
+    if (Date.now() > until) throw new Error(`prime: ${files.join(', ')} never cached`);
+    await page.waitForTimeout(250);
+  }
   let detail = null;
   if (sc.trip) {
     // Plan the trip once: the trip chunk and the timetable land in their caches.
