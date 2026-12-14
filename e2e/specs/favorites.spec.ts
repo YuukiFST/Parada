@@ -174,7 +174,8 @@ test('a tap on Favoritos before the lines load is not undone by the opened link'
   await expect(page).toHaveURL(/aba=favoritos/);
 });
 
-// Owner, 2026-12-11: recents belong in the tab where a line is searched for, not in Favoritos.
+// Owner, 2026-12-11: recents belong in the tab where a line is searched for, not in Favoritos;
+// 2026-12-14: Favoritos shows the favourite lines and no recent line or route.
 test('recently opened lines show first in Linhas and never in Favoritos', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('parada:favoritos', JSON.stringify({ lines: ['9101'], stops: [] }));
@@ -185,6 +186,9 @@ test('recently opened lines show first in Linhas and never in Favoritos', async 
   await openTab(page, 'Favoritos');
   await expect(favLines(page)).toHaveCount(1);
   await expect(panel(page).getByText('Coxipó / Centro')).toHaveCount(0);
+  await expect(
+    panel(page).getByRole('heading', { name: /Recentes|Vistos por último/ }),
+  ).toHaveCount(0);
 
   await openTab(page, 'Linhas');
   await expect(panel(page).getByRole('heading', { level: 3 })).toHaveText([
