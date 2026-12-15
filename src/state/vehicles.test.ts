@@ -31,14 +31,14 @@ describe('vehicleLine (inferred-line presentation)', () => {
   it('ignores an inferred trajeto unknown to the network', () => {
     expect(vehicleLine(net, view(fix('x'), { inferredTrajetoId: 'nope' })).kind).toBe('none');
   });
-  it('map markers: inferred is dashed with a "~" label, no line stays grey with the fleet number', () => {
+  it('map markers: inferred is dashed with a "~" label, no line stays grey', () => {
     const fc = vehiclesFC(net, [reported, inferred, bare, otherLine], null, 'b');
     const p = Object.fromEntries(fc.features.map((f) => [f.properties.id, f.properties]));
     expect(p.a).toMatchObject({ n: '307', u: 0, p: 0 });
-    expect(p.b).toMatchObject({ n: 'Carro Pb', u: 0, p: 1, sel: 1 }); // selected: fleet number
+    expect(p.b).toMatchObject({ u: 0, p: 1, sel: 1 });
     const home = vehiclesFC(net, [inferred], null, null).features[0]!.properties;
     expect(home).toMatchObject({ n: '~307', p: 1 });
-    expect(p.c).toMatchObject({ n: 'Carro Pc', u: 1, p: 0 });
+    expect(p.c).toMatchObject({ u: 1, p: 0 });
   });
   it('a selected line shows its reported and inferred buses only (display filter)', () => {
     const fc = vehiclesFC(net, [reported, inferred, bare, otherLine], 'L1', null);

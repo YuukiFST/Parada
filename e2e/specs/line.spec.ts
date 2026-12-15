@@ -173,7 +173,7 @@ test('the bus list and the facts follow the selected direction', async ({ page }
   // This fleet's Volta buses lost their signal: listed apart, and not "em operação".
   const silent = panel(page).getByRole('region', { name: 'Sem sinal' });
   await expect(silent.getByRole('link', { name: / Volta / }).first()).toBeVisible();
-  await expect(panel(page).getByRole('link', { name: /^Carro.* Ida / })).toHaveCount(0);
+  await expect(panel(page).getByRole('link', { name: /^Linha.* Ida / })).toHaveCount(0);
   await expect(facts(page)).toContainText(`${await silent.getByRole('link').count()} sem sinal`);
   await expect(facts(page)).not.toContainText('em operação');
 });
@@ -654,9 +654,10 @@ test('line 604: its card is one 56 px row, and a tapped bus tells where it is an
   ).toBe(true);
 
   await expandSheet(page);
-  await panel(page).getByRole('link', { name: /4128/ }).click();
+  // Fleet number 4128 (feed id 144833): the panel names it by its line, never that number.
+  await panel(page).locator('a[href*="veiculo=144833"]').click();
   const bus = panel(page).getByRole('region', { name: 'Este ônibus' });
-  await expect(bus.getByRole('heading', { level: 2 })).toHaveText(/^Carro\s4128 /);
+  await expect(bus.getByRole('heading', { level: 2 })).toHaveText(/^Linha\s604 /);
   await settled(page);
   expect((await card(page).boundingBox())!.height, 'the card does not change').toBeLessThanOrEqual(
     56,

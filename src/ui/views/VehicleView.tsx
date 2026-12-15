@@ -41,7 +41,6 @@ import {
   DirTag,
   Empty,
   Eta,
-  Fleet,
   Loading,
   NoLineBadge,
   Passengers,
@@ -227,11 +226,8 @@ function Found({ net, v, now }: { net: Network; v: View; now: number }) {
       <section class={`veh ${dirClass(sentido)}`} aria-label="Este ônibus" data-two-snaps>
         <div class="veh-head">
           <h2 class="veh-title" tabIndex={-1} data-view-heading>
-            <span class="veh-name">
-              <Fleet prefixo={v.fix.prefixo} />
-            </span>{' '}
-            {/* The bus's line in the panel itself, not only in the card over the map. */}
-            <span class="veh-sub veh-line">
+            {/* The bus is named by its line, never its fleet number (owner, 2026-12-15). */}
+            <span class="veh-name veh-line">
               {vl.kind !== 'none' && vl.numero ? (
                 <span>
                   {probable ? 'Linha provável' : 'Linha'}{' '}

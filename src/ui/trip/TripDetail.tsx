@@ -36,7 +36,6 @@ import {
   ConfidenceBars,
   DirTag,
   Eta,
-  Fleet,
   LineBadge,
   Passengers,
   RouteLink,
@@ -558,12 +557,11 @@ function WaitStep({
               <RouteLink
                 to={{ view: 'vehicle', vehicleId: d.vehicleId }}
                 class="row arrival"
-                aria-label={`Linha ${leg.lineNumber}, carro ${d.prefixo}, ${etaLabel(d.etaS, trust)}. Seguir no mapa.`}
+                aria-label={`Linha ${leg.lineNumber}, ${etaLabel(d.etaS, trust)}. Seguir no mapa.`}
               >
                 <LineBadge numero={leg.lineNumber} sentido={leg.sentido} />
                 <span class="row-main">
                   <span class="muted small meta">
-                    <Fleet prefixo={d.prefixo} />
                     <ConfidenceBars c={trust.level} />
                     {trust.reason === 'old' && <span>posição antiga</span>}
                     {!isInferred(view) && (
@@ -582,12 +580,11 @@ function WaitStep({
               <RouteLink
                 to={{ view: 'vehicle', vehicleId: d.vehicleId }}
                 class="row arrival"
-                aria-label={`Carro ${d.prefixo}, linha provável ${leg.lineNumber}, em cerca de ${Math.max(1, Math.round(d.approxS / 60))} minutos. Seguir no mapa.`}
+                aria-label={`Linha provável ${leg.lineNumber}, em cerca de ${Math.max(1, Math.round(d.approxS / 60))} minutos. Seguir no mapa.`}
               >
                 <LineBadge numero={leg.lineNumber} sentido={leg.sentido} probable />
                 <span class="row-main">
                   <span class="muted small meta">
-                    <Fleet prefixo={d.prefixo} />
                     <span>linha provável</span>
                   </span>
                 </span>

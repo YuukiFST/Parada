@@ -56,8 +56,9 @@ export function stopsFC(net: Network): FC<Point> {
 export interface VehicleProps {
   id: string;
   /**
-   * Label: "Carro <fleet number>" for the selected bus and buses with no line; with a line
-   * selected, nothing else; on the home map the line number ("~" prefix when inferred).
+   * Label: the line number ("~" prefix when inferred), never the fleet number (owner, 2026-12-15):
+   * the selected bus always, written on its roof; with a line selected, nothing else; on the home
+   * map every bus with a line. A bus with no line has none.
    */
   n: string;
   /** Image id of the full-size drawing (busIcon.ts); the layer adds "-s" far out. */
@@ -158,16 +159,14 @@ export function vehiclesFC(
       properties: {
         id: f.id,
         // With a line selected every bus on screen is that line: no labels there but the
-        // selected bus's fleet number. On the home map, line numbers (planner ruling, R1).
-        n: dim
-          ? ''
-          : sel || unassigned
-            ? label('Carro ', f.prefixo)
-            : lineId
-              ? ''
-              : inferred
-                ? label('~', vl.numero ?? '')
-                : (vl.numero ?? ''),
+        // selected bus's. On the home map, line numbers (planner ruling, R1). The fleet number is
+        // never shown: riders know a bus by its line (owner, 2026-12-15).
+        n:
+          dim || unassigned || (lineId && !sel)
+            ? ''
+            : inferred
+              ? label('~', vl.numero ?? '')
+              : (vl.numero ?? ''),
         i: busIconId(
           c,
           long ? 'h' : 'n',
