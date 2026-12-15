@@ -28,6 +28,7 @@ import {
   writeFavorites,
   type Favorites,
 } from './favorites';
+import { isStandalone, takeStashedFavorites } from './iosInstall';
 import { route, setRouterNetwork, startRouter } from './router';
 import { buildSearchIndex, type SearchIndex } from './search';
 import { startLayout } from './layout';
@@ -232,7 +233,16 @@ function noteFixes(fixes: VehicleFix[]): void {
 // ---------------------------------------------------------------- favourites
 
 const storage = safeLocalStorage();
-export const favorites = signal<Favorites>(readFavorites(storage));
+/** The first open of the installed app on an iPhone starts empty: the Safari favourites come by cookie. */
+function initialFavorites(): Favorites {
+  const own = readFavorites(storage);
+  if (own.lines.length || own.stops.length || !isStandalone()) return own;
+  const carried = takeStashedFavorites();
+  if (!carried) return own;
+  writeFavorites(storage, carried);
+  return carried;
+}
+export const favorites = signal<Favorites>(initialFavorites());
 
 function saveFavs(f: Favorites): void {
   favorites.value = f;
