@@ -85,6 +85,7 @@ test.describe('production feed', () => {
     await page.waitForTimeout(1500);
     await page.goto('/?aba=linhas&busca=60');
     await expect(searchBox(page)).toHaveValue('60');
+    await page.waitForTimeout(1500);
     await page.goto('/?aba=linhas&busca=1116');
     await expect(searchBox(page)).toHaveValue('1116');
     await page.waitForTimeout(1500);

@@ -14,7 +14,7 @@ Medidas de 2026-12-05, na máquina descrita em `docs/EVIDENCIAS.md`.
   Um ponto: os ônibus das linhas que passam nele.
   Um ônibus: os ônibus da linha dele, ou só ele quando não informa linha.
 - Perto, com localização: os ônibus das linhas que servem os pontos listados.
-- Buscar: as favoritas; com um número digitado, a frota inteira (`todos=1`), porque a busca por carro precisa dela.
+- Buscar: as favoritas, qualquer que seja o texto digitado.
 
 A regra está em `src/state/interest.ts` (`interestOf`), e o mapa desenha só esse escopo (`src/map/controller.ts`, `mapScope`).
 
@@ -169,5 +169,4 @@ O ratchet de precisão do motor (`engine.*` em `.perf/baselines.json`) mede a fr
 - **Linha provável demora depois de trocar de tela.** Um ônibus sem linha só ganha uma linha provável depois de algumas posições; ao abrir uma linha nova, os inferidos dela aparecem com atraso.
 - **Detector da convenção de rumo** vê menos ônibus por pedido do que antes.
 - **Fontes fora do precache.** Quem abre uma tela nova offline pela primeira vez vê a fonte do sistema ali.
-- **Busca por carro** com um número digitado ainda pede a frota inteira enquanto o campo estiver assim.
 - **Save-Data no servidor.** O servidor não lê o cabeçalho; o cliente lê o mesmo sinal em `navigator.connection.saveData`, que não existe no Safari e no Firefox, onde só o botão liga o modo.
