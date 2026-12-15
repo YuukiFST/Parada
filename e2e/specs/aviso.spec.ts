@@ -302,6 +302,76 @@ test('regression: a server that refuses leaves the alert working with Parada ope
   );
 });
 
+test('regression: an alert the server did not take says so in its row, and is registered again on its own', async ({
+  page,
+}) => {
+  await page.clock.install();
+  await phone(page);
+  const status: Partial<Record<string, number>> = { '/api/aviso': 500 };
+  const srv = await server(page, { status });
+  await openForm(page);
+  // Time stops before the alert is set: the automatic try runs only when the test says so.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000));
+  await panel(page).getByRole('button', { name: 'Ativar aviso' }).click();
+  const alerts = panel(page).getByRole('list', { name: 'Avisos neste ponto' });
+  // Never the quiet "Só com o Parada aberto" of before: the reason, in the warning colour, and a way out.
+  await expect(alerts).toContainText(
+    /O registro no servidor falhou\. Só com o Parada aberto, até \d\d:\d\d/,
+  );
+  await expect(alerts.locator('.warn-text')).toContainText('Só com o Parada aberto');
+  await expect(alerts.getByRole('button', { name: /^Tentar de novo registrar/ })).toBeVisible();
+  status['/api/aviso'] = 200;
+  await page.clock.fastForward(4_000);
+  await expect(alerts).toContainText(/Vale até \d\d:\d\d, mesmo com o Parada fechado/);
+  await expect(alerts.getByRole('button', { name: /^Tentar de novo registrar/ })).toHaveCount(0);
+  const posts = srv.posts.filter((p) => p.url === '/api/aviso');
+  expect(posts).toHaveLength(2);
+  expect(posts[1]!.body.id).toBe(posts[0]!.body.id);
+});
+
+test('regression: "Tentar de novo" registers an alert the server did not take', async ({
+  page,
+}) => {
+  await page.clock.install();
+  await phone(page);
+  const status: Partial<Record<string, number>> = { '/api/aviso': 500 };
+  await server(page, { status });
+  await openForm(page);
+  // Time stops before the alert is set: the automatic try runs only when the test says so.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000));
+  await panel(page).getByRole('button', { name: 'Ativar aviso' }).click();
+  const alerts = panel(page).getByRole('list', { name: 'Avisos neste ponto' });
+  const retry = alerts.getByRole('button', { name: /^Tentar de novo registrar/ });
+  await expect(retry).toBeVisible();
+  status['/api/aviso'] = 200;
+  await retry.click();
+  await expect(alerts).toContainText(/Vale até \d\d:\d\d, mesmo com o Parada fechado/);
+});
+
+test('regression: an alert set while the server does not answer is registered when it is back', async ({
+  page,
+}) => {
+  await page.clock.install();
+  await phone(page);
+  const opts = { up: false };
+  const srv = await server(page, opts);
+  await openForm(page);
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000));
+  await panel(page).getByRole('button', { name: 'Ativar aviso' }).click();
+  const alerts = panel(page).getByRole('list', { name: 'Avisos neste ponto' });
+  const down = alerts.getByText(/Servidor de avisos fora do ar\. Só com o Parada aberto/);
+  await expect(down).toBeVisible();
+  // The first new try fails too; the round goes on to the second.
+  const asked = page.waitForResponse((r) => r.url().endsWith('/api/aviso'));
+  await page.clock.fastForward(3_500);
+  await asked;
+  await expect(down).toBeVisible();
+  opts.up = true;
+  await page.clock.fastForward(11_000);
+  await expect(alerts).toContainText(/Vale até \d\d:\d\d, mesmo com o Parada fechado/);
+  expect(srv.posts).toHaveLength(1);
+});
+
 test('"Testar aviso" asks the server for a push and says when it arrived', async ({ page }) => {
   await phone(page);
   const srv = await server(page);

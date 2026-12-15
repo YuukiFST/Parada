@@ -195,6 +195,12 @@
   flex: none;
   margin: 0;
 }
+/* "Tentar de novo" under the sentence of an alert the server did not take, on the text column. */
+.stop-alert .stop-alert-retry {
+  width: fit-content;
+  margin: 0;
+  text-align: start;
+}
 
 /* ---------------------------------------------------------------- the bus */
 
