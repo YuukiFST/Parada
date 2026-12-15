@@ -307,8 +307,8 @@ export const INFER_HOLD_MISSES = 2;
 /**
  * By day, an accepted inferred trajeto that is re-anchored is kept only when the re-anchor puts
  * the bus back where it was before a forward jump along the shape this recent (progress far beyond
- * the fix's own displacement, as on a looping route: the 604 at 07:01 on 2026-12-15, 1260 m for
- * 340 m, undone at 07:02). A bus that really runs the other way is released as before.
+ * the fix's own displacement, as on a looping route: the 604 at 07:00 on 2026-12-15, 1257 m for
+ * about 220 m, undone at 07:01). A bus that really runs the other way is released as before.
  */
 export const INFER_JUMP_UNDO_MS = 3 * 60 * 1000;
 /**
