@@ -400,7 +400,8 @@ function step(c: Cand, f: Obs, noneCost: number): boolean {
       c.jumpT > 0 &&
       f.t - c.jumpT <= INFER_JUMP_UNDO_MS &&
       m.distM < (c.distM ?? 0) &&
-      Math.abs(m.distM - c.jumpFromM) <=
+      m.distM >= c.jumpFromM &&
+      m.distM - c.jumpFromM <=
         INFER_PROG_TOL_M + INFER_JUMP_UNDO_STRETCH * distM(c.jumpLat, c.jumpLng, f.lat, f.lng);
     c.jumpT = 0;
     c.uniq = 0;
@@ -500,7 +501,7 @@ export class Inferrer {
   /** Parameters of the fix being scored: `params` while the feed labels almost nobody, else
    * the day rules (dayParams). */
   private cur: InferParams = this.params;
-  private dayCache: { from: InferParams; day: InferParams } | null = null;
+  private dayCache: { from: InferParams; day: InferParams; unlabelled: InferParams } | null = null;
   /** Fleet labelling: decayed counts of fixes with and without a feed line, and their clock. */
   private fleetLabelled = 0;
   private fleetTotal = 0;
@@ -537,21 +538,28 @@ export class Inferrer {
     );
   }
 
-  /** `params` with the day rules (INFER_DAY_*): only what the daytime replay supports. */
-  private dayParams(): InferParams {
+  /**
+   * `params` with the day rules (INFER_DAY_*): only what the daytime replay supports. Hold and
+   * carry over stay on only for a bus with no line at all in the feed (`unlabelled`).
+   */
+  private dayParams(unlabelled: boolean): InferParams {
     if (this.dayCache?.from !== this.params) {
+      const day: InferParams = {
+        ...this.params,
+        linePrior: Math.min(this.params.linePrior, INFER_DAY_LINE_PRIOR),
+        holdMisses: 0,
+        patientMargin: Infinity,
+        uniqBonus: 0,
+        variants: false,
+        carry: false,
+      };
       this.dayCache = {
         from: this.params,
-        day: {
-          ...this.params,
-          linePrior: Math.min(this.params.linePrior, INFER_DAY_LINE_PRIOR),
-          patientMargin: Infinity,
-          uniqBonus: 0,
-          variants: false,
-        },
+        day,
+        unlabelled: { ...day, holdMisses: this.params.holdMisses, carry: this.params.carry },
       };
     }
-    return this.dayCache.day;
+    return unlabelled ? this.dayCache.unlabelled : this.dayCache.day;
   }
 
   private readonly network: Network;
@@ -687,7 +695,7 @@ export class Inferrer {
    */
   update(st: InferState, fix: VehicleFix, feed: Trajeto | null, feedMatched: boolean): InferResult {
     const night = this.quiet();
-    this.cur = night ? this.params : this.dayParams();
+    this.cur = night ? this.params : this.dayParams(!feed && !fix.lineId);
     if (st.night !== night) {
       st.night = night;
       this.refreshPriors(st, fix.id);
@@ -826,7 +834,7 @@ export class Inferrer {
       !holding &&
       (!st.cands.has(st.accepted.traj.id) ||
         st.accepted.misses > 0 ||
-        (st.accepted.reanchored && !(!feed && !night && st.accepted.undidJump)))
+        (st.accepted.reanchored && !(!feed && !lineOnly && !night && st.accepted.undidJump)))
     ) {
       this.release(st, fix.id, feed, obs.t); // evidence turned against it
     }
