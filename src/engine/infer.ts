@@ -42,6 +42,8 @@ import {
   INFER_CONT_TRAVEL_FRAC,
   INFER_MEM_TRAVEL_FRAC,
   INFER_HOLD_MISSES,
+  INFER_JUMP_UNDO_MS,
+  INFER_JUMP_UNDO_STRETCH,
   INFER_UNIQ_BONUS,
   INFER_DAY_LINE_PRIOR,
   INFER_QUIET_MIN_FIXES,
@@ -113,6 +115,18 @@ export interface InferParams {
    * only (scripts/eval/subset.ts): the app keeps every line as a candidate.
    */
   candidateLines: ReadonlySet<string> | null;
+  /**
+   * Metres a candidate followed since its last re-anchor, on its shape with no miss now, after
+   * which the timetable no longer counts against it (0: never spare). The app leaves it off; the
+   * collector is meant to turn it on.
+   */
+  ttSpareFollowedM: number;
+  /**
+   * By day, a bus with no line at all in the feed keeps hold (`holdMisses`) and carry over like
+   * at night. Off in the app (it failed five precision limits: 2026-12-15); the collector may
+   * turn it on.
+   */
+  dayHoldCarry: boolean;
 }
 
 export const DEFAULT_INFER_PARAMS: InferParams = {
@@ -138,6 +152,8 @@ export const DEFAULT_INFER_PARAMS: InferParams = {
   ttOff: INFER_TT_OFF,
   ttLateS: INFER_TT_LATE_S,
   ttDepBonus: INFER_TT_DEP_BONUS,
+  ttSpareFollowedM: 0,
+  dayHoldCarry: false,
   candidateLines: null,
 };
 
@@ -174,6 +190,13 @@ interface Cand {
   stopIdx: number;
   /** The last scored fix matched only outside the forward window (continuity broken). */
   reanchored: boolean;
+  /** `reanchored`, putting the bus back where it was before a recent forward jump along the shape. */
+  undidJump: boolean;
+  /** Before the last forward jump (progress far beyond the fix's own displacement): position, fix and time. */
+  jumpFromM: number;
+  jumpLat: number;
+  jumpLng: number;
+  jumpT: number;
   /** Timetable term of the last matched fix: 0, or −ttOff when no planned trip fits. */
   tt: number;
   /** Timetable verdict of the last matched fix: a planned trip could be here (null: unknown). */
@@ -354,6 +377,7 @@ class TrajetoIndex {
 function step(c: Cand, f: Obs, noneCost: number): boolean {
   c.score *= INFER_DECAY;
   c.reanchored = false;
+  c.undidJump = false;
   const g = c.geom;
   let m = null;
   let reanchor = false;
@@ -379,6 +403,14 @@ function step(c: Cand, f: Obs, noneCost: number): boolean {
   c.off = m.offsetM;
   if (reanchor) {
     c.reanchored = true;
+    c.undidJump =
+      c.jumpT > 0 &&
+      f.t - c.jumpT <= INFER_JUMP_UNDO_MS &&
+      m.distM < (c.distM ?? 0) &&
+      m.distM >= c.jumpFromM &&
+      m.distM - c.jumpFromM <=
+        INFER_PROG_TOL_M + INFER_JUMP_UNDO_STRETCH * distM(c.jumpLat, c.jumpLng, f.lat, f.lng);
+    c.jumpT = 0;
     c.uniq = 0;
     s -= INFER_REANCHOR;
     c.travelM = 0;
@@ -391,6 +423,12 @@ function step(c: Cand, f: Obs, noneCost: number): boolean {
     const tol = INFER_PROG_TOL_M + INFER_PROG_TOL_FRAC * e;
     const r = Math.abs(delta - e) - tol;
     if (r > 0) {
+      if (delta > e) {
+        c.jumpFromM = c.distM;
+        c.jumpLat = c.lat;
+        c.jumpLng = c.lng;
+        c.jumpT = f.t;
+      }
       const zr = r / INFER_PROG_SIGMA_M;
       s -= 0.5 * Math.min(INFER_TERM_CAP, zr * zr);
     }
@@ -470,7 +508,7 @@ export class Inferrer {
   /** Parameters of the fix being scored: `params` while the feed labels almost nobody, else
    * the day rules (dayParams). */
   private cur: InferParams = this.params;
-  private dayCache: { from: InferParams; day: InferParams } | null = null;
+  private dayCache: { from: InferParams; day: InferParams; unlabelled: InferParams } | null = null;
   /** Fleet labelling: decayed counts of fixes with and without a feed line, and their clock. */
   private fleetLabelled = 0;
   private fleetTotal = 0;
@@ -507,23 +545,30 @@ export class Inferrer {
     );
   }
 
-  /** `params` with the day rules (INFER_DAY_*): only what the daytime replay supports. */
-  private dayParams(): InferParams {
+  /**
+   * `params` with the day rules (INFER_DAY_*). `unlabelled` (no line at all in the feed) adds hold
+   * and carry over when `dayHoldCarry` is on.
+   */
+  private dayParams(unlabelled: boolean): InferParams {
     if (this.dayCache?.from !== this.params) {
+      const day: InferParams = {
+        ...this.params,
+        linePrior: Math.min(this.params.linePrior, INFER_DAY_LINE_PRIOR),
+        holdMisses: 0,
+        patientMargin: Infinity,
+        uniqBonus: 0,
+        variants: false,
+        carry: false,
+      };
       this.dayCache = {
         from: this.params,
-        day: {
-          ...this.params,
-          linePrior: Math.min(this.params.linePrior, INFER_DAY_LINE_PRIOR),
-          holdMisses: 0,
-          patientMargin: Infinity,
-          uniqBonus: 0,
-          variants: false,
-          carry: false,
-        },
+        day,
+        unlabelled: this.params.dayHoldCarry
+          ? { ...day, holdMisses: this.params.holdMisses, carry: this.params.carry }
+          : day,
       };
     }
-    return this.dayCache.day;
+    return unlabelled ? this.dayCache.unlabelled : this.dayCache.day;
   }
 
   private readonly network: Network;
@@ -632,6 +677,11 @@ export class Inferrer {
       labelledM: 0,
       stopIdx: -1,
       reanchored: false,
+      undidJump: false,
+      jumpFromM: 0,
+      jumpLat: 0,
+      jumpLng: 0,
+      jumpT: 0,
       tt: 0,
       road: null,
       dep: 0,
@@ -654,7 +704,7 @@ export class Inferrer {
    */
   update(st: InferState, fix: VehicleFix, feed: Trajeto | null, feedMatched: boolean): InferResult {
     const night = this.quiet();
-    this.cur = night ? this.params : this.dayParams();
+    this.cur = night ? this.params : this.dayParams(!feed && !fix.lineId);
     if (st.night !== night) {
       st.night = night;
       this.refreshPriors(st, fix.id);
@@ -761,6 +811,9 @@ export class Inferrer {
           c.uniq = Math.min(p.uniqCap, c.uniq + p.uniqBonus);
     }
     if (!feed && !lineOnly) this.forgetFollowed(st, fix.id, obs.t);
+    if (!feed && p.ttSpareFollowedM > 0)
+      for (const c of st.cands.values())
+        if (c.misses === 0 && c.travelM >= p.ttSpareFollowedM) c.tt = 0;
 
     // Rank. Without a feed trajeto, the runner-up is the best candidate that is not a variant of
     // the leader (same public number and direction, as the two "409" lines): variants say the
@@ -788,7 +841,9 @@ export class Inferrer {
     if (
       st.accepted &&
       !holding &&
-      (!st.cands.has(st.accepted.traj.id) || st.accepted.misses > 0 || st.accepted.reanchored)
+      (!st.cands.has(st.accepted.traj.id) ||
+        st.accepted.misses > 0 ||
+        (st.accepted.reanchored && !(!feed && !lineOnly && !night && st.accepted.undidJump)))
     ) {
       this.release(st, fix.id, feed, obs.t); // evidence turned against it
     }

@@ -28,7 +28,7 @@ displacement direction versus the shape, the reported heading (weak: upstream be
 sometimes 180° off), dwell at the candidate's stops. A "no trajeto" hypothesis competes too.
 A candidate is accepted after leading the runner-up and "none" by `INFER_ACCEPT_MARGIN` on
 `INFER_ACCEPT_STREAK` consecutive scored fixes with `INFER_ACCEPT_TRAVEL_M` of travel, and
-released when it misses, re-anchors backwards or is overtaken. Before acceptance the bus stays
+released when it misses, re-anchors backwards (by day, for a bus with no feed line, not when that undoes a recent forward jump along the shape: `INFER_JUMP_UNDO_MS`) or is overtaken. Before acceptance the bus stays
 at its raw fix. A feed `routeId` without pattern restricts candidates to that line.
 
 Priors: the line the feed last gave the same vehicle id (`INFER_LINE_PRIOR`, half after 12 h)
@@ -107,3 +107,15 @@ it yet; without a call every prediction is bit for bit what it was (`node script
 
 `RECENT_PACE_PRIOR_N` is a guess: tune it on the scoreboard, then prove the whole thing there
 (`docs/avaliacao-previsoes.md`) before any call ships, and run `pnpm eval:faixas --gravar` after.
+
+## Inferred line kept by day (2026-12-15)
+
+By day an accepted inferred trajeto of a bus with no line at all in the feed is kept when a
+re-anchor puts it back where it was before a recent false forward jump along a looping shape
+(`undidJump`, `INFER_JUMP_UNDO_MS`). Hold and carry over stay night-only in the app (`dayHoldCarry`, off): on top of that rule they
+raised the off-route, wrong-direction and heading ratchets (measured 2026-12-15); the collector may turn the option on. A bus whose feed
+reports a line or trajeto, and every bus at night, keeps the old release.
+`regression-604-reencaixe.test.ts` replays the recorded 604 morning of 15/12, when the engine let
+go of the line at 07:02. `ttSpareFollowedM` (default 0) stops the timetable counting against a
+candidate that followed that many metres since its last re-anchor with no miss now; the app
+leaves it off and part 2 (the collector) is meant to turn it on.
