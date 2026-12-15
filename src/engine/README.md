@@ -107,3 +107,11 @@ it yet; without a call every prediction is bit for bit what it was (`node script
 
 `RECENT_PACE_PRIOR_N` is a guess: tune it on the scoreboard, then prove the whole thing there
 (`docs/avaliacao-previsoes.md`) before any call ships, and run `pnpm eval:faixas --gravar` after.
+
+## Inferred line held by day (2026-12-15)
+
+By day the inferred line of a bus with no feed line keeps `holdMisses` and `carry` as at night, and
+an accepted trajeto the engine loses and finds again on itself (`keepReanchor`) is not released.
+`regression-604-reencaixe.test.ts` replays the recorded 604 morning of 15/12 (the engine let go of
+the line at 07:02). `ttSpareFollowedM` (default 0, off in the app) stops the timetable counting
+against a candidate that followed that many metres without a miss; only the collector turns it on.

@@ -265,9 +265,10 @@ export const INFER_LINE_PRIOR = 14;
 /** The same bonus by day, when about half the fleet is labelled (the replay's value). */
 export const INFER_DAY_LINE_PRIOR = 8;
 /**
- * The night rules (INFER_LINE_PRIOR, hold, patience, unique stretches, line variants, carry over)
- * apply while fewer than this share of recent fixes carry a feed line (none did at 23 h, about
- * half by day). Counts decay with INFER_QUIET_TAU_MS; at least INFER_QUIET_MIN_FIXES are needed.
+ * The night rules (INFER_LINE_PRIOR, patience, unique stretches, line variants) apply while
+ * fewer than this share of recent fixes carry a feed line (none did at 23 h, about half by day).
+ * Hold (INFER_HOLD_MISSES), carry over and keeping an accepted trajeto through a re-anchor apply
+ * by day too (2026-12-15: the engine let go of the 604 at 07:02). Counts decay with INFER_QUIET_TAU_MS; at least INFER_QUIET_MIN_FIXES are needed.
  */
 export const INFER_QUIET_SHARE = 0.1;
 export const INFER_QUIET_TAU_MS = 10 * 60 * 1000;

@@ -113,6 +113,13 @@ export interface InferParams {
    * only (scripts/eval/subset.ts): the app keeps every line as a candidate.
    */
   candidateLines: ReadonlySet<string> | null;
+  /**
+   * Metres a candidate followed without a miss or re-anchor after which the timetable no longer
+   * counts against it (0: never spare). Only the collector turns it on; the app keeps the check.
+   */
+  ttSpareFollowedM: number;
+  /** An accepted trajeto the engine lost and found again further along itself is kept, not released (day rules). */
+  keepReanchor: boolean;
 }
 
 export const DEFAULT_INFER_PARAMS: InferParams = {
@@ -138,6 +145,8 @@ export const DEFAULT_INFER_PARAMS: InferParams = {
   ttOff: INFER_TT_OFF,
   ttLateS: INFER_TT_LATE_S,
   ttDepBonus: INFER_TT_DEP_BONUS,
+  ttSpareFollowedM: 0,
+  keepReanchor: false,
   candidateLines: null,
 };
 
@@ -515,11 +524,10 @@ export class Inferrer {
         day: {
           ...this.params,
           linePrior: Math.min(this.params.linePrior, INFER_DAY_LINE_PRIOR),
-          holdMisses: 0,
+          keepReanchor: true,
           patientMargin: Infinity,
           uniqBonus: 0,
           variants: false,
-          carry: false,
         },
       };
     }
@@ -761,6 +769,9 @@ export class Inferrer {
           c.uniq = Math.min(p.uniqCap, c.uniq + p.uniqBonus);
     }
     if (!feed && !lineOnly) this.forgetFollowed(st, fix.id, obs.t);
+    if (!feed && p.ttSpareFollowedM > 0)
+      for (const c of st.cands.values())
+        if (c.misses === 0 && c.travelM >= p.ttSpareFollowedM) c.tt = 0;
 
     // Rank. Without a feed trajeto, the runner-up is the best candidate that is not a variant of
     // the leader (same public number and direction, as the two "409" lines): variants say the
@@ -788,7 +799,9 @@ export class Inferrer {
     if (
       st.accepted &&
       !holding &&
-      (!st.cands.has(st.accepted.traj.id) || st.accepted.misses > 0 || st.accepted.reanchored)
+      (!st.cands.has(st.accepted.traj.id) ||
+        st.accepted.misses > 0 ||
+        (st.accepted.reanchored && !p.keepReanchor))
     ) {
       this.release(st, fix.id, feed, obs.t); // evidence turned against it
     }

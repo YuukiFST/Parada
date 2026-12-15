@@ -15,8 +15,11 @@ import { buildPackedRoads } from './rede';
 import { recordedMinutes, startReplay, type RecordedMinute, type Replay } from './reprise';
 
 const RECORDING = 'fixtures/live/vehicles-2026-12-05.ndjson';
-/** Stretches that may differ in count or by more than MEDIAN_TOL_S: no inference in the collector. */
-const MAX_DIFFERENT = 0.016;
+/**
+ * Stretches that may differ in count or by more than MEDIAN_TOL_S: no inference in the collector.
+ * 17 of 1196 differed before the day rules held an inferred line (hold, carry), 20 after.
+ */
+const MAX_DIFFERENT = 0.018;
 const MEDIAN_TOL_S = 2;
 
 type Pace = Map<string, { n: number; median: number }>;
