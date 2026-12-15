@@ -47,9 +47,11 @@ function serverInfo(): Promise<ServerInfo> {
     try {
       const res = await fetch(API, { cache: 'no-store', signal: AbortSignal.timeout(6000) });
       const body = (await res.json()) as Partial<ServerInfo>;
-      return { disponivel: !!body.disponivel && !!body.chave, chave: body.chave ?? null };
+      const disponivel = !!body.disponivel && !!body.chave;
+      if (!disponivel) info = null; // only a yes is remembered: the next look asks again
+      return { disponivel, chave: body.chave ?? null };
     } catch {
-      info = null; // a failure is not remembered: the next look asks again
+      info = null;
       return { disponivel: false, chave: null };
     }
   })();
@@ -228,15 +230,21 @@ async function retry(id: string): Promise<void> {
   if (!net || !a || a.server || a.firedAt || registering.peek().has(id)) return;
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
   const fence = fenceFor(net, a);
-  if (!fence?.servidor || (await checkPushSupport()) !== 'ok') return;
-  // Looked at again: the form may have started this alert's registration, or finished it, meanwhile.
+  if (!fence?.servidor) return;
+  // A server that does not answer is a failed try like any other, so the round goes on.
+  const support = await checkPushSupport();
+  if (support !== 'ok' && support !== 'servidor') return;
+  // Looked at again: the form may have registered this alert, or failed and set its next try.
   const now = alerts.peek().find((x) => x.id === id);
-  if (!now || now.server || now.firedAt || registering.peek().has(id)) return;
+  if (!now || now.server || now.firedAt) return;
+  if (registering.peek().has(id) || retryTimers.has(id)) return;
   await registerOnServer(net, now, fence.cerca);
 }
 
 /** "Tentar de novo" on an alert that is not on the server: a new round of tries. */
 export function retryRegistration(id: string): void {
+  clearTimeout(retryTimers.get(id));
+  retryTimers.delete(id);
   failures.delete(id);
   void retry(id);
 }
