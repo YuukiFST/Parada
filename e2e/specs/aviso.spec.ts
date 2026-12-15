@@ -302,6 +302,48 @@ test('regression: a server that refuses leaves the alert working with Parada ope
   );
 });
 
+test('regression: an alert the server did not take says so in its row, and is registered again on its own', async ({
+  page,
+}) => {
+  await page.clock.install();
+  await phone(page);
+  const status: Partial<Record<string, number>> = { '/api/aviso': 500 };
+  const srv = await server(page, { status });
+  await openForm(page);
+  await panel(page).getByRole('button', { name: 'Ativar aviso' }).click();
+  const alerts = panel(page).getByRole('list', { name: 'Avisos neste ponto' });
+  // Never the quiet "Só com o Parada aberto" of before: the reason, in the warning colour, and a way out.
+  await expect(alerts).toContainText(
+    /O registro no servidor falhou\. Só com o Parada aberto, até \d\d:\d\d/,
+  );
+  await expect(alerts.locator('.warn-text')).toContainText('Só com o Parada aberto');
+  await expect(alerts.getByRole('button', { name: /^Tentar de novo registrar/ })).toBeVisible();
+  status['/api/aviso'] = 200;
+  await page.clock.fastForward(4_000);
+  await expect(alerts).toContainText(/Vale até \d\d:\d\d, mesmo com o Parada fechado/);
+  await expect(alerts.getByRole('button', { name: /^Tentar de novo registrar/ })).toHaveCount(0);
+  const posts = srv.posts.filter((p) => p.url === '/api/aviso');
+  expect(posts).toHaveLength(2);
+  expect(posts[1]!.body.id).toBe(posts[0]!.body.id);
+});
+
+test('regression: "Tentar de novo" registers an alert the server did not take', async ({
+  page,
+}) => {
+  await page.clock.install();
+  await phone(page);
+  const status: Partial<Record<string, number>> = { '/api/aviso': 500 };
+  await server(page, { status });
+  await openForm(page);
+  await panel(page).getByRole('button', { name: 'Ativar aviso' }).click();
+  const alerts = panel(page).getByRole('list', { name: 'Avisos neste ponto' });
+  const retry = alerts.getByRole('button', { name: /^Tentar de novo registrar/ });
+  await expect(retry).toBeVisible();
+  status['/api/aviso'] = 200;
+  await retry.click();
+  await expect(alerts).toContainText(/Vale até \d\d:\d\d, mesmo com o Parada fechado/);
+});
+
 test('"Testar aviso" asks the server for a push and says when it arrived', async ({ page }) => {
   await phone(page);
   const srv = await server(page);

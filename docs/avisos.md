@@ -41,6 +41,9 @@ Uma frase sob o formulário diz o que vale para este aparelho (`SUPPORT_TEXT` em
 | Notificações bloqueadas               | Só com o Parada aberto; diz onde liberar     |
 | Servidor sem chaves ou sem o Durable Object | Só com o Parada aberto                 |
 
+Quando o registro de um aviso no servidor falha (falta de rede, erro do servidor, limite), a linha do aviso diz o motivo e "Só com o Parada aberto" na cor de alerta, com "Tentar de novo"; enquanto o pedido está a caminho ela diz "Registrando…".
+O app tenta de novo sozinho após 3, 10 e 30 s, e outra vez a cada volta ao Parada ou quando a internet volta, até o aviso estar no servidor, tocar ou vencer (`registerOnServer` em `src/state/push.ts`).
+
 "Testar aviso" (`POST /api/aviso/teste`) manda um push de verdade; a tela diz "Enviado", "O aviso chegou" ou "Nada chegou em 20 segundos".
 Há um teste a cada 20 s por assinatura.
 

@@ -28,12 +28,15 @@ import { fenceFor } from '../../../state/avisoCerca';
 import {
   checkPushSupport,
   pushSupport,
+  registerFailed,
   registerOnServer,
+  registering,
+  retryRegistration,
   startPush,
   testAlert,
   testState,
   type PushSupport,
-  type RegisterResult,
+  type RegisterFailure,
   type TestState,
 } from '../../../state/push';
 import type { Group } from '../../../state/stopArrivals';
@@ -98,6 +101,8 @@ function AlertRow({ net, a, groups }: { net: Network; a: StopAlert; groups: Grou
   const probableOnly = !reported && groups.some((g) => g.trajetoId === a.trajetoId && g.probable);
   const perm = notifyPermission.value;
   const until = formatClock(localTime(a.createdAt + ALERT_TTL_MS).secOfDay);
+  const busy = registering.value.has(a.id);
+  const failed = registerFailed.value[a.id];
   const status = a.firedAt
     ? `Avisado às ${formatClock(localTime(a.firedAt).secOfDay)}`
     : probableOnly
@@ -120,12 +125,30 @@ function AlertRow({ net, a, groups }: { net: Network; a: StopAlert; groups: Grou
         </span>
         <span class="muted small">
           {status}
+          {!a.firedAt && '. '}
           {!a.firedAt &&
-            (a.server
-              ? `. Vale até ${until}, mesmo com o Parada fechado`
-              : `. Só com o Parada aberto, até ${until}`)}
+            (a.server ? (
+              `Vale até ${until}, mesmo com o Parada fechado`
+            ) : busy ? (
+              'Registrando para tocar com o Parada fechado…'
+            ) : (
+              // Only with Parada open is less than the rider may expect: it never reads like the rest.
+              <span class="warn-text">
+                {failed ? FAILED_TEXT[failed] : ''}Só com o Parada aberto, até {until}
+              </span>
+            ))}
           {!a.firedAt && perm !== 'granted' && '. Sem notificação: vibração e aviso na tela'}
         </span>
+        {!a.firedAt && !a.server && !busy && failed && (
+          <button
+            type="button"
+            class="link-btn stop-alert-retry"
+            aria-label={`Tentar de novo registrar no servidor o aviso da linha ${l.numero} para ${t.headsign}`}
+            onClick={() => retryRegistration(a.id)}
+          >
+            Tentar de novo
+          </button>
+        )}
       </span>
       <button
         type="button"
@@ -168,11 +191,20 @@ const TEST_TEXT: Record<TestState, string> = {
   erro: 'Não foi possível enviar o teste. Tente de novo.',
 };
 
-/** What the rider is told when an alert could not be put on the server. */
-const REGISTER_NOTE: Record<Exclude<RegisterResult, 'ok'>, string> = {
-  indisponivel: ' Com o Parada fechado ele não chega agora; com o Parada aberto, sim.',
-  limite: ' Este aparelho já tem avisos demais no servidor; este só chega com o Parada aberto.',
-  erro: ' Não conseguimos registrá-lo no servidor: ele só chega com o Parada aberto.',
+/** What the rider is told when an alert could not be put on the server; it is tried again on its own. */
+const REGISTER_NOTE: Record<RegisterFailure, string> = {
+  indisponivel:
+    ' Com o Parada fechado ele não chega agora; com o Parada aberto, sim. O Parada tenta registrá-lo de novo.',
+  limite:
+    ' Este aparelho já tem avisos demais no servidor: este só chega com o Parada aberto, até um deles tocar.',
+  erro: ' O registro no servidor falhou: por enquanto ele só chega com o Parada aberto. O Parada tenta de novo.',
+};
+
+/** The reason an alert's row gives for being only with Parada open, before "Só com o Parada aberto". */
+const FAILED_TEXT: Record<RegisterFailure, string> = {
+  indisponivel: 'Servidor de avisos fora do ar. ',
+  limite: 'Avisos demais neste aparelho. ',
+  erro: 'O registro no servidor falhou. ',
 };
 
 /** The "Me avise" form: line and direction, "Ativar aviso" and "Testar aviso". */
