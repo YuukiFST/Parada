@@ -267,8 +267,8 @@ export const INFER_DAY_LINE_PRIOR = 8;
 /**
  * The night rules (INFER_LINE_PRIOR, patience, unique stretches, line variants) apply while
  * fewer than this share of recent fixes carry a feed line (none did at 23 h, about half by day).
- * Hold (INFER_HOLD_MISSES), carry over and keeping an accepted trajeto through a re-anchor apply
- * by day too (2026-12-15: the engine let go of the 604 at 07:02). Counts decay with INFER_QUIET_TAU_MS; at least INFER_QUIET_MIN_FIXES are needed.
+ * By day a bus with no feed line still keeps hold (INFER_HOLD_MISSES) and carry over. Counts
+ * decay with INFER_QUIET_TAU_MS; at least INFER_QUIET_MIN_FIXES are needed.
  */
 export const INFER_QUIET_SHARE = 0.1;
 export const INFER_QUIET_TAU_MS = 10 * 60 * 1000;
@@ -304,6 +304,18 @@ export const INFER_STOP_BONUS = 0.5;
  * its fix, off-route, and stays out of arrivals.
  */
 export const INFER_HOLD_MISSES = 2;
+/**
+ * By day, an accepted inferred trajeto that is re-anchored is kept only when the re-anchor puts
+ * the bus back where it was before a forward jump along the shape this recent (progress far beyond
+ * the fix's own displacement, as on a looping route: the 604 at 07:01 on 2026-12-15, 1260 m for
+ * 340 m, undone at 07:02). A bus that really runs the other way is released as before.
+ */
+export const INFER_JUMP_UNDO_MS = 3 * 60 * 1000;
+/**
+ * ...and lands within the straight-line displacement since the jump times this (a looping route
+ * runs further than the crow flies: 631 m along the shape for 379 m on the 604) of where it was.
+ */
+export const INFER_JUMP_UNDO_STRETCH = 2;
 /**
  * After a trip the engine attributed (accepted over twice INFER_ACCEPT_TRAVEL_M), the same line
  * keeps the line prior for INFER_RECENT_MS and the trip that should follow (the other direction

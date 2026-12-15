@@ -42,6 +42,8 @@ import {
   INFER_CONT_TRAVEL_FRAC,
   INFER_MEM_TRAVEL_FRAC,
   INFER_HOLD_MISSES,
+  INFER_JUMP_UNDO_MS,
+  INFER_JUMP_UNDO_STRETCH,
   INFER_UNIQ_BONUS,
   INFER_DAY_LINE_PRIOR,
   INFER_QUIET_MIN_FIXES,
@@ -114,12 +116,11 @@ export interface InferParams {
    */
   candidateLines: ReadonlySet<string> | null;
   /**
-   * Metres a candidate followed without a miss or re-anchor after which the timetable no longer
-   * counts against it (0: never spare). Only the collector turns it on; the app keeps the check.
+   * Metres a candidate followed since its last re-anchor, on its shape with no miss now, after
+   * which the timetable no longer counts against it (0: never spare). The app leaves it off; the
+   * collector is meant to turn it on.
    */
   ttSpareFollowedM: number;
-  /** An accepted trajeto the engine lost and found again further along itself is kept, not released (day rules). */
-  keepReanchor: boolean;
 }
 
 export const DEFAULT_INFER_PARAMS: InferParams = {
@@ -146,7 +147,6 @@ export const DEFAULT_INFER_PARAMS: InferParams = {
   ttLateS: INFER_TT_LATE_S,
   ttDepBonus: INFER_TT_DEP_BONUS,
   ttSpareFollowedM: 0,
-  keepReanchor: false,
   candidateLines: null,
 };
 
@@ -183,6 +183,13 @@ interface Cand {
   stopIdx: number;
   /** The last scored fix matched only outside the forward window (continuity broken). */
   reanchored: boolean;
+  /** `reanchored`, putting the bus back where it was before a recent forward jump along the shape. */
+  undidJump: boolean;
+  /** Before the last forward jump (progress far beyond the fix's own displacement): position, fix and time. */
+  jumpFromM: number;
+  jumpLat: number;
+  jumpLng: number;
+  jumpT: number;
   /** Timetable term of the last matched fix: 0, or −ttOff when no planned trip fits. */
   tt: number;
   /** Timetable verdict of the last matched fix: a planned trip could be here (null: unknown). */
@@ -363,6 +370,7 @@ class TrajetoIndex {
 function step(c: Cand, f: Obs, noneCost: number): boolean {
   c.score *= INFER_DECAY;
   c.reanchored = false;
+  c.undidJump = false;
   const g = c.geom;
   let m = null;
   let reanchor = false;
@@ -388,6 +396,13 @@ function step(c: Cand, f: Obs, noneCost: number): boolean {
   c.off = m.offsetM;
   if (reanchor) {
     c.reanchored = true;
+    c.undidJump =
+      c.jumpT > 0 &&
+      f.t - c.jumpT <= INFER_JUMP_UNDO_MS &&
+      m.distM < (c.distM ?? 0) &&
+      Math.abs(m.distM - c.jumpFromM) <=
+        INFER_PROG_TOL_M + INFER_JUMP_UNDO_STRETCH * distM(c.jumpLat, c.jumpLng, f.lat, f.lng);
+    c.jumpT = 0;
     c.uniq = 0;
     s -= INFER_REANCHOR;
     c.travelM = 0;
@@ -400,6 +415,12 @@ function step(c: Cand, f: Obs, noneCost: number): boolean {
     const tol = INFER_PROG_TOL_M + INFER_PROG_TOL_FRAC * e;
     const r = Math.abs(delta - e) - tol;
     if (r > 0) {
+      if (delta > e) {
+        c.jumpFromM = c.distM;
+        c.jumpLat = c.lat;
+        c.jumpLng = c.lng;
+        c.jumpT = f.t;
+      }
       const zr = r / INFER_PROG_SIGMA_M;
       s -= 0.5 * Math.min(INFER_TERM_CAP, zr * zr);
     }
@@ -524,7 +545,6 @@ export class Inferrer {
         day: {
           ...this.params,
           linePrior: Math.min(this.params.linePrior, INFER_DAY_LINE_PRIOR),
-          keepReanchor: true,
           patientMargin: Infinity,
           uniqBonus: 0,
           variants: false,
@@ -640,6 +660,11 @@ export class Inferrer {
       labelledM: 0,
       stopIdx: -1,
       reanchored: false,
+      undidJump: false,
+      jumpFromM: 0,
+      jumpLat: 0,
+      jumpLng: 0,
+      jumpT: 0,
       tt: 0,
       road: null,
       dep: 0,
@@ -801,7 +826,7 @@ export class Inferrer {
       !holding &&
       (!st.cands.has(st.accepted.traj.id) ||
         st.accepted.misses > 0 ||
-        (st.accepted.reanchored && !p.keepReanchor))
+        (st.accepted.reanchored && !(!feed && !night && st.accepted.undidJump)))
     ) {
       this.release(st, fix.id, feed, obs.t); // evidence turned against it
     }

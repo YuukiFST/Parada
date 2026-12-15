@@ -28,7 +28,7 @@ displacement direction versus the shape, the reported heading (weak: upstream be
 sometimes 180° off), dwell at the candidate's stops. A "no trajeto" hypothesis competes too.
 A candidate is accepted after leading the runner-up and "none" by `INFER_ACCEPT_MARGIN` on
 `INFER_ACCEPT_STREAK` consecutive scored fixes with `INFER_ACCEPT_TRAVEL_M` of travel, and
-released when it misses, re-anchors backwards or is overtaken. Before acceptance the bus stays
+released when it misses, re-anchors backwards (by day, for a bus with no feed line, not when that undoes a recent forward jump along the shape: `INFER_JUMP_UNDO_MS`) or is overtaken. Before acceptance the bus stays
 at its raw fix. A feed `routeId` without pattern restricts candidates to that line.
 
 Priors: the line the feed last gave the same vehicle id (`INFER_LINE_PRIOR`, half after 12 h)
@@ -110,8 +110,11 @@ it yet; without a call every prediction is bit for bit what it was (`node script
 
 ## Inferred line held by day (2026-12-15)
 
-By day the inferred line of a bus with no feed line keeps `holdMisses` and `carry` as at night, and
-an accepted trajeto the engine loses and finds again on itself (`keepReanchor`) is not released.
-`regression-604-reencaixe.test.ts` replays the recorded 604 morning of 15/12 (the engine let go of
-the line at 07:02). `ttSpareFollowedM` (default 0, off in the app) stops the timetable counting
-against a candidate that followed that many metres without a miss; only the collector turns it on.
+By day the inferred line of a bus with no feed line keeps hold (`INFER_HOLD_MISSES`) and carry over
+as at night, and an accepted trajeto that is re-anchored is kept when the re-anchor undoes a recent
+forward jump along a looping shape (`undidJump`, `INFER_JUMP_UNDO_MS`). A bus whose feed reports a
+trajeto, and every bus at night, keeps the old release. `regression-604-reencaixe.test.ts` replays
+the recorded 604 morning of 15/12, when the engine let go of the line at 07:02.
+`ttSpareFollowedM` (default 0) stops the timetable counting against a candidate that followed that
+many metres since its last re-anchor with no miss now; the app leaves it off and part 2 (the
+collector) is meant to turn it on.

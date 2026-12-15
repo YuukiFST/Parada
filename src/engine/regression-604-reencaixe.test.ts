@@ -1,8 +1,9 @@
 /**
  * Regression of the morning of 2026-12-15: a bus the feed sent with no line ran the 604 and the
  * engine let go of its inferred line at 07:02, so the 604 opened with no bus for the rest of the
- * trip. By day the inferred line is now held through short detours and a re-anchor on the same
- * trajeto, as it already was at night. Real positions, real network and timetable.
+ * trip. By day the inferred line is now held through short detours, carried to the next trip and
+ * kept when a re-anchor undoes a false forward jump along the looping shape. Real positions, real
+ * network and timetable.
  */
 import { describe, expect, it } from 'vitest';
 import networkRaw from '../../public/data/network.json?raw';
