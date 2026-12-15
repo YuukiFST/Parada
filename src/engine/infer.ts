@@ -121,6 +121,12 @@ export interface InferParams {
    * collector is meant to turn it on.
    */
   ttSpareFollowedM: number;
+  /**
+   * By day, a bus with no line at all in the feed keeps hold (`holdMisses`) and carry over like
+   * at night. Off in the app (it failed five precision limits: 2026-12-15); the collector may
+   * turn it on.
+   */
+  dayHoldCarry: boolean;
 }
 
 export const DEFAULT_INFER_PARAMS: InferParams = {
@@ -147,6 +153,7 @@ export const DEFAULT_INFER_PARAMS: InferParams = {
   ttLateS: INFER_TT_LATE_S,
   ttDepBonus: INFER_TT_DEP_BONUS,
   ttSpareFollowedM: 0,
+  dayHoldCarry: false,
   candidateLines: null,
 };
 
@@ -539,8 +546,8 @@ export class Inferrer {
   }
 
   /**
-   * `params` with the day rules (INFER_DAY_*): only what the daytime replay supports. Hold and
-   * carry over stay on only for a bus with no line at all in the feed (`unlabelled`).
+   * `params` with the day rules (INFER_DAY_*). `unlabelled` (no line at all in the feed) adds hold
+   * and carry over when `dayHoldCarry` is on.
    */
   private dayParams(unlabelled: boolean): InferParams {
     if (this.dayCache?.from !== this.params) {
@@ -556,7 +563,9 @@ export class Inferrer {
       this.dayCache = {
         from: this.params,
         day,
-        unlabelled: { ...day, holdMisses: this.params.holdMisses, carry: this.params.carry },
+        unlabelled: this.params.dayHoldCarry
+          ? { ...day, holdMisses: this.params.holdMisses, carry: this.params.carry }
+          : day,
       };
     }
     return unlabelled ? this.dayCache.unlabelled : this.dayCache.day;

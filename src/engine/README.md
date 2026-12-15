@@ -108,13 +108,14 @@ it yet; without a call every prediction is bit for bit what it was (`node script
 `RECENT_PACE_PRIOR_N` is a guess: tune it on the scoreboard, then prove the whole thing there
 (`docs/avaliacao-previsoes.md`) before any call ships, and run `pnpm eval:faixas --gravar` after.
 
-## Inferred line held by day (2026-12-15)
+## Inferred line kept by day (2026-12-15)
 
-By day the inferred line of a bus with no feed line keeps hold (`INFER_HOLD_MISSES`) and carry over
-as at night, and an accepted trajeto that is re-anchored is kept when the re-anchor undoes a recent
-forward jump along a looping shape (`undidJump`, `INFER_JUMP_UNDO_MS`). A bus whose feed reports a
-trajeto, and every bus at night, keeps the old release. `regression-604-reencaixe.test.ts` replays
-the recorded 604 morning of 15/12, when the engine let go of the line at 07:02.
-`ttSpareFollowedM` (default 0) stops the timetable counting against a candidate that followed that
-many metres since its last re-anchor with no miss now; the app leaves it off and part 2 (the
-collector) is meant to turn it on.
+By day an accepted inferred trajeto of a bus with no line at all in the feed is kept when a
+re-anchor puts it back where it was before a recent false forward jump along a looping shape
+(`undidJump`, `INFER_JUMP_UNDO_MS`). Hold and carry over stay night-only in the app (`dayHoldCarry`, off): on top of that rule they
+raised the off-route, wrong-direction and heading ratchets (measured 2026-12-15); the collector may turn the option on. A bus whose feed
+reports a line or trajeto, and every bus at night, keeps the old release.
+`regression-604-reencaixe.test.ts` replays the recorded 604 morning of 15/12, when the engine let
+go of the line at 07:02. `ttSpareFollowedM` (default 0) stops the timetable counting against a
+candidate that followed that many metres since its last re-anchor with no miss now; the app
+leaves it off and part 2 (the collector) is meant to turn it on.

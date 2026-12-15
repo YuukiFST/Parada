@@ -267,8 +267,8 @@ export const INFER_DAY_LINE_PRIOR = 8;
 /**
  * The night rules (INFER_LINE_PRIOR, patience, unique stretches, line variants) apply while
  * fewer than this share of recent fixes carry a feed line (none did at 23 h, about half by day).
- * By day a bus with no feed line still keeps hold (INFER_HOLD_MISSES) and carry over. Counts
- * decay with INFER_QUIET_TAU_MS; at least INFER_QUIET_MIN_FIXES are needed.
+ * Hold and carry over stay night-only in the app (`dayHoldCarry` in src/engine/infer.ts).
+ * Counts decay with INFER_QUIET_TAU_MS; at least INFER_QUIET_MIN_FIXES are needed.
  */
 export const INFER_QUIET_SHARE = 0.1;
 export const INFER_QUIET_TAU_MS = 10 * 60 * 1000;
