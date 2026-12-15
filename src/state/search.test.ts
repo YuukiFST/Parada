@@ -49,26 +49,4 @@ describe('search', () => {
     );
     expect(search(many, 'rua')).toHaveLength(30);
   });
-
-  it('finds buses by fleet number when the fleet is given, without crowding out lines', () => {
-    const fleet = [
-      { id: 'v3', prefixo: '41250' },
-      { id: 'v1', prefixo: '4125' },
-      { id: 'v2', prefixo: '10107' },
-    ];
-    const kinds = (q: string) =>
-      search(idx, q, undefined, fleet).map((r) =>
-        r.kind === 'vehicle'
-          ? `V${r.prefixo}`
-          : r.kind === 'line'
-            ? `L${r.line.numero}`
-            : `S${r.stop.id}`,
-      );
-    expect(kinds('4125')).toEqual(['V4125', 'V41250']);
-    expect(kinds('Carro 4125')).toEqual(['V4125', 'V41250']);
-    expect(kinds('carro 10107')).toEqual(['V10107']);
-    expect(kinds('7')).toEqual(['L007', 'L070', 'L107', 'L501', 'Ss3']); // one digit: no buses
-    expect(kinds('10')).toEqual(['L107', 'Ss1', 'V10107']); // fleet prefixes rank last
-    expect(search(idx, '4125')).toEqual([]); // no fleet given: places only
-  });
 });

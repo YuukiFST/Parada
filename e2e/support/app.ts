@@ -42,9 +42,9 @@ export async function toldWhenTheBusArrives(
 
 /** The panel: a bottom sheet (`region`) on phones, a side panel (`complementary`) on desktop. */
 export const panel = (page: Page): Locator => page.getByLabel('Painel', { exact: true });
-/** The field of Linhas ("Buscar linha ou carro") or Pontos ("Buscar ponto, rua ou lugar"). */
+/** The field of Linhas ("Buscar linha") or Pontos ("Buscar ponto, rua ou lugar"). */
 export const searchBox = (page: Page): Locator =>
-  page.getByRole('searchbox', { name: /^Buscar (linha ou carro|ponto, rua ou lugar)$/ });
+  page.getByRole('searchbox', { name: /^Buscar (linha|ponto, rua ou lugar)$/ });
 export const tabBar = (page: Page): Locator =>
   page.getByRole('navigation', { name: 'Navegação principal' });
 export type TabName = 'Linhas' | 'Pontos' | 'Ir para' | 'Favoritos' | 'Ajustes';

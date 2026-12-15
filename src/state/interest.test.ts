@@ -22,7 +22,6 @@ const base = (over: Partial<InterestInput>): InterestInput => ({
   favLines: [],
   nearStops: [],
   vehicleLine: null,
-  query: '',
   ...over,
 });
 

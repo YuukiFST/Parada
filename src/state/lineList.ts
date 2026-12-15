@@ -6,7 +6,7 @@
  */
 import { computed } from '@preact/signals';
 import { normalizeText } from '../core/geo';
-import type { Line, Network, VehicleView } from '../core/types';
+import type { Line, Network } from '../core/types';
 import type { Schedules } from '../data';
 import { byLineNumber } from '../ui/LineChips';
 import { localNow, network } from './app';
@@ -132,19 +132,6 @@ export function filterLines(idx: LineIndex, query: string): LineHit[] {
   }
   // Array.prototype.sort is stable: the natural order breaks ties.
   return out.sort((a, b) => a.score - b.score);
-}
-
-/** Digits of a fleet-number query ("4125", "carro 4125"); null for anything else. */
-export function fleetDigits(query: string): string | null {
-  const m = /^(?:carro\s*)?(\d{2,})$/.exec(normalizeText(query));
-  return m ? stripZeros(m[1]!) : null;
-}
-
-/** Buses whose fleet number starts with the digits, exact first, then in fleet order. */
-export function fleetHits(views: readonly VehicleView[], digits: string): VehicleView[] {
-  const hits = views.filter((v) => stripZeros(compact(v.fix.prefixo)).startsWith(digits));
-  const exact = (v: VehicleView) => (stripZeros(compact(v.fix.prefixo)) === digits ? 0 : 1);
-  return hits.sort((a, b) => exact(a) - exact(b) || byLineNumber(a.fix.prefixo, b.fix.prefixo));
 }
 
 // ---------------------------------------------------------------- timetable

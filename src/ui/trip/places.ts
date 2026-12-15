@@ -5,7 +5,7 @@
  * The file is versioned by content (`?v=`), so the service worker keeps it until it changes.
  */
 import { normalizeText } from '../../core/geo';
-import type { SearchResult } from '../../state/search';
+import type { PlaceResult } from '../../state/search';
 import { createPlaces, GOOD_MATCH, type Place } from '../../plan/places';
 import { PLACE_KIND_LABEL } from '../../plan/places-codec';
 import { searchIndex, toPlace, type PlaceIndex } from '../../plan/places-search';
@@ -65,17 +65,17 @@ export type PlaceHit = { kind: 'place'; place: Place; score: number };
 const NAMES_PLACE = 1;
 
 /**
- * Places among line, stop and bus results, by the index's own match quality (so a match on an
+ * Places among line and stop results, by the index's own match quality (so a match on an
  * alternative name such as "UFMT" or "Rodoviária de Cuiabá" counts as much as one on the name).
  * A place the query names (9) comes before lines whose name merely contains the words (10); a good
  * match ranks with stop word-prefix matches (11), a weak one with contained matches (13), each ahead
- * of the stops of the same score. Line-number (0 to 2) and fleet-number (3) matches stay first.
+ * of the stops of the same score. Line-number (0 to 2) matches stay first.
  */
 export function mergePlaces(
-  results: readonly SearchResult[],
+  results: readonly PlaceResult[],
   found: readonly (Place & { quality?: number })[],
   query: string,
-): (SearchResult | PlaceHit)[] {
+): (PlaceResult | PlaceHit)[] {
   const tokens = normalizeText(query).split(' ').filter(Boolean);
   // A bare number ("10", "609B") is a line number being typed: "Quadra 10" waits behind the stops.
   const lineLike = /^\d+[a-z]?$/i.test(query.trim());
@@ -91,7 +91,7 @@ export function mergePlaces(
     return { kind: 'place', place, score: prefix ? 11 : 13 };
   });
   hits.sort((a, b) => a.score - b.score); // stable: the index's own order within a score
-  const out: (SearchResult | PlaceHit)[] = [];
+  const out: (PlaceResult | PlaceHit)[] = [];
   let h = 0;
   for (const r of results) {
     while (h < hits.length && hits[h]!.score <= r.score && r.kind === 'stop') out.push(hits[h++]!);

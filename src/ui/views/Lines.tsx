@@ -1,7 +1,7 @@
 /**
  * Linhas tab (track 1D; docs/design/r4/CONTRATOS.md, LACUNAS-PONTOOS.md 3.c): the field on top;
  * with nothing typed, "Recentes", "Favoritas" and every line in natural order; while typing, the
- * matching lines (and buses by fleet number) one tap away.
+ * matching lines one tap away.
  *
  * Data: the network (already in), the timetable (`ensureSchedules`, once per content version) and,
  * for favourite lines only, the buses the feed already polls for the map. No request of its own.
@@ -21,20 +21,16 @@ import {
   offlineNow,
   schedules,
   toggleFavLine,
-  trackedCount,
 } from '../../state/app';
 import {
   daySpan,
   directionsOf,
   filterLines,
-  fleetDigits,
-  fleetHits,
   lineIndex,
   minuteNow,
   today,
   type DaySpan,
 } from '../../state/lineList';
-import { fleetQueryId } from '../../state/interest';
 import { duplicatedNumbers, lineDirections, lineName } from '../../state/lines';
 import { clearRecents, recentViews } from '../../state/recents';
 import { queryOf } from '../../state/router';
@@ -44,14 +40,12 @@ import { countLine, countTexts } from '../../state/vehicles';
 import {
   Empty,
   FavButton,
-  Fleet,
   LineBadge,
   Loading,
   RouteLink,
   ViewHeader,
   useResultCount,
 } from '../common';
-import { IconBus } from '../icons';
 import { SearchField } from './shared/Search';
 
 /** "Recentes" shows the last 5 lines opened (the store keeps 8). */
@@ -64,7 +58,7 @@ export function LinesView() {
   return (
     <>
       <ViewHeader title="Linhas" back={false} />
-      <SearchField field="lines" label="Buscar linha ou carro" placeholder="Ex.: 604 ou Coxipó…" />
+      <SearchField field="lines" label="Buscar linha" placeholder="Ex.: 604 ou Coxipó…" />
       {!network.value ? (
         <Skeleton />
       ) : (
@@ -168,66 +162,31 @@ function Browse() {
 function Results({ q }: { q: string }) {
   const idx = lineIndex.value!;
   const hits = filterLines(idx, q);
-  // Fleet numbers: a query of 3 or more digits that is no line number asks the feed for that bus
-  // by `ids` (src/state/interest.ts), so a bus is found by the number painted on it.
-  const digits = fleetDigits(q);
-  void trackedCount.value; // re-render as the bus arrives
-  const eng = getEngine();
-  const cars = digits && eng ? fleetHits(eng.views(clock.peek()), digits) : [];
-  const asked = fleetQueryId(network.value, q) !== null;
-  const carsPending = asked && !cars.length && !fleetLoaded.value && !offlineNow();
   const favIds = favorites.value.lines;
-  useResultCount('lines', hits.length + cars.length, carsPending, 'resultado', 'resultados');
+  useResultCount('lines', hits.length, false, 'resultado', 'resultados');
   // A name can also be a stop, a street or a place: one tap to look there.
   const toStops = (
     <RouteLink to={{ view: 'stops', q }} class="link-btn lines-cross">
       Buscar “{q}” em Pontos
     </RouteLink>
   );
-  if (!hits.length && !cars.length && !carsPending) {
+  if (!hits.length) {
     return (
       <Empty action={toStops}>
         Nenhuma linha encontrada para “{q}”.{' '}
         {/\d/.test(q)
-          ? 'Confira o número da linha ou do carro.'
+          ? 'Confira o número da linha.'
           : 'Tente parte do nome, como “CPA”, ou o número.'}
       </Empty>
     );
   }
   return (
     <>
-      {hits.length > 0 && (
-        <ul class="list" aria-label="Resultados da busca">
-          {hits.map((h) => (
-            <LineItem key={h.line.id} line={h.line} live={favIds.includes(h.line.id)} />
-          ))}
-        </ul>
-      )}
-      {(cars.length > 0 || carsPending) && (
-        <section aria-labelledby="h-lines-cars">
-          <h3 id="h-lines-cars" class="section-title">
-            Carros
-          </h3>
-          {carsPending ? (
-            <p class="hint">Buscando carros…</p>
-          ) : (
-            <ul class="list" aria-label="Carros">
-              {cars.slice(0, 8).map((v) => (
-                <li key={v.fix.id}>
-                  <RouteLink to={{ view: 'vehicle', vehicleId: v.fix.id }} class="row">
-                    <span class="row-icon" aria-hidden="true">
-                      <IconBus size={20} stroke={1.5} />
-                    </span>
-                    <span class="row-main">
-                      <Fleet prefixo={v.fix.prefixo} />
-                    </span>
-                  </RouteLink>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
+      <ul class="list" aria-label="Resultados da busca">
+        {hits.map((h) => (
+          <LineItem key={h.line.id} line={h.line} live={favIds.includes(h.line.id)} />
+        ))}
+      </ul>
       {/\p{L}/u.test(q) && toStops}
     </>
   );
