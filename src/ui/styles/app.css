@@ -905,9 +905,6 @@ body > #app > .nav {
   align-items: center;
   gap: var(--space-2);
 }
-.meta-group .fleet {
-  white-space: nowrap;
-}
 /* A tag and its sentence wrap as prose, at a word, never as one dropped chunk. */
 .meta-prose {
   display: block;

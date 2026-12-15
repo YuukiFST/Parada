@@ -240,9 +240,7 @@ const statusMessage = computed(() => {
   if (field && q) {
     const idx = searchIndex.value;
     if (!idx) return '';
-    void trackedCount.value; // recount once the fleet arrives
-    const fleet = (getEngine()?.views(Date.now()) ?? []).map((v) => v.fix);
-    const n = search(idx, q, undefined, fleet).length;
+    const n = search(idx, q).length;
     return n === 0 ? `Nada encontrado para “${q}”.` : n === 1 ? '1 resultado.' : `${n} resultados.`;
   }
   const said = tripAnnounce.value;

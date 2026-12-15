@@ -45,18 +45,6 @@ export function DirIcon({ sentido, size = 16 }: { sentido: Sentido; size?: numbe
   return <Icon size={size} />;
 }
 
-/** "Carro 4091": the fleet number in Geist Mono, never wrapped away from its word or translated. */
-export function Fleet({ prefixo }: { prefixo: string }) {
-  return (
-    <span class="fleet">
-      Carro{NBSP}
-      <span class="id" translate={false}>
-        {prefixo}
-      </span>
-    </span>
-  );
-}
-
 /**
  * View header. The title is focusable (`tabIndex={-1}`) so route changes can move focus to it
  * (`.view-title`, done by the shell on navigation).

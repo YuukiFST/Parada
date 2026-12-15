@@ -4,13 +4,13 @@
  */
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { clock, getEngine, searchIndex, trackedCount } from '../../../state/app';
+import { searchIndex } from '../../../state/app';
 import { sheetSnap } from '../../../state/layout';
 import { queryOf, setQuery, type FieldId } from '../../../state/router';
 import { search } from '../../../state/search';
 import { ensurePlaces, placesModule, type PlacesModule } from '../../../state/trip';
-import { Empty, Fleet, LineRow, Loading, RouteLink, useResultCount } from '../../common';
-import { IconBus, IconClose, IconPlace, IconSearch, IconStop } from '../../icons';
+import { Empty, LineRow, Loading, RouteLink, useResultCount } from '../../common';
+import { IconClose, IconPlace, IconSearch, IconStop } from '../../icons';
 
 /**
  * A tab's field: writes its own query (`setQuery(field, …)`, kept in `?busca=` of the tab's URL by
@@ -92,7 +92,7 @@ function usePlaces(q: string): { mod: PlacesModule | null; found: Places | null 
 }
 
 /**
- * The interim result list: lines, stops, places and fleet numbers in one ranking (the retired
+ * The interim result list: lines, stops and places in one ranking (the retired
  * Buscar tab). Linhas (track 1D) and Pontos (track 1E) replace it with their own lists.
  */
 export function SearchResults({
@@ -109,11 +109,7 @@ export function SearchResults({
     if (q.trim()) ensurePlaces();
   }, [q]);
   const { mod, found } = usePlaces(q);
-  // Fleet numbers too: the keyboard path to a bus (also one with no line). Reading the count
-  // re-renders once the fleet arrives, so a cold `?busca=` link finds buses too.
-  void trackedCount.value;
-  const fleet = idx && q.trim() ? (getEngine()?.views(clock.peek()) ?? []).map((v) => v.fix) : [];
-  const plain = idx && q.trim() ? search(idx, q, undefined, fleet) : [];
+  const plain = idx && q.trim() ? search(idx, q) : [];
   const results = mod && found ? mod.mergePlaces(plain, found, q) : plain;
   const placesPending = !found;
   // The count with places, once they are in (the live region counts lines alone before that).
@@ -123,8 +119,8 @@ export function SearchResults({
   if (!results.length && !placesPending)
     return (
       <Empty>
-        Nenhuma linha, ponto, lugar ou carro encontrado para “{q.trim()}”. Confira o número da linha
-        ou tente parte do nome.
+        Nenhuma linha, ponto ou lugar encontrado para “{q.trim()}”. Confira o número da linha ou
+        tente parte do nome.
       </Empty>
     );
   return (
@@ -153,28 +149,14 @@ export function SearchResults({
             );
           }
           if (r.kind === 'line') return <LineRow key={`l${r.line.id}`} line={r.line} />;
-          if (r.kind === 'stop')
-            return (
-              <li key={`s${r.stop.id}`}>
-                <RouteLink to={{ view: 'stop', stopId: r.stop.id }} class="row">
-                  <span class="row-icon" aria-hidden="true">
-                    <IconStop size={20} stroke={1.5} />
-                  </span>
-                  <span class="row-main" translate={false}>
-                    {r.stop.nome}
-                  </span>
-                </RouteLink>
-              </li>
-            );
-          const v = r;
           return (
-            <li key={`v${v.id}`}>
-              <RouteLink to={{ view: 'vehicle', vehicleId: v.id }} class="row">
+            <li key={`s${r.stop.id}`}>
+              <RouteLink to={{ view: 'stop', stopId: r.stop.id }} class="row">
                 <span class="row-icon" aria-hidden="true">
-                  <IconBus size={20} stroke={1.5} />
+                  <IconStop size={20} stroke={1.5} />
                 </span>
-                <span class="row-main">
-                  <Fleet prefixo={v.prefixo} />
+                <span class="row-main" translate={false}>
+                  {r.stop.nome}
                 </span>
               </RouteLink>
             </li>

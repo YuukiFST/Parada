@@ -52,8 +52,6 @@ export interface InterestInput {
   nearStops: readonly string[];
   /** Line of the followed bus (reported or inferred), null while it has none. */
   vehicleLine: string | null;
-  /** The query typed in Linhas (only read there). */
-  query: string;
   /** Lines the trip views ask for (src/state/trip.ts); empty outside them. */
   tripLines?: readonly string[];
   /** Lines of stops with an unfired alert (src/state/alertWatch.ts), on every screen. */
@@ -61,19 +59,6 @@ export interface InterestInput {
 }
 
 const uniq = (xs: Iterable<string>): string[] => [...new Set(xs)];
-const stripZeros = (s: string): string => s.replace(/^0+(?=\d)/, '');
-
-/**
- * The fleet number a Linhas query asks the feed for: 3 or more digits ("4114", "carro 4114") that
- * are no line's number nor its start; null otherwise ("60" and "604" ask for nothing).
- */
-export function fleetQueryId(net: Network | null, query: string): string | null {
-  const m = /^(?:carro\s*)?(\d{3,})$/.exec(query.trim().toLowerCase());
-  if (!m || !net) return null;
-  const digits = stripZeros(m[1]!);
-  for (const l of net.lines) if (stripZeros(l.numero).startsWith(digits)) return null;
-  return digits;
-}
 
 function linesOfStops(net: Network, stopIds: readonly string[]): string[] {
   const out = new Set<string>();
@@ -112,10 +97,6 @@ function screenInterest(i: InterestInput): Omit<Interest, 'watch'> {
       return { lines: net ? linesOfStops(net, i.nearStops) : [], ids: [], all: false };
     case 'trip':
       return { lines: uniq(known(i.tripLines ?? [])), ids: [], all: false };
-    case 'lines': {
-      const car = fleetQueryId(net, i.query);
-      return { lines: uniq(known(i.favLines)), ids: car ? [car] : [], all: false };
-    }
     default:
       return { lines: uniq(known(i.favLines)), ids: [], all: false };
   }

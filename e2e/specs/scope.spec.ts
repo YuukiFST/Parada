@@ -77,18 +77,17 @@ test.describe('production feed', () => {
     for (const q of asked) expect(q).toMatch(/^\?linhas=40761&bbox=[-0-9.,]+&amostra=2$/);
     await expect(mapEl(page)).toHaveAttribute('data-linhas', '40761');
 
-    // Regression: the whole fleet never travels. A name in Pontos and a short number in Linhas
-    // ("60", a line's start) ask for nothing; a fleet number asks for that bus alone by `ids`.
+    // Regression: the whole fleet never travels. A name in Pontos, a short number in Linhas ("60",
+    // a line's start) and a fleet number ask for nothing: Linhas searches lines only.
     asked.length = 0;
     await page.goto('/?aba=pontos&busca=centro');
     await expect(searchBox(page)).toHaveValue('centro');
     await page.waitForTimeout(1500);
     await page.goto('/?aba=linhas&busca=60');
     await expect(searchBox(page)).toHaveValue('60');
-    await page.waitForTimeout(1500);
-    expect(asked, 'no live request for a name or a line number').toEqual([]);
     await page.goto('/?aba=linhas&busca=1116');
-    await expect.poll(() => asked.length, { timeout: 20_000 }).toBeGreaterThan(0);
-    for (const q of asked) expect(q).toBe('?ids=1116');
+    await expect(searchBox(page)).toHaveValue('1116');
+    await page.waitForTimeout(1500);
+    expect(asked, 'no live request for a name, a line number or a fleet number').toEqual([]);
   });
 });

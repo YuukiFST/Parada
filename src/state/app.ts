@@ -28,7 +28,7 @@ import {
   writeFavorites,
   type Favorites,
 } from './favorites';
-import { queryOf, route, setRouterNetwork, startRouter } from './router';
+import { route, setRouterNetwork, startRouter } from './router';
 import { buildSearchIndex, type SearchIndex } from './search';
 import { startLayout } from './layout';
 import { startTheme } from './theme';
@@ -180,7 +180,6 @@ export const interest = computed<Interest>(() => {
     favLines: favorites.value.lines,
     nearStops: r.view === 'near' ? nearStopIds.value : [],
     vehicleLine: r.view === 'vehicle' ? selectedLineId.value : null,
-    query: r.view === 'lines' ? queryOf('lines') : '',
     tripLines: r.view === 'trip' || r.view === 'near' ? tripLines.value : [],
     watchLines: watchLines.value,
   });

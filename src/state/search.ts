@@ -3,19 +3,6 @@ import type { Line, Stop } from '../core/types';
 
 export type PlaceResult =
   { kind: 'line'; line: Line; score: number } | { kind: 'stop'; stop: Stop; score: number };
-/** A bus found by its fleet number ("Carro 4125"): the keyboard path to buses with no line. */
-export interface VehicleResult {
-  kind: 'vehicle';
-  id: string;
-  prefixo: string;
-  score: number;
-}
-export type SearchResult = PlaceResult | VehicleResult;
-/** What vehicle search needs from a tracked bus (`VehicleView.fix`). */
-export interface VehicleRef {
-  id: string;
-  prefixo: string;
-}
 
 interface LineEntry {
   line: Line;
@@ -67,39 +54,18 @@ function textScore(text: string, words: string[], tokens: string[]): number {
   return prefix ? 0 : 1;
 }
 
-/** Digits of a fleet-number query: "4125", "carro 4125" and "Carro 4125" all give "4125". */
-function fleetQuery(q: string): string | null {
-  const m = /^(?:carro\s*)?(\d{2,})$/.exec(q);
-  return m ? m[1]! : null;
-}
-
 /**
  * Accent- and case-insensitive search. Ranking:
- * line number exact (0) > number prefix (1) > number contains (2) > fleet number exact (3) >
- * line name word-prefix (10) > stop name word-prefix (11) > line contains (12) > stop contains (13) >
- * fleet number prefix (14).
- * Ties keep numeric line order / alphabetical stop order / fleet-number order.
- * Buses are searched only when `vehicles` is given (the fleet tracked now); fleet numbers need at
- * least two digits so a one-digit query lists lines, not half the fleet.
+ * line number exact (0) > number prefix (1) > number contains (2) >
+ * line name word-prefix (10) > stop name word-prefix (11) > line contains (12) > stop contains (13).
+ * Ties keep numeric line order / alphabetical stop order.
  */
-export function search(index: SearchIndex, query: string, limit?: number): PlaceResult[];
-export function search(
-  index: SearchIndex,
-  query: string,
-  limit: number | undefined,
-  vehicles: readonly VehicleRef[],
-): SearchResult[];
-export function search(
-  index: SearchIndex,
-  query: string,
-  limit = SEARCH_LIMIT,
-  vehicles?: readonly VehicleRef[],
-): SearchResult[] {
+export function search(index: SearchIndex, query: string, limit = SEARCH_LIMIT): PlaceResult[] {
   const q = normalizeText(query);
   if (!q) return [];
   const qBare = stripZeros(q);
   const tokens = q.split(' ');
-  const out: SearchResult[] = [];
+  const out: PlaceResult[] = [];
 
   for (const e of index.lines) {
     let score: number;
@@ -117,19 +83,6 @@ export function search(
     const s = textScore(e.text, e.words, tokens);
     if (s < 0) continue;
     out.push({ kind: 'stop', stop: e.stop, score: s === 0 ? 11 : 13 });
-  }
-  const fleet = vehicles ? fleetQuery(q) : null;
-  if (vehicles && fleet) {
-    const hits: VehicleResult[] = [];
-    for (const v of vehicles) {
-      const p = stripZeros(normalizeText(v.prefixo));
-      if (p === stripZeros(fleet))
-        hits.push({ kind: 'vehicle', id: v.id, prefixo: v.prefixo, score: 3 });
-      else if (p.startsWith(stripZeros(fleet)))
-        hits.push({ kind: 'vehicle', id: v.id, prefixo: v.prefixo, score: 14 });
-    }
-    hits.sort((a, b) => collator.compare(a.prefixo, b.prefixo));
-    out.push(...hits);
   }
   // Array.prototype.sort is stable, so pre-sorted order breaks ties.
   out.sort((a, b) => a.score - b.score);
