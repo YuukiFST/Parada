@@ -228,7 +228,7 @@ export interface SelectedBus {
   fill: BusFill;
   /** Heading in degrees; 0 for the token. */
   heading: number;
-  /** Fleet number, written on the roof. */
+  /** Line number ("~" when inferred, empty with no line), written on the roof. */
   numero: string;
   brake: boolean;
 }

@@ -27,12 +27,7 @@ test('the browser back button unwinds views one at a time', async ({ page }) => 
     .getByRole('link', { name: /Seguir no mapa\.$/ })
     .first()
     .click(); // → vehicle
-  // "Carro" and the number are joined by a no-break space.
-  await expect(
-    panel(page)
-      .getByText(/^Carro\s\d+$/)
-      .first(),
-  ).toBeVisible();
+  await expect(panel(page).getByRole('region', { name: 'Este ônibus' })).toBeVisible();
 
   await page.goBack();
   await expect(heading(page)).toHaveText(stopName);

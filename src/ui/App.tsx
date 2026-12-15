@@ -40,6 +40,7 @@ import {
   type Tab,
 } from '../state/router';
 import { search } from '../state/search';
+import { vehicleLine } from '../state/vehicles';
 import { pickMode, pressedAt, listAnnounce, tripAnnounce, tripModule } from '../state/trip';
 import { Empty, Loading } from './common';
 import {
@@ -485,8 +486,12 @@ function viewTitle(r: Route): string | null {
     case 'stop':
       return net?.stopById.get(r.stopId)?.nome ?? (net ? 'Ponto não encontrado' : null);
     case 'vehicle': {
-      const p = getEngine()?.view(r.vehicleId, Date.now())?.fix.prefixo;
-      return p ? `Carro ${p}` : 'Ônibus';
+      const v = net && getEngine()?.view(r.vehicleId, Date.now());
+      if (!v) return 'Ônibus';
+      const vl = vehicleLine(net, v);
+      return vl.numero
+        ? `${vl.kind === 'inferred' ? 'Linha provável' : 'Linha'} ${vl.numero}`
+        : 'Sem linha informada';
     }
     case 'trip':
       return tripModule.value?.tripTitle(r) ?? 'Como chegar';

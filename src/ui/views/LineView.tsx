@@ -34,6 +34,7 @@ import {
   onLine,
   predictionTrust,
   signalAge,
+  vehicleLine,
   vehicleSentido,
   vehicleTrajetoId,
   type BusCount,
@@ -43,7 +44,6 @@ import {
   DirTag,
   Empty,
   Eta,
-  Fleet,
   Passengers,
   Planned,
   ViewHeader,
@@ -409,7 +409,7 @@ function VehicleRows({ net, list }: { net: Network; list: VehicleView[] }) {
             >
               <span class="row-main">
                 <span>
-                  <Fleet prefixo={v.fix.prefixo} />
+                  Linha <span translate={false}>{vehicleLine(net, v).numero}</span>
                   {probable && (
                     <>
                       {' '}

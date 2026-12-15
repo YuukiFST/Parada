@@ -139,13 +139,11 @@ const FONT = ['Noto Sans Bold'];
 /**
  * From this zoom on, on the home map, buses with a line carry their number wherever it does not
  * collide with another label (higher priority first). With a line selected only the selected
- * bus is labelled, with its fleet number, always.
+ * bus carries its line, on its roof.
  */
 // Measured: from 11.5 the home map's 450 labels enter collision placement at the start zoom (12)
 // and panning there costs ~7 long tasks per 10 s (pnpm perf, runtime); from 12.5 it costs none.
 const LABEL_ZOOM = 12.5;
-/** Buses with no line show "Carro <n>" from here, after every line number has had its place. */
-const FLEET_LABEL_ZOOM = 14;
 /** Below this zoom buses use the small drawing (no windows or roof boxes). */
 const SMALL_ZOOM = 12;
 const CHEVRON = 'parada-chevron';
@@ -739,24 +737,15 @@ export function mountMap(container: HTMLElement): () => void {
       },
     });
     // Competing labels, placed by priority (lower `lp` first) and dropped where they would
-    // collide: line numbers from LABEL_ZOOM, buses with no line from FLEET_LABEL_ZOOM. With a
-    // line selected none is labelled (vehiclesFC leaves `n` empty): the open bus carries its
-    // fleet number on its roof.
+    // collide: line numbers from LABEL_ZOOM; a bus with no line has none. With a line selected
+    // none is labelled (vehiclesFC leaves `n` empty): the open bus carries its line on its roof.
     add({
       id: L.vehLabel,
       type: 'symbol',
       source: SRC.veh,
       filter: ['all', ['!=', ['get', 'sel'], 1], ['!=', ['get', 'n'], '']],
       layout: {
-        'text-field': [
-          'step',
-          ['zoom'],
-          '',
-          LABEL_ZOOM,
-          ['case', ['==', ['get', 'u'], 1], '', ['get', 'n']],
-          FLEET_LABEL_ZOOM,
-          ['get', 'n'],
-        ],
+        'text-field': ['step', ['zoom'], '', LABEL_ZOOM, ['get', 'n']],
         'text-font': FONT,
         'text-size': 12,
         'text-anchor': 'top',
@@ -1159,7 +1148,7 @@ export function mountMap(container: HTMLElement): () => void {
         const silent = props.s === 1;
         const going = !stopped && (speedKmh !== null || moved === true);
         props.mv = going && !silent && props.b >= 0 ? 1 : 0;
-        paintOpen(props, open.fix.prefixo, stopped && !silent);
+        paintOpen(props, props.n, stopped && !silent);
       }
       if (openFeature) {
         ensureOpenLayers();

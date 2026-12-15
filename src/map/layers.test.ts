@@ -142,7 +142,7 @@ describe('colour and labels follow the selection', () => {
     const p = props(vehiclesFC(N, views, null, null));
     expect(p.a).toMatchObject({ c: 'unico', n: '307', must: 0, lp: 2 });
     expect(p.b).toMatchObject({ c: 'unico', must: 0 });
-    expect(p.c).toMatchObject({ c: 'none', n: 'Carro Pc', u: 1, must: 0, lp: 3 });
+    expect(p.c).toMatchObject({ c: 'none', u: 1, must: 0, lp: 3 });
   });
   it('selected stop: hues only on buses whose trajeto serves it', () => {
     const p = props(vehiclesFC(N, views, null, null, 'S1'));
@@ -156,11 +156,11 @@ describe('colour and labels follow the selection', () => {
     expect(p.a).toMatchObject({ c: 'ida', n: '', must: 0, lp: 1 });
     expect(p.b).toMatchObject({ c: 'volta', n: '', must: 0 });
   });
-  it('selected bus: hue, its fleet number first and always', () => {
+  it('selected bus: hue, its label first and always', () => {
     const p = props(vehiclesFC(N, views, null, 'd'));
-    expect(p.d).toMatchObject({ c: 'ida', n: 'Carro Pd', sel: 1, must: 2, lp: 0 });
+    expect(p.d).toMatchObject({ c: 'ida', sel: 1, must: 2, lp: 0 });
     const q = props(vehiclesFC(N, views, 'L1', 'a'));
-    expect(q.a).toMatchObject({ n: 'Carro Pa', must: 2 });
+    expect(q.a).toMatchObject({ must: 2 });
     expect(q.b).toMatchObject({ n: '' });
   });
   it('inferred line: "~" label and dashed image', () => {

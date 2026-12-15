@@ -30,7 +30,9 @@ test('shared stop and vehicle URLs restore their views', async ({ page }) => {
   await expect(panel(page).getByText('Ponto 5000', { exact: true })).toBeVisible();
 
   await openApp(page, 'veiculo=v1000');
-  await expect(panel(page).getByText('Carro 10100', { exact: true })).toBeVisible();
+  await expect(
+    panel(page).getByText('Linha 101 · Centro / CPA III', { exact: true }),
+  ).toBeVisible();
 
   await openApp(page, 'linha=nao-existe');
   await expect(heading(page)).toHaveText('Linha não encontrada');

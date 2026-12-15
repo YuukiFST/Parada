@@ -30,7 +30,6 @@ import {
   Empty,
   Eta,
   FavButton,
-  Fleet,
   LineBadge,
   Planned,
   ViewHeader,
@@ -254,7 +253,7 @@ function GroupRow({ g, halfEnd }: { g: Group; halfEnd: boolean }) {
   const extra = g.buses.length - PER_GROUP;
   const old = first.trust.reason === 'old';
   const label =
-    `${g.probable ? 'Linha provável' : 'Linha'} ${g.numero} para ${g.headsign}, carro ${first.a.prefixo}, ${etaLabel(first.a.etaSec, first.trust)}` +
+    `${g.probable ? 'Linha provável' : 'Linha'} ${g.numero} para ${g.headsign}, ${etaLabel(first.a.etaSec, first.trust)}` +
     (later.length ? `; depois ${later.map((b) => etaLabel(b.a.etaSec, b.trust)).join('; ')}` : '') +
     (extra > 0 ? `; e mais ${extra} ônibus` : '') +
     '. Seguir no mapa.';
@@ -274,7 +273,6 @@ function GroupRow({ g, halfEnd }: { g: Group; halfEnd: boolean }) {
             <DirTag sentido={g.sentido} />
             {/* The bars rate the soonest bus's prediction: they wrap with it, never alone. */}
             <span class="meta-group">
-              <Fleet prefixo={first.a.prefixo} />
               <ConfidenceBars c={first.trust.level} />
             </span>
             {old && <span>posição antiga</span>}
