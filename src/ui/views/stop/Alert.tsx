@@ -8,6 +8,7 @@
  *   does it (src/state/push.ts, docs/avisos.md). One sentence under the form says which of the two this
  *   phone gets and why, and "Testar aviso" sends a real push.
  */
+import { IosInstall } from '../../IosInstall';
 import { useEffect, useState } from 'preact/hooks';
 import type { Network, Sentido, Stop } from '../../../core/types';
 import {
@@ -167,7 +168,7 @@ const SUPPORT_TEXT: Record<PushSupport, string> = {
   verificando: 'Vendo se este aparelho recebe aviso com o Parada fechado…',
   ok: 'Toca quando o ônibus chega neste ponto, mesmo com o Parada fechado e a tela bloqueada, por até 2 horas. Para isso, o servidor do Parada guarda o trecho do aviso e o endereço de notificação deste aparelho até o aviso tocar ou vencer.',
   'ios-instalar':
-    'No iPhone, o aviso com o Parada fechado só chega com o Parada na Tela de Início: toque em Compartilhar e em Adicionar à Tela de Início. Até lá, o aviso toca quando o ônibus chega neste ponto, com o Parada aberto e visível.',
+    'No iPhone, o aviso com o Parada fechado só chega com o Parada na Tela de Início. Até lá, o aviso toca quando o ônibus chega neste ponto, com o Parada aberto e visível.',
   'ios-antigo':
     'Este iPhone usa um iOS anterior ao 16.4 e não recebe aviso com o Parada fechado. O aviso toca quando o ônibus chega neste ponto, com o Parada aberto e visível.',
   'sem-suporte':
@@ -295,6 +296,7 @@ export function AlertForm({
         {SUPPORT_TEXT[support]}
         {' Ônibus com linha provável também tocam, com “linha provável” no aviso.'}
       </p>
+      {support === 'ios-instalar' && <IosInstall />}
       {support === 'ok' && (
         <div class="stop-alert-test">
           <button

@@ -5,6 +5,7 @@
  */
 import '../styles/settings.css';
 import type { ComponentChildren } from 'preact';
+import { IosInstall } from '../IosInstall';
 import { useEffect, useState } from 'preact/hooks';
 import { OSM_ATTRIBUTION } from '../../plan/places-codec';
 import { feedInfo, network } from '../../state/app';
@@ -410,9 +411,7 @@ function AppSection() {
           <p class="hint settings-hint">Abre como um app, sem a barra do navegador.</p>
         </>
       ) : isIos() ? (
-        <p class="hint settings-hint">
-          No iPhone, pelo Safari: toque em Compartilhar e depois em Adicionar à Tela de Início.
-        </p>
+        <IosInstall />
       ) : (
         <p class="hint settings-hint">
           Para instalar, abra o menu do navegador e procure Instalar app ou Adicionar à tela

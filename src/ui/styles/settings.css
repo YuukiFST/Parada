@@ -246,3 +246,26 @@ a.settings-go-field:focus-visible {
 .settings-warn {
   color: var(--color-warn-text);
 }
+
+/* iPhone install: the taps, one row each, icon on the text edge. */
+.ios-install-steps {
+  list-style: none;
+  margin: var(--space-2) 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.ios-install-step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.ios-install-icon {
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.ios-install .hint p {
+  margin: 0 0 var(--space-2);
+}

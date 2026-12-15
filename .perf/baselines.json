@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-15T17:05:39.665Z",
+  "date": "2026-12-15T17:52:53.078Z",
   "env": {
     "platform": "win32",
     "arch": "x64",
@@ -13,76 +13,76 @@
     "build.entry_js_bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 101481,
-      "min": 101481,
-      "max": 101481,
+      "median": 102008,
+      "min": 102008,
+      "max": 102008,
       "tolerance": 0,
       "samples": [
-        101481,
-        101481,
-        101481,
-        101481,
-        101481
+        102008,
+        102008,
+        102008,
+        102008,
+        102008
       ]
     },
     "build.entry_js_gzip_bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 37910,
-      "min": 37910,
-      "max": 37910,
+      "median": 38203,
+      "min": 38203,
+      "max": 38203,
       "tolerance": 0,
       "samples": [
-        37910,
-        37910,
-        37910,
-        37910,
-        37910
+        38203,
+        38203,
+        38203,
+        38203,
+        38203
       ]
     },
     "build.app_js_gzip_bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 134920,
-      "min": 134920,
-      "max": 134920,
+      "median": 135844,
+      "min": 135844,
+      "max": 135844,
       "tolerance": 0,
       "samples": [
-        134920,
-        134920,
-        134920,
-        134920,
-        134920
+        135844,
+        135844,
+        135844,
+        135844,
+        135844
       ]
     },
     "build.map_js_gzip_bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 459586,
-      "min": 459586,
-      "max": 459586,
+      "median": 459583,
+      "min": 459583,
+      "max": 459583,
       "tolerance": 0,
       "samples": [
-        459586,
-        459586,
-        459586,
-        459586,
-        459586
+        459583,
+        459583,
+        459583,
+        459583,
+        459583
       ]
     },
     "build.css_gzip_bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 26207,
-      "min": 26207,
-      "max": 26207,
+      "median": 26270,
+      "min": 26270,
+      "max": 26270,
       "tolerance": 0,
       "samples": [
-        26207,
-        26207,
-        26207,
-        26207,
-        26207
+        26270,
+        26270,
+        26270,
+        26270,
+        26270
       ]
     },
     "build.network_json_gzip_bytes": {
@@ -103,31 +103,31 @@
     "build.precache_bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 2024551,
-      "min": 2024551,
-      "max": 2024551,
+      "median": 2026413,
+      "min": 2026413,
+      "max": 2026413,
       "tolerance": 0,
       "samples": [
-        2024551,
-        2024551,
-        2024551,
-        2024551,
-        2024551
+        2026413,
+        2026413,
+        2026413,
+        2026413,
+        2026413
       ]
     },
     "build.precache_entries": {
       "unit": "n",
       "better": "lower",
-      "median": 38,
-      "min": 38,
-      "max": 38,
+      "median": 39,
+      "min": 39,
+      "max": 39,
       "tolerance": 0,
       "samples": [
-        38,
-        38,
-        38,
-        38,
-        38
+        39,
+        39,
+        39,
+        39,
+        39
       ]
     },
     "load.unthrottled.shell_ms": {
@@ -1000,31 +1000,31 @@
     "build.plan_js_gzip_bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 26702,
-      "min": 26702,
-      "max": 26702,
+      "median": 26680,
+      "min": 26680,
+      "max": 26680,
       "tolerance": 0,
       "samples": [
-        26702,
-        26702,
-        26702,
-        26702,
-        26702
+        26680,
+        26680,
+        26680,
+        26680,
+        26680
       ]
     },
     "build.places_js_gzip_bytes": {
       "unit": "B",
       "better": "lower",
-      "median": 4181,
-      "min": 4181,
-      "max": 4181,
+      "median": 4179,
+      "min": 4179,
+      "max": 4179,
       "tolerance": 0,
       "samples": [
-        4181,
-        4181,
-        4181,
-        4181,
-        4181
+        4179,
+        4179,
+        4179,
+        4179,
+        4179
       ]
     },
     "build.places_json_gzip_bytes": {
