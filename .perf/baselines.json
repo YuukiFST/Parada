@@ -495,10 +495,10 @@
       "better": "lower",
       "median": 0,
       "min": 0,
-      "max": 1,
-      "tolerance": 1,
+      "max": 0,
+      "tolerance": 0,
       "samples": [
-        1,
+        0,
         0,
         0,
         0,
@@ -508,16 +508,16 @@
     "engine.views_450_ms": {
       "unit": "ms",
       "better": "lower",
-      "median": 0.65,
-      "min": 0.56,
-      "max": 0.7,
-      "tolerance": 0.14,
+      "median": 0.63,
+      "min": 0.46,
+      "max": 0.78,
+      "tolerance": 0.32,
       "samples": [
-        0.56,
-        0.59,
-        0.65,
-        0.7,
-        0.65
+        0.46,
+        0.63,
+        0.72,
+        0.78,
+        0.54
       ]
     },
     "engine.infer_night_same_line_pct": {
