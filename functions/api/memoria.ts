@@ -38,19 +38,25 @@ async function readCollected(db: D1 | undefined): Promise<CollectedMemory | null
   }
 }
 
-// Read-only here: the cache table is filled by functions/api/vehicles.ts.
-let edge = createEdgeMemory({ cache: workersCache });
-let collected: Promise<CollectedMemory | null> = Promise.resolve(null);
-let loadedAt = 0;
+interface Copy {
+  /** Read-only here: the cache table is filled by functions/api/vehicles.ts. */
+  edge: ReturnType<typeof createEdgeMemory>;
+  table: CollectedMemory | null;
+  readAt: number;
+}
+
+/**
+ * The finished copy, shared by the requests of one isolate. Never a pending read: a Worker drops
+ * the reads of a request whose rider left, and another request awaiting one fails (error 1101).
+ */
+let copy: Copy | null = null;
 
 async function body(db: D1 | undefined): Promise<string> {
   const now = Date.now();
-  if (now - loadedAt > REREAD_MS) {
-    loadedAt = now;
-    edge = createEdgeMemory({ cache: workersCache });
-    collected = readCollected(db);
-  }
-  const [text, table] = await Promise.all([edge.body(), collected]);
+  const known = copy && now - copy.readAt <= REREAD_MS ? copy : null;
+  const edge = known?.edge ?? createEdgeMemory({ cache: workersCache });
+  const [text, table] = await Promise.all([edge.body(), known ? known.table : readCollected(db)]);
+  if (!known) copy = { edge, table, readAt: now };
   return table ? withCollected(text, table, now) : text;
 }
 

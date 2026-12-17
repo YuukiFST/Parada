@@ -120,6 +120,25 @@ describe('the line memory the collector keeps', () => {
     expect(row).toHaveLength(3);
   });
 
+  // Follow-up of the /api/vehicles failure of 2026-12-17 (Cloudflare error 1101): a read dies with
+  // the rider who started it, and the requests that awaited it died too.
+  it('answers the next riders when the one whose read started first has left', async () => {
+    const replay = await collected(minutes.slice(0, LABELLED_MINUTES));
+    vi.resetModules();
+    const { onRequest } = await import('../functions/api/memoria');
+    const request = () => new Request('https://parada.example/api/memoria');
+    // Dropped with its request: never settles.
+    const abandoned = { prepare: () => ({ all: () => new Promise<never>(() => undefined) }) };
+    void onRequest({ request: request(), env: { BANCO: abandoned } });
+    const res = await Promise.race([
+      onRequest({ request: request(), env: { BANCO: replay.deps.db } }),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 1000)),
+    ]);
+    expect(res?.status).toBe(200);
+    const { m } = (await res!.json()) as { m: Record<string, Row> };
+    expect(m[BUS]?.[0]).toBe(LINE);
+  });
+
   it('still answers without the database, or before the collector table exists', async () => {
     const noTable = {
       prepare: () => ({ all: () => Promise.reject(new Error('no such table: textos')) }),
