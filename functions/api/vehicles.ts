@@ -61,20 +61,15 @@ const cacheStore: EntryStore = {
   },
 };
 
-let waitUntil: ((p: Promise<unknown>) => void) | null = null;
-
 // Last reported line per bus, learnt from each upstream refresh and kept in the Workers Cache
 // for GET /api/memoria (functions/api/memoria.ts). Nothing is added to the vehicles response.
-const memory = createEdgeMemory({ cache: memoryCache, waitUntil: (p) => waitUntil?.(p) });
+const memory = createEdgeMemory({ cache: memoryCache });
 
-// Module scope: the in-memory copy and in-flight dedupe are shared by requests in one isolate.
+// Module scope: the in-memory copy is shared by requests in one isolate.
 const handler = createVehiclesHandler({
   store: cacheStore,
-  waitUntil: (p) => waitUntil?.(p),
-  onUpstream: (body) => memory.observe(body),
+  onUpstream: (body, waitUntil) => memory.observe(body, waitUntil),
 });
 
-export const onRequest = (ctx: PagesContext): Promise<Response> => {
-  waitUntil = (p) => ctx.waitUntil(p);
-  return handler(ctx.request);
-};
+export const onRequest = (ctx: PagesContext): Promise<Response> =>
+  handler(ctx.request, (p) => ctx.waitUntil(p));

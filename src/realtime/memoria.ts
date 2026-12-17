@@ -22,7 +22,7 @@
  */
 import type { Sentido } from '../core/types.ts';
 import type { SlimBody } from './wire.ts';
-import { CORS_HEADERS, matchesEtag } from './proxy.ts';
+import { CORS_HEADERS, matchesEtag, type WaitUntil } from './proxy.ts';
 import { fnv1a } from './subset.ts';
 
 /** Entries older than this are forgotten (morning line still known at night, not next day). */
@@ -166,7 +166,6 @@ async function readShared(cache: CacheLike | null): Promise<string | null> {
 export function createEdgeMemory(opts: {
   cache: () => CacheLike | null;
   now?: () => number;
-  waitUntil?: (p: Promise<unknown>) => void;
 }) {
   const table = createLineMemory();
   const now = opts.now ?? Date.now;
@@ -194,7 +193,7 @@ export function createEdgeMemory(opts: {
   }
   return {
     table,
-    observe(body: SlimBody): void {
+    observe(body: SlimBody, waitUntil?: WaitUntil): void {
       const p = load()
         .then(() => {
           if (table.observe(body)) dirty = true;
@@ -206,7 +205,7 @@ export function createEdgeMemory(opts: {
           return persist();
         })
         .catch(() => undefined);
-      opts.waitUntil?.(p);
+      waitUntil?.(p);
     },
     /** Current body: this isolate's table merged with the shared copy. */
     async body(): Promise<string> {

@@ -6,8 +6,11 @@
  * (`updatedAt + periodMs`; the source refreshes every 15.81 to 16.25 s, measured in
  * docs/dados-moveis.md). From then on it is re-checked as soon as it is older than `recheckMs`
  * (2 s), so a client that asks just after the refresh never gets the copy from before it. When the
- * refresh is late by more than `lateMs` the source has stalled and is asked every `ttlMs` only. A
- * burst of clients costs one upstream fetch.
+ * refresh is late by more than `lateMs` the source has stalled and is asked every `ttlMs` only.
+ *
+ * Each request fetches for itself and shares only the finished copy, never a pending promise: in a
+ * Worker the fetch and its timer belong to the request that started them, and die with it. A
+ * request awaiting them then never ends, and Cloudflare answers it with error 1101.
  *
  * Subsets (subset.ts): the upstream is still fetched once and the whole slimmed fleet cached for
  * every rider; a request with `linhas`/`bbox`/`ids` (or `todos=1`) gets only its buses, filtered
@@ -31,6 +34,9 @@ export interface EntryStore {
   put(entry: CachedEntry): Promise<void>;
 }
 
+/** Background work the host keeps alive after the response (Workers `ctx.waitUntil`). */
+export type WaitUntil = (p: Promise<unknown>) => void;
+
 export interface ProxyOptions {
   fetch?: typeof fetch;
   now?: () => number;
@@ -46,13 +52,11 @@ export interface ProxyOptions {
    * upstream HTTP `Date` header (dev machines are often off by minutes).
    */
   clock?: 'local' | 'upstream-date';
-  /** Called with background work the host should keep alive (Workers `waitUntil`). */
-  waitUntil?: (p: Promise<unknown>) => void;
   /**
    * Called with each upstream refresh this handler fetched (the line memory of /api/memoria
-   * learns from it, memoria.ts). Must not throw.
+   * learns from it, memoria.ts), and with the request's `waitUntil`. Must not throw.
    */
-  onUpstream?: (body: SlimBody) => void;
+  onUpstream?: (body: SlimBody, waitUntil?: WaitUntil) => void;
 }
 
 export const CORS_HEADERS: Record<string, string> = {
@@ -63,7 +67,8 @@ export const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Max-Age': '86400',
 };
 
-export type VehiclesHandler = (req: Request) => Promise<Response>;
+/** `waitUntil` is the one of the request's own context: another request's may be over. */
+export type VehiclesHandler = (req: Request, waitUntil?: WaitUntil) => Promise<Response>;
 
 /**
  * `If-None-Match` against our ETag, weak or strong: a CDN that compresses the body turns the strong
@@ -89,7 +94,6 @@ export function createVehiclesHandler(opts: ProxyOptions = {}): VehiclesHandler 
 
   let clockOffset = 0; // added to hostNow() to get true time
   let memory: CachedEntry | null = null;
-  let inflight: Promise<CachedEntry | null> | null = null;
   /** The cached body parsed once, for per-request subset filtering. */
   let parsed: { body: string; value: SlimBody } | null = null;
   const parsedBody = (e: CachedEntry): SlimBody => {
@@ -107,7 +111,7 @@ export function createVehiclesHandler(opts: ProxyOptions = {}): VehiclesHandler 
     return age < (overdue < lateMs ? recheckMs : ttlMs);
   };
 
-  async function fetchUpstream(): Promise<CachedEntry | null> {
+  async function fetchUpstream(waitUntil?: WaitUntil): Promise<CachedEntry | null> {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
@@ -126,7 +130,7 @@ export function createVehiclesHandler(opts: ProxyOptions = {}): VehiclesHandler 
       const body = slimUpstream(raw);
       if (!body) return null;
       try {
-        opts.onUpstream?.(body);
+        opts.onUpstream?.(body, waitUntil);
       } catch {
         /* the vehicles response never depends on the line memory */
       }
@@ -138,22 +142,16 @@ export function createVehiclesHandler(opts: ProxyOptions = {}): VehiclesHandler 
     }
   }
 
-  function refresh(): Promise<CachedEntry | null> {
-    inflight ??= fetchUpstream()
-      .then((e) => {
-        if (e) {
-          memory = e;
-          if (store) {
-            const p = store.put(e).catch(() => undefined);
-            if (opts.waitUntil) opts.waitUntil(p);
-          }
-        }
-        return e;
-      })
-      .finally(() => {
-        inflight = null;
-      });
-    return inflight;
+  async function refresh(waitUntil?: WaitUntil): Promise<CachedEntry | null> {
+    const e = await fetchUpstream(waitUntil);
+    if (e) {
+      memory = e;
+      if (store) {
+        const p = store.put(e).catch(() => undefined);
+        waitUntil?.(p);
+      }
+    }
+    return e;
   }
 
   const json = (body: string, status: number, extra: Record<string, string> = {}) =>
@@ -167,7 +165,7 @@ export function createVehiclesHandler(opts: ProxyOptions = {}): VehiclesHandler 
       },
     });
 
-  return async (req) => {
+  return async (req, waitUntil) => {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS_HEADERS });
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       return json('{"error":"method not allowed"}', 405, { Allow: 'GET, HEAD, OPTIONS' });
@@ -183,7 +181,7 @@ export function createVehiclesHandler(opts: ProxyOptions = {}): VehiclesHandler 
     let stale = false;
     let source = 'hit';
     if (!entry || !isFresh(entry, now())) {
-      const fresh = await refresh();
+      const fresh = await refresh(waitUntil);
       if (fresh) {
         entry = fresh;
         source = 'miss';
