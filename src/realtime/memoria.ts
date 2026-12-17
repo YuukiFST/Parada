@@ -163,10 +163,7 @@ async function readShared(cache: CacheLike | null): Promise<string | null> {
  * what other isolates wrote, at most every MEMORY_PERSIST_CHANGED_MS when something changed and
  * every MEMORY_PERSIST_MS otherwise. Failures never reach the vehicles response.
  */
-export function createEdgeMemory(opts: {
-  cache: () => CacheLike | null;
-  now?: () => number;
-}) {
+export function createEdgeMemory(opts: { cache: () => CacheLike | null; now?: () => number }) {
   const table = createLineMemory();
   const now = opts.now ?? Date.now;
   let loaded: Promise<void> | null = null;
