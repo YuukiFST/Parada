@@ -19,7 +19,7 @@ import {
 import { duplicatedNumbers, lineDirections, lineName } from '../../state/lines';
 import { holidayOf, holidayText } from '../../data/holidays';
 import { offPathStops } from '../../data/offPath';
-import { plannedAtStop, type PlannedTime } from '../../state/schedule';
+import { hourAfterLive, plannedAtStop, type Pass, type PlannedTime } from '../../state/schedule';
 import { addDaysYmd, formatClock } from '../../state/time';
 import { NBSP } from '../../state/format';
 import { hrefFor, navigate, route } from '../../state/router';
@@ -247,15 +247,20 @@ function MoreButton({
 }
 
 /** One row per live group: the soonest bus as `Eta`, "depois 12 min, 25 min", "+N ônibus". */
-function GroupRow({ g, halfEnd }: { g: Group; halfEnd: boolean }) {
+function GroupRow({ g, halfEnd, after }: { g: Group; halfEnd: boolean; after?: Pass | undefined }) {
   const first = g.buses[0]!;
   const later = g.buses.slice(1, PER_GROUP);
   const extra = g.buses.length - PER_GROUP;
   const old = first.trust.reason === 'old';
+  const afterYmd = after?.tomorrow ? addDaysYmd(localNow.value.date, 1) : localNow.value.date;
+  const afterSaid = after
+    ? `; depois, programado para ${holidayOf(afterYmd) ? 'cerca de ' : ''}${formatClock(after.secOfDay)}${after.tomorrow ? ' de amanhã' : ''}`
+    : '';
   const label =
     `${g.probable ? 'Linha provável' : 'Linha'} ${g.numero} para ${g.headsign}, ${etaLabel(first.a.etaSec, first.trust)}` +
     (later.length ? `; depois ${later.map((b) => etaLabel(b.a.etaSec, b.trust)).join('; ')}` : '') +
     (extra > 0 ? `; e mais ${extra} ônibus` : '') +
+    afterSaid +
     '. Seguir no mapa.';
   return (
     <li data-half-end={halfEnd ? '' : undefined}>
@@ -292,6 +297,13 @@ function GroupRow({ g, halfEnd }: { g: Group; halfEnd: boolean }) {
               <span>
                 +{extra}
                 {NBSP}ônibus
+              </span>
+            )}
+            {/* Its own line: the hour and its tag never break apart. */}
+            {after && (
+              <span class="stop-after-planned">
+                {later.length > 0 ? 'e depois' : 'depois'} {after.tomorrow && 'amanhã '}
+                <Planned secOfDay={after.secOfDay} ymd={afterYmd} />
               </span>
             )}
           </span>
@@ -393,6 +405,25 @@ function Arrivals({
     }
     planned.sort((a, b) => +a.tomorrow - +b.tomorrow || a.next[0]!.secOfDay - b.next[0]!.secOfDay);
   }
+  // "depois 16:12 programado" beside the buses on the way, for lines the feed reported.
+  const afterLive = new Map<string, Pass>();
+  let afterEstimated = false;
+  for (const g of sch ? groups : []) {
+    if (g.probable) continue;
+    const t = net.trajetoById.get(g.trajetoId);
+    const ts = t?.stops.find((x) => x.stopId === stop.id);
+    if (!t || !ts) continue;
+    const etas = g.buses.map((b) => b.a.etaSec);
+    const pass = hourAfterLive(net, sch!, t, ts, today.date, today.secOfDay, etas);
+    if (!pass) continue;
+    afterLive.set(g.key, pass);
+    if (ts !== t.stops[0]) afterEstimated = true;
+  }
+  const estimatedHint = (
+    <p class="hint small">
+      A tabela dá o horário no primeiro ponto da linha; aqui ele é estimado pela distância.
+    </p>
+  );
   const shownPlanned = allPlanned ? planned : planned.slice(0, PLANNED_CAP);
   const anyToday = planned.some((p) => !p.tomorrow);
   // Every trajeto here has a reported bus on the way: the timetable is only for later.
@@ -419,7 +450,7 @@ function Arrivals({
           </h3>
           <ul class="list">
             {favGroups.map((g, i) => (
-              <GroupRow key={g.key} g={g} halfEnd={first && i === 0} />
+              <GroupRow key={g.key} g={g} halfEnd={first && i === 0} after={afterLive.get(g.key)} />
             ))}
           </ul>
         </section>
@@ -447,7 +478,12 @@ function Arrivals({
           <>
             <ul class="list">
               {list.map((g, i) => (
-                <GroupRow key={g.key} g={g} halfEnd={first && favGroups.length === 0 && i === 0} />
+                <GroupRow
+                  key={g.key}
+                  g={g}
+                  halfEnd={first && favGroups.length === 0 && i === 0}
+                  after={afterLive.get(g.key)}
+                />
               ))}
             </ul>
             {restGroups.length > list.length && (
@@ -505,14 +541,10 @@ function Arrivals({
               {tomorrowHoliday && planned.some((p) => p.tomorrow) && (
                 <p class="hint small">{holidayText(tomorrowHoliday, 'amanhã')}</p>
               )}
-              {!firstStopEverywhere && (
-                <p class="hint small">
-                  A tabela dá o horário no primeiro ponto da linha; aqui ele é estimado pela
-                  distância.
-                </p>
-              )}
+              {!firstStopEverywhere && !afterEstimated && estimatedHint}
             </>
           )}
+          {afterEstimated && estimatedHint}
           {offPath.size > 0 && (
             <p class="hint small">
               Sem horário estimado aqui para {offPath.size === 1 ? 'a linha' : 'as linhas'}{' '}

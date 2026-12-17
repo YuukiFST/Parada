@@ -247,3 +247,19 @@ test('Casa set from Ir para is a one-tap destination and is removed in Ajustes',
     JSON.parse((await page.evaluate(() => localStorage.getItem('parada:lugares')))!),
   ).not.toHaveProperty('casa');
 });
+
+test('"Seu ponto" shows the timetable for a favourite line with no live bus', async ({ page }) => {
+  // One bus, on line 101: nothing live is coming for the rest.
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      'parada:favoritos',
+      JSON.stringify({ lines: ['9101', '9205'], stops: ['5026'] }),
+    ),
+  );
+  await openApp(page, 'aba=favoritos&frota=1');
+  await networkReady(page);
+  const yours = panel(page).getByRole('list', { name: 'Seu ponto' });
+  const quiet = yours.getByRole('link').filter({ hasText: 'sem ônibus ao vivo' }).first();
+  await expect(quiet).toContainText(/depois (amanhã )?~?\d\d:\d\d/);
+  await expect(quiet.locator('.planned')).toContainText(/\d\d:\d\d.*programado/);
+});
