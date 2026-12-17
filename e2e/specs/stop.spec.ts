@@ -334,3 +334,20 @@ test('with permission and a Notification constructor that throws (phones), the a
   expect(shown.data.url).toContain(`ponto=${stopId}`);
   await expect(notice(page)).toHaveCount(0);
 });
+
+test('a line with a live bus on the way also says the timetable hour after it', async ({
+  page,
+}) => {
+  // The hour after the live bus, never in place of it.
+  await openApp(page, 'ponto=5026&frota=120');
+  // A line the feed reported: an inferred one gets no hour.
+  const row = liveRows(page)
+    .and(page.getByRole('link', { name: /^Linha (?!provável)/ }))
+    .first();
+  await expect(row).toHaveAttribute(
+    'aria-label',
+    /; depois, programado para (cerca de )?\d\d:\d\d( de amanhã)?\. Seguir no mapa\.$/,
+  );
+  await expect(row.locator('.planned')).toContainText(/\d\d:\d\d.*programado/);
+  await expect(row.locator(':scope > .eta')).toHaveCount(1);
+});

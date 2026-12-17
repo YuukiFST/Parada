@@ -6,9 +6,11 @@
  */
 import '../styles/settings.css';
 import { useEffect, useState } from 'preact/hooks';
+import { holidayOf } from '../../data/holidays';
 import type { Line } from '../../core/types';
 import {
   clock,
+  ensureSchedules,
   favorites,
   feedStale,
   fleetLoaded,
@@ -17,6 +19,8 @@ import {
   offlineNow,
   online,
   liveUnavailable,
+  localNow,
+  schedules,
   toggleFavLine,
   toggleFavStop,
   trackedCount,
@@ -24,10 +28,12 @@ import {
 import { duplicatedNumbers, lineDirections, lineName } from '../../state/lines';
 import { openLine } from '../../state/recents';
 import { countLine, countTexts } from '../../state/vehicles';
+import { passesFrom } from '../../state/schedule';
+import { addDaysYmd, formatClock } from '../../state/time';
 import { groupArrivals } from '../../state/stopArrivals';
 import { nearestStops, userPos } from '../../state/location';
 import type { Network, Stop, Trajeto } from '../../core/types';
-import { Eta, FavButton, LineBadge, Loading, RouteLink, ViewHeader } from '../common';
+import { Eta, FavButton, LineBadge, Loading, Planned, RouteLink, ViewHeader } from '../common';
 import { StopRow } from '../StopRow';
 
 /** The line view's count and words for the whole line; never a green dot offline or with a late feed. */
@@ -108,11 +114,34 @@ function yourStop(net: Network, ids: string[]): Stop | undefined {
 
 /**
  * "Seu ponto": the nearest favourite stop with the favourite lines coming to it, the soonest on
- * top. Live buses keep `Eta`; an inferred line says "linha provável" (stopArrivals groups).
+ * top. Live buses keep `Eta`; an inferred line says "linha provável" (stopArrivals groups). A
+ * favourite line with no reported bus on the way shows its next two timetable passes.
  */
 function SeuPonto({ net, stop, favLines }: { net: Network; stop: Stop; favLines: string[] }) {
   void trackedCount.value;
   const groups = groupArrivals(net, stop, clock.value).filter((g) => favLines.includes(g.lineId));
+  const quiet = stop.trajetoIds.flatMap((tid) => {
+    const t = net.trajetoById.get(tid);
+    const ts = t?.stops.find((x) => x.stopId === stop.id);
+    const line = t && net.lineById.get(t.lineId);
+    if (!t || !ts || !line || !favLines.includes(line.id)) return [];
+    return groups.some((g) => !g.probable && g.trajetoId === tid) ? [] : [{ t, ts, line }];
+  });
+  const wanted = quiet.length > 0;
+  useEffect(() => {
+    if (wanted) ensureSchedules();
+  }, [wanted]);
+  const sch = schedules.value;
+  const today = localNow.value;
+  const planned = quiet
+    .flatMap((q) => {
+      if (!sch) return [];
+      const [next, then] = passesFrom(net, sch, q.t, q.ts, today.date, today.secOfDay);
+      return next ? [{ ...q, next, then }] : [];
+    })
+    .sort((a, b) => a.next.secOfDay - b.next.secOfDay);
+  // Only a current feed can say there is no bus.
+  const known = fleetLoaded.value && !offlineNow() && !feedStale.value;
   return (
     <section aria-labelledby="favs-seu-ponto">
       <h3 class="section-title" id="favs-seu-ponto">
@@ -154,6 +183,38 @@ function SeuPonto({ net, stop, favLines }: { net: Network; stop: Stop; favLines:
             </li>
           );
         })}
+        {planned.map(({ t, line, next, then }) => (
+          <li key={t.id}>
+            <RouteLink
+              class="row arrival is-planned"
+              to={{ view: 'line', lineId: line.id, trajetoId: t.id }}
+            >
+              <LineBadge numero={line.numero} sentido={t.sentido} />
+              <span class="row-main">
+                <span>
+                  para <span translate={false}>{t.headsign}</span>
+                </span>
+                <span class="muted small meta">
+                  {known && <span>sem ônibus ao vivo</span>}
+                  {next.tomorrow && <span>amanhã</span>}
+                  {then && (
+                    <span>
+                      depois {then.tomorrow && !next.tomorrow && 'amanhã '}
+                      <span class="planned-after">
+                        {holidayOf(then.tomorrow ? addDaysYmd(today.date, 1) : today.date) && '~'}
+                        {formatClock(then.secOfDay)}
+                      </span>
+                    </span>
+                  )}
+                </span>
+              </span>
+              <Planned
+                secOfDay={next.secOfDay}
+                ymd={next.tomorrow ? addDaysYmd(today.date, 1) : today.date}
+              />
+            </RouteLink>
+          </li>
+        ))}
       </ul>
     </section>
   );

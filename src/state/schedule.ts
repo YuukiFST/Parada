@@ -8,6 +8,7 @@
 import type { DayType, DaySchedule, Schedules } from '../data/codec';
 import { DAY_TYPES } from '../data/codec';
 import { offPathStops } from '../data/offPath';
+import { addDaysYmd } from './time';
 import type { Network, Trajeto, TrajetoStop } from '../core/types';
 
 export interface PlannedTime {
@@ -100,6 +101,73 @@ export function plannedAtStop(
   const first = ts === t.stops[0];
   if (!first && offPathStops(net).has(ts)) return [];
   return nextPlanned(schedules, t, first ? 0 : ts.distM, today, nowSec, limit);
+}
+
+/**
+ * The first pass not taken by a live bus already on the way. Each bus (`live`, seconds after local
+ * midnight of its predicted arrival, soonest first) takes the pass nearest to it, never one a
+ * sooner bus took; what is left after the last one taken, and after the last bus, is the answer.
+ */
+export function passAfterLive(passes: number[], live: number[]): number | null {
+  let taken = -1;
+  for (const at of live) {
+    let i = taken + 1;
+    while (i + 1 < passes.length && Math.abs(passes[i + 1]! - at) <= Math.abs(passes[i]! - at)) i++;
+    taken = i;
+  }
+  const last = live.at(-1) ?? -Infinity;
+  return passes.slice(taken + 1).find((p) => p > last) ?? null;
+}
+
+export interface Pass {
+  /** Seconds after local midnight of today; over 86400 for a pass after midnight. */
+  secOfDay: number;
+  /** From tomorrow's table, listed after today's last pass. */
+  tomorrow: boolean;
+}
+
+/** Every pass at the stop from `fromSec` today, then tomorrow's table after today's last. */
+export function passesFrom(
+  net: Network,
+  schedules: Schedules,
+  t: Trajeto,
+  ts: TrajetoStop,
+  today: string,
+  fromSec: number,
+): Pass[] {
+  const at = (day: string, from: number) =>
+    plannedAtStop(net, schedules, t, ts, day, from, Infinity).map((p) => p.secOfDay);
+  const now = at(today, fromSec);
+  const last = now.at(-1) ?? -Infinity;
+  const next = at(addDaysYmd(today, 1), 0)
+    .map((s) => s + 86400)
+    .filter((s) => s > last);
+  return [
+    ...now.map((secOfDay) => ({ secOfDay, tomorrow: false })),
+    ...next.map((secOfDay) => ({ secOfDay, tomorrow: true })),
+  ];
+}
+
+/**
+ * The timetable's next pass after the live buses on the way (`etaSecs`, soonest first). The pass
+ * a late bus stands for may be up to an hour behind the clock, so those are in the running too.
+ * How far it misses: scripts/eval/depois.ts.
+ */
+export function hourAfterLive(
+  net: Network,
+  schedules: Schedules,
+  t: Trajeto,
+  ts: TrajetoStop,
+  today: string,
+  nowSec: number,
+  etaSecs: number[],
+): Pass | null {
+  const passes = passesFrom(net, schedules, t, ts, today, nowSec - 3600);
+  const sec = passAfterLive(
+    passes.map((p) => p.secOfDay),
+    etaSecs.map((e) => nowSec + e).sort((a, b) => a - b),
+  );
+  return passes.find((p) => p.secOfDay === sec) ?? null;
 }
 
 /** True when the trajeto has any departure on any sampled day. */

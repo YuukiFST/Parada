@@ -43,6 +43,15 @@
 .stop-after {
   display: inline;
 }
+/* The timetable's hour after the live buses, on a line of its own. */
+.stop-after-planned {
+  flex-basis: 100%;
+  white-space: nowrap;
+}
+.stop-after-planned .planned {
+  flex-direction: row;
+  align-items: baseline;
+}
 .stop-after .eta {
   min-width: 0;
   gap: 2px;
