@@ -4,12 +4,13 @@
  * (`skipWaiting`, vite.config.ts). The page then reloads once: at once when it is
  * hidden or opened (or brought back to the screen) under 5 s ago, else the next time it is hidden.
  * Coming back to the screen also asks for the new version: a phone's recent apps keep the page.
+ * No loop: a page that such a reload brought reloads again only after the rider leaves or returns.
  */
 import { screenNotice } from './notice';
 
 const FRESH_MS = 5000;
 const CHECK_EVERY_MS = 60_000;
-/** Set just before the reload; the page it brings never reloads itself again. */
+/** Set just before the reload; the page it brings waits for the rider before another. */
 const RELOADED_KEY = 'parada:atualizou';
 
 const typing = (): boolean =>
@@ -20,10 +21,10 @@ const followingTrip = (): boolean => !!document.querySelector('.follow-btn[aria-
 export function startSwUpdate(): void {
   const sw = navigator.serviceWorker as ServiceWorkerContainer | undefined;
   if (!sw) return;
+  let justReloaded: boolean;
   try {
-    const reloaded = sessionStorage.getItem(RELOADED_KEY);
+    justReloaded = !!sessionStorage.getItem(RELOADED_KEY);
     sessionStorage.removeItem(RELOADED_KEY);
-    if (reloaded) return;
   } catch {
     return; // no storage, no guard against a reload loop
   }
@@ -33,7 +34,7 @@ export function startSwUpdate(): void {
   let checkedAt = -Infinity;
   const reload = () => {
     // Offline, the new version's on-demand chunks could not be fetched.
-    if (!pending || typing() || followingTrip() || !navigator.onLine) return;
+    if (!pending || justReloaded || typing() || followingTrip() || !navigator.onLine) return;
     try {
       sessionStorage.setItem(RELOADED_KEY, '1');
     } catch {
@@ -51,8 +52,7 @@ export function startSwUpdate(): void {
     pending = true;
     if (
       document.visibilityState === 'hidden' ||
-      performance.now() < FRESH_MS ||
-      performance.now() - shownAt < FRESH_MS
+      (!justReloaded && (performance.now() < FRESH_MS || performance.now() - shownAt < FRESH_MS))
     )
       return reload();
     // A slow download lands after the window: tell the rider, the switch comes when they leave.
@@ -65,7 +65,9 @@ export function startSwUpdate(): void {
   // The new version dropped a chunk this page still asks for: the view opens after the reload.
   addEventListener('vite:preloadError', reload);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') return reload();
+    justReloaded = false;
+    // Also on return: the version may have landed behind a page that reloaded while hidden.
+    if (document.visibilityState === 'hidden' || pending) return reload();
     shownAt = performance.now();
     if (shownAt - checkedAt < CHECK_EVERY_MS || !navigator.onLine) return;
     checkedAt = shownAt;
